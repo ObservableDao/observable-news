@@ -14,6 +14,25 @@ Run of 27 November 2026 (revision 2.6 code): **79 passed, 0 failed, 0 skipped.**
 | `budget-mode.test.mjs` | 4 | B3–B6 budget harness |
 | `scans.test.mjs` | 6 | Leftover-R2 scan, strict SHA-pin lint, active-workflow inventory, positive controls |
 
+## Outbound requests: unsafe network destinations (N1 to N8)
+
+Every request the pipeline makes (feeds, robots.txt, terms pages) and every redirect hop goes through `src/ingest/netguard.mjs`:
+
+* Before a request: http(s) only, default ports only, no credentials in the URL, no local host names (`localhost`, `.local`, `.internal`, `.home.arpa`, single-label names), and IP literals must be public. The URL parser has already turned `http://2130706433/`, `http://0x7f.1/` and `http://127.1/` into `127.0.0.1`, so they are caught.
+* At connect time: every DNS answer for the host must be public, and the connection goes to the address that was checked, so a DNS answer cannot change between the check and the connection.
+* "Public" is an allowlist. IPv4 excludes loopback, private, carrier-grade NAT, link-local (including the cloud metadata address `169.254.169.254`), documentation, benchmarking, multicast and reserved blocks. IPv6 must be global unicast (`2000::/3`) outside its special blocks, and addresses that embed IPv4 (mapped, NAT64, 6to4) are judged by the IPv4 inside.
+* An unsafe redirect is reported as `blocked`, and nothing is sent to the unsafe host, not even a robots.txt request. A robots.txt that redirects to an unsafe host counts as "disallow everything".
+
+| ID | Scenario | Expected |
+|---|---|---|
+| N1, N2 | Special-purpose IPv4 and IPv6 addresses | Refused; public addresses allowed |
+| N3 | Local names, numeric IP tricks, other ports and schemes | Refused before any request |
+| N4 | Publisher feed redirects to loopback, metadata, private or `localhost` | Not followed; no request reaches the target |
+| N5 | Unsafe starting URL | No request at all |
+| N6 | robots.txt redirects to loopback | Treated as "disallow everything" |
+| N7 | DNS answer is private, or mixes public and private | Refused at lookup |
+| N8 | Real sockets: a local test server, reached by address, by `localhost` and by a name that resolves to loopback | Never receives a request |
+
 ## Mutation check (do the tests catch a broken safeguard?)
 
 Each safeguard was removed in turn and the suite re-run; the code was restored afterwards.
