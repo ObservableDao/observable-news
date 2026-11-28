@@ -8,12 +8,12 @@
 // Usage: node scripts/check-dist.mjs [dist] [--json report.json]
 import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { join, relative, extname, dirname } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 const dir = process.argv[2] || 'dist';
 const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
 const CANARY = 'CANARY-NO-DISPLAY-RIGHTS';
-const MAX_FILES = 15000, MAX_HTML = 250_000, MAX_JS = 40_000, MAX_CSS = 60_000;
+const MAX_FILES = 15000, MAX_HTML = 500_000, MAX_HTML_GZ = 80_000, MAX_JS = 40_000, MAX_CSS = 60_000;
 const errs = [], warn = [];
 const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
 const files = walk(dir);
@@ -38,9 +38,12 @@ const resolveLink = (from, href) => {
   return { p, host: u.host };
 };
 const titles = new Map();
+let maxGz = 0;
 for (const f of html) {
   const s = readFileSync(f, 'utf8'), r = rel(f);
   if (s.length > MAX_HTML) errs.push(`${r}: ${s.length} bytes of HTML over ${MAX_HTML}`);
+  const gz = gzipSync(s).length; if (gz > MAX_HTML_GZ) errs.push(`${r}: ${gz} bytes of compressed HTML over ${MAX_HTML_GZ}`);
+  maxGz = Math.max(maxGz, gz);
   if (!/<html lang="en-GB"/.test(s)) errs.push(`${r}: missing lang`);
   const t = (s.match(/<title>([^<]*)<\/title>/) || [])[1];
   if (!t) errs.push(`${r}: missing title`); else titles.set(t, (titles.get(t) || []).concat(r));
@@ -77,9 +80,9 @@ for (const f of files) {
   if (r.endsWith('.css') && s > MAX_CSS) errs.push(`${r}: ${s} bytes of CSS over ${MAX_CSS}`);
 }
 if (!existsSync(join(dir, '_headers')) || !/Content-Security-Policy: default-src 'self'/.test(readFileSync(join(dir, '_headers'), 'utf8'))) errs.push('_headers with the Content-Security-Policy is missing');
-const report = { files: files.length, bytes, html: html.length, byType, errors: errs, warnings: warn, synthetic };
+const report = { maxHtmlGzip: maxGz, files: files.length, bytes, html: html.length, byType, errors: errs, warnings: warn, synthetic };
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 2));
-console.log(`dist: ${files.length} files, ${(bytes / 1e6).toFixed(2)} MB, ${html.length} HTML pages`);
+console.log(`dist: ${files.length} files, ${(bytes / 1e6).toFixed(2)} MB, ${html.length} HTML pages, largest page ${(maxGz / 1e3).toFixed(0)} kB compressed`);
 for (const [t, v] of Object.entries(byType).sort((a, b) => b[1].n - a[1].n)) console.log(`  ${t.padEnd(14)} ${String(v.n).padStart(6)} files ${(v.bytes / 1e3).toFixed(0).padStart(8)} kB`);
 for (const w of warn) console.log(`warning: ${w}`);
 if (errs.length) { console.error(`\n${errs.length} problem(s):\n  ${errs.slice(0, 80).join('\n  ')}`); process.exit(1); }

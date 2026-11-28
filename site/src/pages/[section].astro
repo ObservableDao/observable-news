@@ -18,8 +18,8 @@ export function getStaticPaths() {
 }
 const { s } = Astro.props;
 const all = inSection(s.id);
-// Section fronts cover the last seven days (at most 150 stories).
-const idx = { items: all.items, groups: all.groups.filter(id => NOW - Date.parse(group(id).firstSeen) <= 7 * 86_400_000).sort((a, b) => (group(a).firstSeen < group(b).firstSeen ? 1 : -1)).slice(0, 150) };
+// Section fronts cover the last seven days (at most 120 stories).
+const idx = { items: all.items, groups: all.groups.filter(id => NOW - Date.parse(group(id).firstSeen) <= 7 * 86_400_000).sort((a, b) => (group(a).firstSeen < group(b).firstSeen ? 1 : -1)).slice(0, 120) };
 const today = snap.today;
 const todayCount = idx.groups.filter(id => group(id).firstSeen.slice(0, 10) === today).length;
 const isAI = s.id === 'ai';

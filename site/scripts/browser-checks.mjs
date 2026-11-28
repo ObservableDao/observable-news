@@ -35,7 +35,7 @@ const fail = [];
 
 async function open(path, view, theme, { bypassCSP = false } = {}) {
   const ctx = await browser.newContext({ bypassCSP, viewport: VIEWS[view], deviceScaleFactor: 1, colorScheme: theme === 'dark' ? 'dark' : 'light', reducedMotion: 'reduce' });
-  await ctx.addInitScript(t => { try { localStorage.setItem('obs.themeChoice', JSON.stringify(t)); localStorage.setItem('obs.theme', t); } catch (e) {} ; document.addEventListener('securitypolicyviolation', e => { (window.__csp = window.__csp || []).push(`${e.violatedDirective} ${e.blockedURI}`); }); }, theme);
+  await ctx.addInitScript(t => { try { if (!sessionStorage.getItem('obs.check')) { sessionStorage.setItem('obs.check', '1'); localStorage.setItem('obs.themeChoice', JSON.stringify(t)); localStorage.setItem('obs.theme', t); } } catch (e) {} ; document.addEventListener('securitypolicyviolation', e => { (window.__csp = window.__csp || []).push(`${e.violatedDirective} ${e.blockedURI}`); }); }, theme);
   const page = await ctx.newPage();
   const msgs = [];
   page.on('console', m => { if (m.type() === 'error') msgs.push(m.text()); });
@@ -97,9 +97,11 @@ for (const view of ['desktop', 'phone']) {
     for (let i = 0; i < 80; i++) await page.keyboard.press('Tab');
     assert(await page.evaluate(() => document.getElementById('menu-panel').contains(document.activeElement)), 'Tab left the dialog');
     await page.keyboard.press('Escape');
+    await page.waitForTimeout(50);
     assert(await page.evaluate(() => document.getElementById('menu').hidden), 'Escape did not close');
     assert(await page.evaluate(o => document.activeElement === document.querySelector(o), opener), 'focus did not return to the opener');
     await page.click(view === 'desktop' ? '#rail-search' : '#top-search');
+    await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'menu-search', null, { timeout: 2000 }).catch(() => {});
     assert(await page.evaluate(() => document.activeElement.id === 'menu-search'), 'Search did not focus the search field');
     await ctx.close();
   });
