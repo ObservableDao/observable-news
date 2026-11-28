@@ -159,6 +159,9 @@ if (shotsDir) {
     if ((theme === 'dark' || view === 'tablet') && !['home', 'story', 'briefing', 'latest'].includes(name)) continue;
     const { ctx, page } = await open(path, view, theme, { bypassCSP: true });   // screenshots only: un-stick bars for full-page captures
     await page.addStyleTag({ content: '.tabbar{position:static!important}.secbar,.mhead{position:static!important}' });
+    // Scroll through once so lazy images load, then return to the top.
+    await page.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 40)); } window.scrollTo(0, 0); });
+    await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 5000 }).catch(() => {});
     const file = `${shotsDir}/${name}-${view}-${theme}.jpg`;
     await page.screenshot({ path: file, fullPage: true, type: 'jpeg', quality: 72 });
     results.shots.push(file);

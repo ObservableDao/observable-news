@@ -80,3 +80,23 @@ Deploy time, morning-edition trigger-to-live time and freshness all need the hos
 Actions minutes are an estimate: desk CI runs only on pull requests, and each export is about one billed
 minute, so 2 exports a day is about 60 minutes a month, against a 200-minute budget. The renderer stands in
 for Astro, so the M1 build must be re-benchmarked with the real templates.
+
+
+## M1: the real Astro build (re-run of the stand-in benchmarks)
+
+M0 timed a stand-in renderer. M1 replaces it with the Astro site, so the same stages were timed again on standard GitHub runners (4 cores), through `site/scripts/bench-site.mjs`. Each run covers the snapshot (pipeline replay, rights, ranking, editions), `astro build` and Pagefind.
+
+| Build | Runs | Snapshot p95 | Astro p95 | Pagefind p95 | Total p95 | Files | HTML pages | Largest page (gzip) |
+|---|---|---|---|---|---|---|---|---|
+| Synthetic preview (189 items, 67 groups, 3 editions) | 20 | 0.15 s | 2.20 s | 0.44 s | 2.81 s | 239 | 96 | 21 kB |
+| Full volume: 2,000 items a day for 14 days (25,871 shown items, 3,387 story pages, 14 editions) | 3 | 6.86 s | 31.37 s | 4.95 s | 43.11 s | 7,021 | 3,434 | 35 kB |
+
+Against the thresholds:
+* **Live-layer build, checks and deploy, p95, 6 minutes or less.** The full-volume build takes 43 s; the dist checks add seconds. Deploy is not measured until the hosted-testing gate.
+* **Static file count at 12 months, under 15,000.** 14 days at full volume gives 7,021 files, and Pagefind is about half of them. The 12-month archive layer (M2) must be re-measured with Astro; M0's stand-in estimate was 12,765. If it nears the limit, the stated consequence applies: archive pages after 6 months.
+
+Design changes from these runs:
+* Latest covers the last 72 hours, at most 200 stories.
+* Section fronts cover the last 7 days, at most 120 stories.
+* Older stories keep their story pages and stay in search.
+* Page budgets apply to compressed size (80 kB), the size readers download.
