@@ -44,7 +44,8 @@ const findings = [];
 for (const f of files) {
   const rel = relative(ROOT, f).replaceAll('\\', '/');
   if (rel === SELF) continue;
-  const lines = readFileSync(f, 'utf8').split('\n');
+  // In lockfiles, integrity hashes are random base64 and can contain "R2" by chance: check package names, not hashes.
+  const lines = readFileSync(f, 'utf8').split('\n').map(l => rel.endsWith('package-lock.json') ? l.replace(/"(integrity|resolved)":\s*"[^"]*"/, '') : l);
   lines.forEach((line, i) => {
     for (const [re, label] of RULES) if (re.test(line)) findings.push({ file: rel, line: i + 1, rule: label });
   });
