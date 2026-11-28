@@ -43,25 +43,13 @@ jobs:
           node-version: '22'
           package-manager-cache: false
       - name: Install dependencies from the lockfile
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
-          else
-            npm install --no-audit --no-fund
-            echo "::warning::No lockfile committed yet. The generated one is printed below for review and commit."
-            echo "LOCKFILE-BEGIN"; gzip -9c package-lock.json | base64 -w 0; echo; echo "LOCKFILE-END"
-          fi
+        run: npm ci --no-audit --no-fund
       - name: Build (snapshot, Astro, Pagefind)
         run: npm run build
       - name: Check the built site
         run: node scripts/check-dist.mjs dist --json dist-report.json
       - name: Browser checks and screenshots
         run: node scripts/browser-checks.mjs --shots shots --log-shots
-      - name: Print the built preview for reviewers without artifact access
-        if: always()
-        run: |
-          tar -czf preview.tgz dist
-          echo "PREVIEW-BEGIN"; base64 -w 0 preview.tgz; echo; echo "PREVIEW-END"
       - name: Keep the preview, screenshots and reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -90,8 +78,7 @@ jobs:
           node-version: '22'
           package-manager-cache: false
       - name: Install dependencies from the lockfile
-        run: |
-          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+        run: npm ci --no-audit --no-fund
       - name: Preview build timings
         run: node scripts/bench-site.mjs --runs "${{ inputs.runs || '20' }}"
       - name: Full-volume build timings (2,000 items a day for 14 days)

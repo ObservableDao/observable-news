@@ -159,9 +159,19 @@ if (shotsDir) {
     if ((theme === 'dark' || view === 'tablet') && !['home', 'story', 'briefing', 'latest'].includes(name)) continue;
     const { ctx, page } = await open(path, view, theme, { bypassCSP: true });   // screenshots only: un-stick bars for full-page captures
     await page.addStyleTag({ content: '.tabbar{position:static!important}.secbar,.mhead{position:static!important}' });
-    // Scroll through once so lazy images load, then return to the top.
-    await page.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 40)); } window.scrollTo(0, 0); });
-    await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 5000 }).catch(() => {});
+    // Capture every image in full-page shots: switch lazy images to eager, scroll once so
+    // layout settles, then wait until each image has loaded and decoded. A screenshot with a
+    // missing image fails the run instead of silently showing an empty box.
+    const missing = await page.evaluate(async () => {
+      const imgs = [...document.images];
+      for (const i of imgs) i.loading = 'eager';
+      for (let y = 0; y < document.documentElement.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise(r => requestAnimationFrame(() => r())); }
+      window.scrollTo(0, 0);
+      await Promise.all(imgs.map(i => (i.complete ? Promise.resolve() : new Promise(r => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }))));
+      await Promise.all(imgs.map(i => (i.decode ? i.decode().catch(() => {}) : null)));
+      return imgs.filter(i => !i.complete || i.naturalWidth === 0).map(i => i.getAttribute('src'));
+    });
+    if (missing.length) fail.push(`screenshot ${name} ${view} ${theme}: ${missing.length} image(s) did not load: ${missing.slice(0, 3).join(', ')}`);
     const file = `${shotsDir}/${name}-${view}-${theme}.jpg`;
     await page.screenshot({ path: file, fullPage: true, type: 'jpeg', quality: 72 });
     results.shots.push(file);
