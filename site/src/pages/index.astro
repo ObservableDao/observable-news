@@ -21,7 +21,10 @@ const L = H.lead ? group(H.lead) : null;
 const Li = L ? item(L.lead) : null;
 const Limg = L ? L.items.map(item).find(i => i.img) : undefined;
 const bp = L && L.biggerPicture ? library.get(L.biggerPicture) : null;
-const newest = L ? item(L.items[L.items.length - 1]) : null;
+const newestRaw = L ? item(L.items[L.items.length - 1]) : null;
+// Only worth showing when the newest report is worded differently from the lead headline.
+const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(the|a|an|is|are)\b/g, '').replace(/\s+/g, ' ').trim();
+const newest = newestRaw && Li && norm(newestRaw.title) !== norm(Li.title) ? newestRaw : null;
 
 // Top stories: two featured with images where licensed, a "Just in" story, then rows.
 const top = H.top.map(group);

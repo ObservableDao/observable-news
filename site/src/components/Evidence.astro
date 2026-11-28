@@ -6,4 +6,4 @@ const { level, by, note } = Astro.props;
 const n = level === 'Demonstrated' ? 3 : level === 'Reported' ? 2 : 1;
 const word = level === 'Demonstrated' ? 'Demonstrated in' : level === 'Reported' ? 'Reported by' : 'Claimed by';
 ---
-<span class="ev"><span class="ev-dots" aria-hidden="true">{[0, 1, 2].map(i => <span class={i < n ? 'on' : ''}></span>)}</span><span><b class="w7 c-ink">{level}.</b>{by ? ` ${word} ${by}.` : ''}{note ? ` ${note}` : ''}</span></span>
+<span class="ev"><span class="ev-dots" aria-hidden="true">{[0, 1, 2].map(i => <span class={i < n ? 'on' : ''}></span>)}</span><span><b class="w7 c-ink">{level}</b>{by ? ` ${word.split(' ')[1]} ${by}` : ''}{note ? ` ${note}` : ''}</span></span>

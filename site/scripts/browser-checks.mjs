@@ -33,8 +33,8 @@ const browser = await chromium.launch({ executablePath, channel: executablePath 
 const results = { build: status.build, a11y: [], csp: [], console: [], overflow: [], behaviour: [], perf: [], shots: [] };
 const fail = [];
 
-async function open(path, view, theme) {
-  const ctx = await browser.newContext({ viewport: VIEWS[view], deviceScaleFactor: 1, colorScheme: theme === 'dark' ? 'dark' : 'light', reducedMotion: 'reduce' });
+async function open(path, view, theme, { bypassCSP = false } = {}) {
+  const ctx = await browser.newContext({ bypassCSP, viewport: VIEWS[view], deviceScaleFactor: 1, colorScheme: theme === 'dark' ? 'dark' : 'light', reducedMotion: 'reduce' });
   await ctx.addInitScript(t => { try { localStorage.setItem('obs.themeChoice', JSON.stringify(t)); localStorage.setItem('obs.theme', t); } catch (e) {} ; document.addEventListener('securitypolicyviolation', e => { (window.__csp = window.__csp || []).push(`${e.violatedDirective} ${e.blockedURI}`); }); }, theme);
   const page = await ctx.newPage();
   const msgs = [];
@@ -54,7 +54,7 @@ for (const path of PAGES) {
     for (const theme of ['light', 'dark']) {
       const { ctx, page, msgs, resp, transfer, loadMs } = await open(path, view, theme);
       if (path !== '/no-such-page/' && resp.status() !== 200) fail.push(`${path} returned ${resp.status()}`);
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(`${AXE};0`);   // through the DevTools protocol, so the page's own CSP still applies to everything else
       const r = await page.evaluate(async () => {
         // @ts-ignore
         const out = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] });
@@ -152,8 +152,8 @@ if (shotsDir) {
   const combos = [['desktop', 'light'], ['phone', 'light'], ['desktop', 'dark'], ['phone', 'dark'], ['tablet', 'light']];
   for (const [name, path] of SHOTS) for (const [view, theme] of combos) {
     if ((theme === 'dark' || view === 'tablet') && !['home', 'story', 'briefing', 'latest'].includes(name)) continue;
-    const { ctx, page } = await open(path, view, theme);
-    await page.addStyleTag({ content: '.tabbar{position:static!important}.secbar,.mhead{position:static!important}' }).catch(() => {});
+    const { ctx, page } = await open(path, view, theme, { bypassCSP: true });   // screenshots only: un-stick bars for full-page captures
+    await page.addStyleTag({ content: '.tabbar{position:static!important}.secbar,.mhead{position:static!important}' });
     const file = `${shotsDir}/${name}-${view}-${theme}.jpg`;
     await page.screenshot({ path: file, fullPage: true, type: 'jpeg', quality: 72 });
     results.shots.push(file);

@@ -3,6 +3,6 @@
 // Letters take the text colour; the sun takes --ver, so it works in both themes.
 import svg from './wordmark.svg.txt?raw';
 interface Props { class?: string }
-const { class: cls = 'wm' } = Astro.props;
+const { class: cls = 'wm-h' } = Astro.props;
 ---
 <span class={`wm ${cls}`} set:html={svg}></span>
