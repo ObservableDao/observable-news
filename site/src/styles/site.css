@@ -522,3 +522,8 @@ html.cmp .comfy-only { display:none; }
 .thennow li { display:grid; grid-template-columns:96px minmax(0,1fr) minmax(0,1fr); gap:16px 24px; padding:18px 0; border-top:1px solid var(--rule); }
 .thennow .y { font-size:30px; font-weight:700; line-height:1; }
 @media (max-width:820px) { .thennow li, .hist-feature { grid-template-columns:1fr; } .thennow .cr { border-left:0; padding-left:0; } }
+
+/* Links inside running text are underlined (WCAG 1.4.1); standalone links keep the R4 look. */
+.foot-credits a, .prose a, p.body a, p.body-s a, p.meta a, p.meta-s a, .label-auto a, .kk a.hl, .kk-s a.hl { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; }
+.hl-blk { display:block; }
+.mc .compare { min-height:32px; }

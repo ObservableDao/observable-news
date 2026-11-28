@@ -100,7 +100,7 @@ const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${late
     <span class="meta">{edLabel}</span>
     </a>
   ) : <span></span>}
-  <a class="brand" href="/" aria-label="Observable, home"><Wordmark /><span class="tagline">The world, in perspective.</span></a>
+  <a class="brand" href="/"><span class="sr">Observable home: </span><Wordmark /><span class="tagline">The world, in perspective.</span></a>
   <div class="mast-side r">
   <span class="row mast-upd"><span class="dot dot8" aria-hidden="true"></span>Updated <time datetime={updated}>{hm(updated)} {zone(updated)}</time></span>
   <span class="meta">Every story links to its original sources</span>
@@ -109,7 +109,7 @@ const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${late
   </header>
 ) : (
   <header class="wrap mast-c no-phone">
-  <a class="brand" href="/" aria-label="Observable, home"><Wordmark class="wm-c" /><span class="tagline">The world, in perspective.</span></a>
+  <a class="brand" href="/"><span class="sr">Observable home: </span><Wordmark class="wm-c" /><span class="tagline">The world, in perspective.</span></a>
   </header>
 )}
 

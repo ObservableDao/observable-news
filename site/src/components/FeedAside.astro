@@ -39,7 +39,7 @@ const s = section ? sectionsById.get(section) : null;
 <section aria-labelledby="mc-h" class="stack bt pt14">
 <h2 id="mc-h" class="kk c-ink3 mb4">Most compared{s ? ` in ${s.name}` : ''}</h2>
 <ol class="mc">{most.map((g: Group, k: number) => (
-<li><span class="n ser" aria-hidden="true">{k + 1}</span><div class="stack gap2"><Headline item={item(g.lead)} group={g} class="hD" /><a class="meta t44 w6 c-blu" href={`/story/${g.id}/#compare`}><span class="hl">{sourcesWord(g.publishers)} compared</span></a></div></li>
+<li><span class="n ser" aria-hidden="true">{k + 1}</span><div class="stack gap2"><Headline item={item(g.lead)} group={g} class="hD" /><a class="compare meta t44" href={`/story/${g.id}/#compare`}><span class="hl">{sourcesWord(g.publishers)} compared</span></a></div></li>
 ))}</ol>
 </section>
 )}

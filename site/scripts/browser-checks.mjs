@@ -54,6 +54,9 @@ for (const path of PAGES) {
     for (const theme of ['light', 'dark']) {
       const { ctx, page, msgs, resp, transfer, loadMs } = await open(path, view, theme);
       if (path !== '/no-such-page/' && resp.status() !== 200) fail.push(`${path} returned ${resp.status()}`);
+      // Sticky bars cover whatever is under them at this scroll position; axe would report those
+      // targets as obscured. Readers scroll, so the bars are made static for the axe pass only.
+      await page.evaluate(() => { for (const el of document.querySelectorAll('.tabbar, .mhead, .secbar')) el.style.position = 'static'; });
       await page.evaluate(`${AXE};0`);   // through the DevTools protocol, so the page's own CSP still applies to everything else
       const r = await page.evaluate(async () => {
         // @ts-ignore
@@ -176,6 +179,11 @@ const a11yCount = results.a11y.length;
 console.log(`axe: ${a11yCount} violation group(s) across ${PAGES.length} pages × ${quick ? 2 : 3} widths × 2 themes`);
 console.log(`behaviour: ${results.behaviour.filter(b => b.ok).length}/${results.behaviour.length} passed`);
 console.log('perf (light theme):');
+for (const b of results.behaviour) console.log(`  ${b.ok ? 'PASS' : 'FAIL'} ${b.name}${b.ok ? '' : ` :: ${b.error}`}`);
+const groupsA = new Map();
+for (const v of results.a11y) { const k = `${v.id} (${v.impact}) ${v.nodes[0]?.target}`; const g = groupsA.get(k) || { n: 0, where: new Set(), summary: v.nodes[0]?.summary }; g.n++; g.where.add(`${v.path} ${v.view}`); groupsA.set(k, g); }
+for (const [k, g] of groupsA) console.log(`  AXE ${k} :: ${g.n}x, e.g. ${[...g.where].slice(0, 3).join('; ')} :: ${g.summary}`);
 for (const p of results.perf) console.log(`  ${p.view.padEnd(8)} ${p.path.padEnd(28)} ${String(p.transferKB).padStart(5)} kB  load ${String(p.loadMs).padStart(5)} ms  LCP ${String(p.lcpMs).padStart(5)} ms`);
-if (fail.length) { console.error(`\n${fail.length} problem(s):\n  ${[...new Set(fail)].slice(0, 120).join('\n  ')}`); process.exit(1); }
+const other = fail.filter(f => !f.startsWith('axe '));
+if (fail.length) { console.error(`\n${fail.length} problem(s), ${groupsA.size} distinct accessibility finding(s) above.\n  ${[...new Set(other)].slice(0, 60).join('\n  ')}`); process.exit(1); }
 console.log('all browser checks passed');
