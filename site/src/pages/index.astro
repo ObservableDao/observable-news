@@ -1,0 +1,258 @@
+---
+// Homepage (R4): lead story with The Bigger Picture, Top stories with the Latest
+// column, the AI desk and the Daily Briefing, History & Impact, and Make it yours.
+// Every module is filled from the snapshot; a module with nothing permitted to
+// show is left out rather than filled with anything else.
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import Kicker from '../components/Kicker.astro';
+import Headline from '../components/Headline.astro';
+import SaveButton from '../components/SaveButton.astro';
+import Time from '../components/Time.astro';
+import Figure from '../components/Figure.astro';
+import BiggerPicture from '../components/BiggerPicture.astro';
+import FollowGrid from '../components/FollowGrid.astro';
+import Settings from '../components/Settings.astro';
+import { snap, NOW, groups, item, group, source, library, latestEdition, storyHref, othersLine, sourcesWord, sectionName, sectionsById, type Group } from '../lib/data';
+import { weekday, ago } from '../lib/format';
+
+const H = snap.home;
+const L = H.lead ? group(H.lead) : null;
+const Li = L ? item(L.lead) : null;
+const Limg = L ? L.items.map(item).find(i => i.img) : undefined;
+const bp = L && L.biggerPicture ? library.get(L.biggerPicture) : null;
+const newest = L ? item(L.items[L.items.length - 1]) : null;
+
+// Top stories: two featured with images where licensed, a "Just in" story, then rows.
+const top = H.top.map(group);
+const withImg = (g: Group) => g.items.map(item).find(i => i.img);
+const used = new Set<string>();
+const take = (pred: (g: Group) => boolean = () => true) => { const g = top.find(x => !used.has(x.id) && pred(x)); if (g) used.add(g.id); return g || null; };
+const A = take(g => !!withImg(g)) || take();
+const B = take(g => !!withImg(g)) || take();
+const J = H.justIn && !used.has(H.justIn) && H.justIn !== H.lead ? (used.add(H.justIn), group(H.justIn)) : take();
+const row1 = [take(), take(), take()].filter(Boolean) as Group[];
+const T = take(g => !!withImg(g)) || take();
+const row2 = [take(), take(), take()].filter(Boolean) as Group[];
+
+// Latest column: the eight most recently first-reported stories.
+const latestGroups = [...groups.values()].sort((a, b) => (a.firstSeen < b.firstSeen ? 1 : -1)).slice(0, 12);
+
+// AI desk module.
+const aiGroups = [...groups.values()].filter(g => g.section === 'ai').sort((a, b) => b.score - a.score);
+const aiLead = aiGroups.find(g => withImg(g)) || aiGroups[0];
+const aiRest = aiGroups.filter(g => g !== aiLead).slice(0, 3);
+
+// History & Impact (reviewed library pieces only).
+const hist = snap.library.filter(x => x.kind === 'history');
+const leadTags = new Set(L ? L.tags : []);
+hist.sort((a, b) => Number(b.tags.some((t: string) => leadTags.has(t))) - Number(a.tags.some((t: string) => leadTags.has(t))) || a.id.localeCompare(b.id));
+const H1 = hist[0];
+const H1linked = H1 && H1.tags.some((t: string) => leadTags.has(t));
+
+const ed = latestEdition;
+const gi = (g: Group) => item(g.lead);
+const metaFor = (g: Group) => `${g.publishers > 1 ? sourcesWord(g.publishers) : source(gi(g).src).name} · ${ago(g.lastSeen, NOW)}`;
+const bg = L && L.attachments?.background ? library.get(L.attachments.background) : null;
+const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : null;
+---
+<Base title="Observable" dest="Home" mast="home" menuCurrent="Home">
+{ed && (
+  <a class="mbrief only-phone flex" href="/briefing/"><span class="stack"><span class="kk c-vert">This morning</span><span class="hE">The Daily Briefing is ready · {ed.items.length} stories</span></span><Icon name="arrow" /></a>
+)}
+<main id="main" class="home">
+
+{L && Li && (
+<article class={`grid ${bp || Limg ? 'g-lead' : 'g-lead2'}`} aria-labelledby="lead-h">
+<div class="lead-text">
+<Kicker section={L.section} extra="Lead story" />
+<h1 id="lead-h" class="hL"><a class="hl" href={storyHref(L, Li).href}>{Li.title}</a></h1>
+{Li.excerpt && <p class="dek comfy-only">{Li.excerpt} <span class="meta">({source(Li.src).name})</span></p>}
+<div class="metaline">
+{L.updated ? <span class="upd"><span class="dot" aria-hidden="true"></span>Updated <Time iso={L.lastSeen} /></span> : <span>First reported <Time iso={L.firstSeen} /></span>}
+<span>Compiled from {sourcesWord(L.publishers)}</span>
+</div>
+<div class="lead-actions">
+<a class="lnk" href={storyHref(L, Li).href}><span class="hl">Read the story</span><Icon name="arrow" size={16} /></a>
+{L.page && <a class="lnk c-ink2" href={`/story/${L.id}/#compare`}><span class="hl">Compare the {L.publishers} sources</span></a>}
+<SaveButton id={L.id} title={Li.title} href={storyHref(L, Li).href} section={L.section} meta={othersLine(L)} variant="text" />
+</div>
+{(bg || ctx || (newest && newest.id !== Li.id)) && (
+<div class="onstory">
+<span class="kk c-ink3 onstory-h">On this story</span>
+{bg && <a href={`/library/${bg.id}/`}><span class="lab k-ks">Explainer</span><span class="hl hD">{bg.title}</span></a>}
+{newest && newest.id !== Li.id && <a href={newest.url} rel="noopener"><span class="lab c-vert">Latest</span><span class="hl hD">{newest.title}<span class="sr"> ({source(newest.src).name}, opens the publisher’s site)</span></span></a>}
+{ctx && <a href={`/library/${ctx.id}/`}><span class="lab k-kh">History</span><span class="hl hD">{ctx.title}</span></a>}
+</div>
+)}
+</div>
+{Limg && Limg.img && <Figure img={Limg.img} ratio="4/5" class="lfig lead-wide" eager sizes="(max-width: 820px) 100vw, 36vw" />}
+{bp ? <BiggerPicture bp={bp} group={L} variant="summary" /> : null}
+</article>
+)}
+
+<section aria-labelledby="top-h" class="stack gap22">
+<div class="hr2"></div>
+<div class="sec-head top-head"><div><h2 id="top-h" class="sech">Top stories</h2><span class="sub">Ranked by how many independent outlets report them, and how recently. Not by clicks.</span></div><a href="/about/sources/#ranking"><span class="hl">How we rank</span></a></div>
+<div class="grid g-top">
+<div class="stack gap26 min0">
+<div class="grid g-ts">
+{A && (
+<article class="card gap12">
+{withImg(A) && <Figure img={withImg(A)!.img!} ratio="3/2" />}
+<Kicker section={A.section} />
+<Headline item={gi(A)} group={A} class="hA" tag="h3" />
+{gi(A).excerpt && <p class="dek-s comfy-only">{gi(A).excerpt}</p>}
+<div class="card-meta"><span>{othersLine(A)} · <Time iso={A.lastSeen} /></span><SaveButton id={A.id} title={gi(A).title} href={storyHref(A, gi(A)).href} section={A.section} meta={othersLine(A)} /></div>
+</article>
+)}
+<div class="cr stack gap18">
+{B && (
+<article class="card">
+{withImg(B) && <Figure img={withImg(B)!.img!} ratio="16/10" />}
+<Kicker section={B.section} />
+<Headline item={gi(B)} group={B} class="hB" tag="h3" />
+<div class="card-meta"><span>{metaFor(B)}</span><SaveButton id={B.id} title={gi(B).title} href={storyHref(B, gi(B)).href} section={B.section} meta={othersLine(B)} /></div>
+</article>
+)}
+{J && (
+<article class="card gap8 bt pt16">
+<Kicker section={J.section} extra={H.justIn === J.id ? 'Just in' : null} fresh />
+<Headline item={gi(J)} group={J} class="hB" tag="h3" />
+{gi(J).excerpt && <p class="body-s comfy-only">{gi(J).excerpt}</p>}
+<div class="meta">{othersLine(J)} · <Time iso={J.firstSeen} /></div>
+</article>
+)}
+</div>
+</div>
+{row1.length > 0 && (
+<div class="grid g-3 bt pt18">
+{row1.map((g, i) => (
+<article class={`card gap6${i ? ' cr' : ''}`}><Kicker section={g.section} size="m" /><Headline item={gi(g)} group={g} class="hC" tag="h3" /><div class="meta">{metaFor(g)}</div></article>
+))}
+</div>
+)}
+{T && (withImg(T) ? (
+<article class="thumbrow bt pt18">
+<img src={withImg(T)!.img!.src} alt={withImg(T)!.img!.alt} width="800" height="600" loading="lazy" decoding="async">
+<div class="stack gap6"><Kicker section={T.section} size="m" /><Headline item={gi(T)} group={T} class="hB" tag="h3" /><div class="meta">{othersLine(T)} · <Time iso={T.lastSeen} /> · <span class="demo">Sample illustration</span></div></div>
+</article>
+) : (
+<article class="stack gap6 bt pt18"><Kicker section={T.section} size="m" /><Headline item={gi(T)} group={T} class="hB" tag="h3" /><div class="meta">{metaFor(T)}</div></article>
+))}
+{row2.length > 0 && (
+<div class="grid g-3 bt pt18">
+{row2.map((g, i) => (
+<article class={`card gap6${i ? ' cr' : ''}`}><Kicker section={g.section} size="m" /><Headline item={gi(g)} group={g} class="hC" tag="h3" /><div class="meta">{metaFor(g)}</div></article>
+))}
+</div>
+)}
+</div>
+
+<section id="latest" class="cr stack gap6 min0" aria-labelledby="latest-h" data-feed>
+<div class="row latest-head"><h2 id="latest-h" class="ser latest-title">Latest</h2><span class="row live"><span class="dot" aria-hidden="true"></span>Live feed</span></div>
+<div role="group" aria-label="Filter the latest feed" class="tabs bb js-flex js-only feed-filter">
+<button type="button" class="tab" aria-pressed="true" data-filter="all">All</button><button type="button" class="tab" aria-pressed="false" data-filter="mine">My topics</button>
+</div>
+<p class="body-s feed-empty" data-feed-empty hidden>Nothing new in your topics yet. <a class="c-blu w6" href="#yours"><span class="hl">Choose topics to follow</span></a></p>
+<ol class="minifeed">
+{latestGroups.map((g, k) => { const f = item(g.first); const s = g.section ? sectionsById.get(g.section) : null; return (
+<li data-item data-sec={g.section ?? ''} hidden={k >= 8 ? true : undefined} data-extra={k >= 8 ? '1' : undefined}>
+<div class="tnum"><Time iso={g.firstSeen} fmt="hm" class="t" freshClass /></div>
+<div class="stack gap2 min0">
+{s && <span class={`kk-s k-${s.token}`}>{s.name}</span>}
+<Headline item={f} group={g} class="hD" />
+<span class="meta-s">{source(f.src).name} · <Time iso={g.firstSeen} />{g.updated ? ' · Updated' : ''}</span>
+</div>
+</li>
+); })}
+</ol>
+<a class="lnk" href="/latest/"><span class="hl">Open the full feed</span><Icon name="arrow" size={16} /></a>
+<p class="meta-s">New stories wait here until you look. Nothing reloads while you read.</p>
+</section>
+</div>
+</section>
+
+<div class="grid g-desk">
+{aiLead && (
+<section aria-labelledby="ai-h" class="stack gap18 min0 bc-ka">
+<div class="rule-k"></div>
+<div class="sec-head ai-head"><div><h2 id="ai-h" class="sech k-ka">AI</h2><span class="sub">Models, rules and real-world use, without the hype.</span></div></div>
+<article class="grid g-ai gap22">
+{withImg(aiLead) && <Figure img={withImg(aiLead)!.img!} ratio="3/2" />}
+<div class="stack gap8">
+<span class="kk c-ink3">{gi(aiLead).evidence ? `${library.get(gi(aiLead).evidence!)?.level} · evidence reviewed` : 'Not classified · automated coverage'}</span>
+<Headline item={gi(aiLead)} group={aiLead} class="hB ai-h3" tag="h3" />
+{gi(aiLead).excerpt && <p class="body-s comfy-only">{gi(aiLead).excerpt}</p>}
+<div class="card-meta"><span>{metaFor(aiLead)}</span><SaveButton id={aiLead.id} title={gi(aiLead).title} href={storyHref(aiLead, gi(aiLead)).href} section="ai" meta={othersLine(aiLead)} /></div>
+</div>
+</article>
+{aiRest.length > 0 && (
+<ul class="ailist">
+{aiRest.map(g => { const ev = gi(g).evidence ? library.get(gi(g).evidence!) : null; return (
+<li><span class="kk-s k-ka">{ev ? `${ev.level} in ${ev.by}` : sourcesWord(g.publishers)}</span><Headline item={gi(g)} group={g} class="hD ai-li" /></li>
+); })}
+</ul>
+)}
+<a class="lnk k-ka" href="/ai/"><span class="hl">The AI desk</span><Icon name="arrow" size={16} /></a>
+</section>
+)}
+
+{ed && (
+<section id="briefing" class="cr stack gap14 min0" aria-labelledby="brief-h">
+<div class="rule-ver"></div>
+<div class="stack gap2 brief-head"><span class="kk c-vert">{weekday(ed.builtAt)} edition · {ed.items.length} stories</span><h2 id="brief-h" class="sech">The Daily Briefing</h2><span class="ser italic brief-sub">Selected automatically each morning, the same for every reader.</span></div>
+<ol class="blist">
+{ed.items.slice(0, 5).map((e, k) => { const g = group(e.group); const i = item(e.lead); return (
+<li><span class="n" aria-hidden="true">{k + 1}</span><div class="stack gap2"><Headline item={i} group={g} class="hE" /><span class="meta-s">{snap.launchSections[e.launch]} · {sourcesWord(g.publishers)}</span></div></li>
+); })}
+</ol>
+<div class="row gap-brief bt pt14">
+<a class="btnk" href="/briefing/">Read the briefing<Icon name="arrow" size={16} /></a>
+<div class="row roundup-line"><span class="c-ink3">Specialist roundups:</span><a class="hl w6" href="/briefing/#roundups">Defence &amp; Aerospace Weekly</a><span class="c-ink3">· Space &amp; Science Weekly planned</span></div>
+</div>
+</section>
+)}
+</div>
+</main>
+
+{H1 && (
+<section class="band-hist" aria-labelledby="hist-h">
+<div class="band-in">
+<div class="sec-head hist-head"><div><h2 id="hist-h" class="sech k-kh">History &amp; Impact</h2><span class="sub">Today’s news, with the decades that led to it.</span></div><a class="k-kh" href="/history-impact/"><span class="hl">More from History &amp; Impact</span></a></div>
+<div class="grid g-hist">
+<article class="stack gap10">
+<div class="giant k-kh hist-year" aria-hidden="true">{H1.year}</div>
+<div class="kk c-ink3 mt8">{H1linked ? 'Linked to today’s lead story' : H1.label}</div>
+<h3 class="hA"><a class="hl" href={`/library/${H1.id}/`}>{H1.title}</a></h3>
+<p class="dek-s comfy-only">{H1.standfirst}</p>
+<span class="lib-label">From the Observable library · reviewed {H1.reviewedAt}</span>
+</article>
+<ol class="cr tl" aria-label="Timeline">
+{H1.timeline.map((t: any) => <li><span class="y">{t.year}</span><span class="body-s c-ink">{t.text}</span></li>)}
+{H1linked && L && <li><span class="y now">Now</span><span class="body-s c-ink">Today’s lead story, in context. <a class="w6" href={storyHref(L, Li!).href}><span class="hl">Back to it</span></a></span></li>}
+</ol>
+<div class="cr stack">
+{hist.slice(1, 3).map((x, k) => (
+<article class={`stack gap6 ${k ? 'pt16' : 'pb16 bb'}`}><div class="kk k-kh">{x.label}</div><h3 class="hC"><a class="hl" href={`/library/${x.id}/`}>{x.title}</a></h3></article>
+))}
+</div>
+</div>
+</div>
+</section>
+)}
+
+<section id="yours" class="yours" aria-labelledby="you-h">
+<div class="rule-ink"></div>
+<div class="sec-head you-head"><div><h2 id="you-h" class="sech">Make it yours</h2><span class="sub">Kept on this device. No account, no tracking profile.</span></div></div>
+<div class="grid g-you">
+<FollowGrid />
+<div class="cr stack gap6">
+<h3 class="kk-l c-ink3">Saved for later (<span data-saved-count>0</span>)</h3>
+<p class="body-s" data-saved-none>Nothing saved yet. Use the bookmark on any story.</p>
+<ul class="saved-mini" data-saved-list data-variant="mini"></ul>
+</div>
+<div class="cr"><Settings /></div>
+</div>
+</section>
+</Base>

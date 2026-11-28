@@ -1,0 +1,27 @@
+---
+import Base from '../../layouts/Base.astro';
+import Feed from '../../components/Feed.astro';
+import Icon from '../../components/Icon.astro';
+import FeedAside from '../../components/FeedAside.astro';
+import { snap, groups, NOW } from '../../lib/data';
+import { hm, zone } from '../../lib/format';
+// The live feed covers the last 72 hours (at most 300 stories). Older stories
+// keep their story pages and stay findable through search.
+const ids = [...groups.values()].filter(g => NOW - Date.parse(g.firstSeen) <= 72 * 3_600_000).sort((a, b) => (a.firstSeen < b.firstSeen ? 1 : -1)).slice(0, 300).map(g => g.id);
+const updated = snap.collection?.at || snap.generatedAt;
+---
+<Base title="Latest" dest="Latest" menuCurrent="Latest" description="Every story as it arrives, from permitted sources, with each report linked.">
+<main id="main" class="wrap page-pad stack gap22">
+<header class="ph">
+<div class="hr2"></div>
+<div class="ph-row">
+<div><span class="kk c-vert row gap7"><span class="dot dot8" aria-hidden="true"></span>Live feed</span><h1 class="h1p">Latest</h1><p class="dek">Every story as it arrives. When several outlets report the same thing, we group them so you can compare the coverage.</p></div>
+<p class="meta lh16">Updated {hm(updated)} {zone(updated)} · times in {zone(updated)}<br>{ids.length} stories in the last 72 hours</p>
+</div>
+</header>
+<div class="grid g-84">
+<Feed groupIds={ids} />
+<FeedAside />
+</div>
+</main>
+</Base>

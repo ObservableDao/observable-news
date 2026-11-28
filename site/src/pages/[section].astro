@@ -1,0 +1,99 @@
+---
+// Section fronts: the R4 page header in the section colour, then the R4 feed
+// filtered to the section. The AI desk adds its nameplate and evidence key.
+import Base from '../layouts/Base.astro';
+import Feed from '../components/Feed.astro';
+import FeedAside from '../components/FeedAside.astro';
+import Headline from '../components/Headline.astro';
+import Kicker from '../components/Kicker.astro';
+import Figure from '../components/Figure.astro';
+import Evidence from '../components/Evidence.astro';
+import SaveButton from '../components/SaveButton.astro';
+import Time from '../components/Time.astro';
+import Icon from '../components/Icon.astro';
+import { newsSections, inSection, snap, item, group, library, storyHref, othersLine, sourcesWord, source, NOW } from '../lib/data';
+import { hm } from '../lib/format';
+export function getStaticPaths() {
+  return newsSections.map(s => ({ params: { section: s.id }, props: { s } }));
+}
+const { s } = Astro.props;
+const all = inSection(s.id);
+// Section fronts cover the last seven days (at most 150 stories).
+const idx = { items: all.items, groups: all.groups.filter(id => NOW - Date.parse(group(id).firstSeen) <= 7 * 86_400_000).sort((a, b) => (group(a).firstSeen < group(b).firstSeen ? 1 : -1)).slice(0, 150) };
+const today = snap.today;
+const todayCount = idx.groups.filter(id => group(id).firstSeen.slice(0, 10) === today).length;
+const isAI = s.id === 'ai';
+const feature = isAI ? idx.groups.map(group).sort((a, b) => b.score - a.score).find(g => g.items.map(item).some(i => i.img)) : null;
+const fi = feature ? item(feature.lead) : null;
+const fimg = feature ? feature.items.map(item).find(i => i.img) : null;
+const evidence = snap.library.filter(x => x.kind === 'ai-evidence');
+const terms = isAI ? snap.library.filter(x => x.kind === 'definition' && /ai|model/i.test(`${x.term} ${(x.aliases || []).join(' ')}`)) : [];
+const explainers = snap.library.filter(x => x.kind === 'explainer' && x.section === s.id);
+const launch = s.launch ? snap.launchSections[s.launch] : null;
+const last = idx.groups.length ? group(idx.groups[0]).lastSeen : null;
+---
+<Base title={s.name} section={s.id} description={`${s.name}: ${s.dek}`}>
+{isAI ? (
+<div class="nameplate np-ai">
+<div class="wrap np-in">
+<div class="giant k-ka np-giant" aria-hidden="true">AI</div>
+<div class="stack gap10">
+<span class="kk k-ka">The AI desk · automated coverage, reviewed evidence</span>
+<h1 class="sr">AI</h1>
+<p class="dek np-dek c-ink">Models, rules and real-world use, without the hype. Where an editor has checked a claim, it is rated by how well it is evidenced; everything else is marked as not classified.</p>
+<div class="ev-legend"><Evidence level="Demonstrated" note="in published tests or documents" /><Evidence level="Reported" note="by credible sources, not yet shown" /><Evidence level="Claimed" note="with no independent check" /></div>
+<span class="meta">{todayCount} {todayCount === 1 ? 'story' : 'stories'} today{last ? ` · Updated ${hm(last)}` : ''}</span>
+</div>
+</div>
+</div>
+) : null}
+<main id="main" class="wrap page-pad stack gap22" data-pagefind-body>
+{!isAI && (
+<header class={`ph bc-${s.token}`}>
+<div class="rule-k"></div>
+<div class="ph-row">
+<div><span class={`kk k-${s.token}`}>{launch && launch !== s.name ? `Section · part of ${launch}` : 'Section'}</span><h1 class="h1p">{s.name}</h1><p class="dek">{s.dek}</p></div>
+<p class="meta lh16">{todayCount} {todayCount === 1 ? 'story' : 'stories'} today{last ? ` · updated ${hm(last)}` : ''}<br><span class="label-auto">Selected automatically · <a href="/about/sources/#tagging">how stories are sorted</a></span></p>
+</div>
+</header>
+)}
+{isAI && feature && fi && (
+<article class="grid g-75 ai-feature bt2-none">
+{fimg && fimg.img && <Figure img={fimg.img} ratio="3/2" eager />}
+<div class="stack gap10">
+<Kicker section="ai" extra={sourcesWord(feature.publishers)} />
+<Headline item={fi} group={feature} class="hA" tag="h2" />
+{fi.excerpt && <p class="dek-s">{fi.excerpt}</p>}
+{fi.evidence && library.get(fi.evidence) ? <Evidence level={library.get(fi.evidence)!.level} by={library.get(fi.evidence)!.by} /> : <span class="meta">Not classified: automated coverage, not yet checked by an editor.</span>}
+<span class="meta">First reported by <b class="c-ink2 w6">{source(item(feature.first).src).name}</b> at {hm(feature.firstSeen)} · {sourcesWord(feature.publishers)}{feature.updated ? ` · Updated ${hm(feature.lastSeen)}` : ''}</span>
+<div class="lead-actions">{feature.page && <a class="lnk" href={`/story/${feature.id}/`}><span class="hl">Read the story</span><Icon name="arrow" size={16} /></a>}{feature.page && <a class="lnk c-ink2" href={`/story/${feature.id}/#compare`}><span class="hl">Compare {sourcesWord(feature.publishers)}</span></a>}<SaveButton id={feature.id} title={fi.title} href={storyHref(feature, fi).href} section="ai" meta={othersLine(feature)} variant="text" /></div>
+</div>
+</article>
+)}
+{isAI && evidence.length > 0 && (
+<section aria-labelledby="ec-h" class="stack bc-ka">
+<div class="rule-k"></div>
+<div class="sec-head pt10 pb6"><div><h2 id="ec-h" class="sech">Evidence check</h2><span class="sub">Claims an editor has checked, and how well each is supported.</span></div></div>
+<ul class="evlist">{evidence.map(x => { const it = snap.items.find(i => i.evidence === x.id); return it ? (
+<li><div class="stack gap4"><Headline item={it} group={group(it.gid)} class="hD" /><span class="meta-s">{source(it.src).name} · <Time iso={it.at} /></span></div><Evidence level={x.level} by={x.by} /><a class="lnk c-blu" href={x.evidence.url} rel="noopener"><span class="hl">See the evidence</span><Icon name="ext" size={13} /></a></li>
+) : null; })}</ul>
+<p class="meta-s mt8">Checked by an editor; re-checked after 90 days or when new evidence appears. A rating says where the evidence is. It never says “verified”.</p>
+</section>
+)}
+<div class="grid g-84">
+<div class="stack gap18 min0">
+{isAI && <h2 class="sech pt4">All AI coverage</h2>}
+<Feed groupIds={idx.groups} showSection={false} sectionSelect={false} emptyText={`Nothing in ${s.name} yet. Stories appear here as permitted sources report them.`} />
+</div>
+<div class="stack gap26 min0">
+<FeedAside section={s.id} />
+{(explainers.length > 0 || terms.length > 0) && (
+<aside class="cr aside" aria-label="Background">
+{explainers.length > 0 && <section class="stack" aria-labelledby="bg-h"><h2 id="bg-h" class="kk c-ink3 mb4">Background</h2><ul class="rel">{explainers.map(x => <li><span class="lib-label">From the Observable library · reviewed {x.reviewedAt}</span><a class="hl hD" href={`/library/${x.id}/`}>{x.title}</a></li>)}</ul></section>}
+{terms.length > 0 && <section class="stack" aria-labelledby="tm-h"><h2 id="tm-h" class="kk c-ink3 mb4">Plain-English terms</h2><dl class="terms">{terms.map(x => <><dt class="ser k-ka">{x.term[0].toUpperCase() + x.term.slice(1)}</dt><dd class="body-s">{x.body}</dd></>)}</dl></section>}
+</aside>
+)}
+</div>
+</div>
+</main>
+</Base>

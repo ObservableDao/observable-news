@@ -1,0 +1,4 @@
+---
+const links = [['About Observable', '/about/'], ['How we choose sources', '/about/sources/'], ['How The Bigger Picture is written', '/about/bigger-picture/'], ['Corrections', '/corrections/'], ['Accessibility', '/accessibility/'], ['Privacy', '/privacy/'], ['Image credits and licences', '/credits/'], ['Status', '/status/']];
+---
+<nav aria-labelledby="sm-h" class="stack"><h2 id="sm-h" class="kk c-ink3 mb4">Sources and methods</h2><ul class="mlist">{links.map(([n, h]) => <li><a class="mrow" href={h} aria-current={Astro.url.pathname === h ? 'page' : undefined}><span class="hl">{n}</span></a></li>)}</ul></nav>

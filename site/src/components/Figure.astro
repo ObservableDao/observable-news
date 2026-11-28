@@ -1,0 +1,15 @@
+---
+// An image that passed the image gate: a confirmed image right and a complete
+// licence record. Credit is shown on the image. Generated sample illustrations
+// say so.
+import type { Img } from '../lib/data';
+interface Props { img: Img; ratio?: string; sizes?: string; class?: string; caption?: boolean; eager?: boolean }
+const { img, ratio = img.ratio, sizes = '(max-width: 820px) 100vw, 40vw', class: cls = '', caption = true, eager = false } = Astro.props;
+const R: Record<string, [string, number, number]> = { '4/5': ['r-45', 800, 1000], '3/2': ['r-32', 800, 533], '16/10': ['r-1610', 800, 500], '4/3': ['r-43', 800, 600], '16/9': ['r-169', 800, 450] };
+const [rc, w, h] = R[ratio] || R['3/2'];
+const generated = img.licence.kind === 'generated';
+---
+<figure class={`fig ${cls}`}>
+<img src={img.src} srcset={img.srcset} sizes={sizes} width={w} height={h} class={rc} alt={img.alt} loading={eager ? 'eager' : 'lazy'} decoding="async">
+{caption && <figcaption>{generated ? <><span class="demo">Sample illustration · </span>Computer-generated for this preview. {img.licence.licence === 'CC0-1.0' ? 'CC0.' : img.licence.licence}</> : <>{img.credit}. <a class="hl" href={img.licence.licenceUrl} rel="noopener">{img.licence.licence}</a></>}</figcaption>}
+</figure>

@@ -1,0 +1,53 @@
+---
+// The R4 feed: stories grouped into time bands, newest first, with filters for
+// followed topics and section, and a sort by number of sources. Older days are
+// revealed by "Show earlier stories". Everything is in the page, so it reads
+// without JavaScript; the filters only show and hide.
+import FeedItem from './FeedItem.astro';
+import { NOW, group as getGroup, newsSections, type Group } from '../lib/data';
+import { hm, londonDay, weekday, dayMonth } from '../lib/format';
+interface Props { groupIds: string[]; showSection?: boolean; sectionSelect?: boolean; emptyText?: string }
+const { groupIds, showSection = true, sectionSelect = true, emptyText = 'No stories match this filter right now. New stories appear here as they arrive.' } = Astro.props;
+const list: Group[] = groupIds.map(getGroup).sort((a, b) => (a.firstSeen < b.firstSeen ? 1 : -1));
+const nowIso = new Date(NOW).toISOString();
+const today = londonDay(nowIso);
+const hour = hm(nowIso).slice(0, 2);
+function band(g: Group): [string, string, boolean] {
+  const day = londonDay(g.firstSeen), h = hm(g.firstSeen).slice(0, 2);
+  if (day === today) {
+    if (h === hour) return ['hour', `This hour · ${hour}:00 to ${hm(nowIso)}`, false];
+    if (+h >= 12) return ['afternoon', `Earlier today · 12:00 to ${hour}:00`, false];
+    return ['morning', 'This morning · before 12:00', false];
+  }
+  const days = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000);
+  return [day, days === 1 ? `Yesterday · ${dayMonth(g.firstSeen)}` : `${weekday(g.firstSeen)} · ${dayMonth(g.firstSeen)}`, true];
+}
+const bands: { key: string; label: string; older: boolean; groups: Group[] }[] = [];
+for (const g of list) {
+  const [key, label, older] = band(g);
+  let b = bands.find(x => x.key === key);
+  if (!b) { b = { key, label, older, groups: [] }; bands.push(b); }
+  b.groups.push(g);
+}
+// Today's bands are shown at once; older days wait behind "Show earlier stories" (when there is something today).
+const hasToday = bands.some(b => !b.older);
+const count = (n: number) => `${n} ${n === 1 ? 'story' : 'stories'}`;
+---
+<div class="stack gap18 min0" data-feed>
+<div class="feedbar js-flex js-only">
+<div role="group" aria-label="Show" class="tabs"><button type="button" class="tab" aria-pressed="true" data-filter="all">All stories</button><button type="button" class="tab" aria-pressed="false" data-filter="mine">My topics</button></div>
+{sectionSelect && <label class="row gap8 body-s">Section<select class="select" data-section-filter><option value="">All sections</option>{newsSections.map(s => <option value={s.id}>{s.name}</option>)}</select></label>}
+<div role="group" aria-label="Sort" class="row gap18 mla"><span class="meta">Sort</span><button type="button" class="tab" aria-pressed="true" data-sort="new">Newest</button><button type="button" class="tab" aria-pressed="false" data-sort="sources">Most sources</button></div>
+</div>
+<div class="notice" role="status" data-new-banner hidden><span class="msg"><span class="dot dot8" aria-hidden="true"></span>New stories since you opened this page</span><button type="button" class="btnl" data-reload>Show them</button></div>
+<div class="empty" data-feed-empty hidden><h2 class="hB">Nothing here yet</h2><p class="body">{emptyText}</p><div class="row gap10"><button type="button" class="btnk" data-reset>Show all stories</button><a class="btnl" href="/explore/#topics">Choose topics</a></div></div>
+{list.length === 0 && <div class="empty"><h2 class="hB">Nothing here yet</h2><p class="body">{emptyText}</p><a class="btnl" href="/latest/">See every story in Latest</a></div>}
+{bands.map(b => (
+<section class="feed-sec" aria-labelledby={`b-${b.key}`} data-feed-group>
+<h2 id={`b-${b.key}`} class="kk"><span>{b.label}</span><span class="c" data-group-count>{count(b.groups.length)}</span></h2>
+<ol>{b.groups.map(g => <FeedItem group={g} showSection={showSection} data-extra={b.older && hasToday ? '1' : undefined} />)}</ol>
+</section>
+))}
+<section class="feed-sec" aria-labelledby="b-sorted" data-sorted hidden><h2 id="b-sorted" class="kk"><span>Sorted by number of sources</span><span class="c" data-sorted-count></span></h2><ol></ol></section>
+{hasToday && bands.some(b => b.older) && <button type="button" class="btnl js-only feed-more" data-more>Show earlier stories</button>}
+</div>

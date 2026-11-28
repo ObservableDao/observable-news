@@ -1,0 +1,150 @@
+---
+// One responsive shell for every page (R4 navigation system):
+//   1200 px and up: rail, utility strip, masthead, full section bar
+//   641 to 1199 px: no rail; sticky one-line section bar with Menu, All sections and Search
+//   640 px and below: sticky header, section grid, bottom tab bar
+import '@fontsource/crimson-text/400.css';
+import '@fontsource/crimson-text/400-italic.css';
+import '@fontsource/crimson-text/600.css';
+import '@fontsource/crimson-text/700.css';
+import '@fontsource-variable/dm-sans/index.css';
+import '../styles/site.css';
+import Icon from '../components/Icon.astro';
+import Wordmark from '../components/Wordmark.astro';
+import Menu from '../components/Menu.astro';
+import Footer from '../components/Footer.astro';
+import { snap, SYNTHETIC, newsSections, latestEdition, sectionsById } from '../lib/data';
+import { dateLong, dateShort, hm, zone } from '../lib/format';
+
+type Dest = 'Home' | 'Latest' | 'Briefing' | 'Explore' | 'Saved';
+interface Props { title: string; description?: string; dest?: Dest | null; section?: string | null; mast?: 'home' | 'compact'; menuCurrent?: string | null; bodyClass?: string }
+const { title, description = 'Observable: the day’s news from permitted sources, every story linked to the original reporting.', dest = null, section = null, mast = 'compact', menuCurrent = null } = Astro.props;
+const v = snap.buildId;
+const fullTitle = title === 'Observable' ? 'Observable — The world, in perspective' : `${title} · Observable`;
+const updated = snap.collection?.at || snap.generatedAt;
+const DEST: { name: Dest; href: string; icon: string }[] = [
+  { name: 'Home', href: '/', icon: 'home' }, { name: 'Latest', href: '/latest/', icon: 'latest' }, { name: 'Briefing', href: '/briefing/', icon: 'briefing' },
+  { name: 'Explore', href: '/explore/', icon: 'explore' }, { name: 'Saved', href: '/explore/#saved', icon: 'saved' },
+];
+// Section bar priority below 1200 px (q1 always shown; q2 hidden below 900, q3 below 1000, q4 below 1200).
+const bar = sectionList();
+function sectionList() { return [...newsSections].concat([sectionsById.get('history-impact')!]).filter(Boolean); }
+const quick = ['world', 'uk', 'politics', 'economy', 'ai', 'science', 'space'];
+const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${latestEdition.date === snap.today ? 'today' : dateShort(latestEdition.builtAt)}` : '';
+---
+<!doctype html>
+<html lang="en-GB" data-now={snap.generatedAt} data-synthetic={SYNTHETIC ? '1' : '0'} data-build={v} data-edition={latestEdition?.date ?? ''}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{fullTitle}</title>
+<meta name="description" content={description}>
+{SYNTHETIC && <meta name="robots" content="noindex, nofollow">}
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/atom+xml" title="The Daily Briefing" href="/briefing/feed.xml">
+<script is:inline src={`/js/prefs.js?v=${v}`}></script>
+</head>
+<body>
+<div id="obs-bg" class="shell">
+<a class="skip" href="#main">Skip to main content</a>
+
+<div class="railcol">
+<nav class="rail" aria-label="Primary">
+<a id="rail-menu" class="rail-menu" href="#menu" role="button" data-menu-open="panel" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu"><Icon name="menu" size={22} />Menu</a>
+<a id="rail-search" class="rail-item" href="/search/" data-menu-open="search" aria-haspopup="dialog"><Icon name="search" size={22} /><span>Search</span></a>
+<div class="rail-sep" aria-hidden="true"></div>
+{DEST.map(d => (
+  <a class="rail-item" href={d.href} aria-current={dest === d.name ? 'page' : undefined} data-saved-label={d.name === 'Saved' ? '1' : undefined}>
+    <Icon name={d.icon} size={22} /><span>{d.name === 'Saved' ? <>Saved<span class="saved-count-wrap" hidden> · <span data-saved-count>0</span></span></> : d.name}</span>
+  </a>
+))}
+</nav>
+</div>
+
+<div class="shell-main">
+<header class="mhead only-phone">
+<div class="mhead-in">
+<a id="top-menu" class="mhead-menu" href="#menu" role="button" data-menu-open="panel" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu"><Icon name="menu" />Menu</a>
+<a class="mhead-brand" href="/" aria-label="Observable, home"><Wordmark class="wm-m" /></a>
+<a id="top-search" class="mhead-search" href="/search/" data-menu-open="search" aria-haspopup="dialog"><Icon name="search" size={19} />Search</a>
+</div>
+</header>
+<div class="msec only-phone">
+<div class="msec-top"><span>{dateShort(snap.generatedAt)} · Updated {hm(updated)}</span>{SYNTHETIC && <span class="flag">Sample content</span>}</div>
+<nav aria-label="News sections">
+<ul>
+{quick.map(id => { const s = sectionsById.get(id)!; return (
+  <li class={`bc-${s.token}`}><a class="hl" href={`/${s.id}/`} aria-current={section === s.id ? 'page' : undefined}>{s.name}</a></li>
+); })}
+<li><a id="m-all" class="msec-all" href="#menu" role="button" data-menu-open="news" aria-haspopup="dialog">All sections</a></li>
+</ul>
+</nav>
+</div>
+
+<div class="utility no-phone">
+<div class="wrap">
+<div class="row gap-utility"><span>{dateLong(snap.generatedAt)}</span>{SYNTHETIC && <span class="flag">Preview · synthetic sample content</span>}</div>
+<span>Free to read. No account needed.</span>
+</div>
+</div>
+
+{mast === 'home' ? (
+  <header class="mast no-phone">
+  <div class="mast-grid">
+  {latestEdition ? (
+    <a class="mast-side" href="/briefing/">
+    <span class="kk c-vert">This morning</span>
+    <span class="hl ser mast-brief">The Daily Briefing is ready</span>
+    <span class="meta">{edLabel}</span>
+    </a>
+  ) : <span></span>}
+  <a class="brand" href="/" aria-label="Observable, home"><Wordmark /><span class="tagline">The world, in perspective.</span></a>
+  <div class="mast-side r">
+  <span class="row mast-upd"><span class="dot dot8" aria-hidden="true"></span>Updated <time datetime={updated}>{hm(updated)} {zone(updated)}</time></span>
+  <span class="meta">Every story links to its original sources</span>
+  </div>
+  </div>
+  </header>
+) : (
+  <header class="wrap mast-c no-phone">
+  <a class="brand" href="/" aria-label="Observable, home"><Wordmark class="wm-c" /><span class="tagline">The world, in perspective.</span></a>
+  </header>
+)}
+
+<nav class="secbar no-phone" aria-label="News sections">
+<div class="wrap">
+<div class="secbar-in">
+<a id="bar-menu" class="tbm bar-menu" href="#menu" role="button" data-menu-open="panel" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu"><Icon name="menu" />Menu</a>
+<ul class="secl">
+{bar.map(s => (
+  <li class={`q${s.priority} bc-${s.token}`}><a class="hl" href={`/${s.id}/`} aria-current={section === s.id ? 'page' : undefined}>{s.name}</a></li>
+))}
+</ul>
+<a id="bar-all" class="tbm bar-all" href="#menu" role="button" data-menu-open="news" aria-haspopup="dialog">All sections</a>
+<a id="bar-search" class="tbm bar-search" href="/search/" data-menu-open="search" aria-haspopup="dialog" aria-label="Search"><Icon name="search" size={20} /></a>
+</div>
+</div>
+</nav>
+
+<div class="notices" data-notices>
+<div class="wrap notice-wrap" data-offline hidden><div class="notice ink" role="status"><span class="msg"><Icon name="offline" />You’re offline. Pages you have already opened still work; times may be out of date.</span></div></div>
+</div>
+
+<slot />
+
+<Footer />
+<nav aria-label="Main" class="tabbar only-phone grid-d">
+{DEST.map(d => (
+  <a href={d.href} aria-current={dest === d.name ? 'page' : undefined}><Icon name={d.icon} size={22} />{d.name}</a>
+))}
+</nav>
+</div>
+</div>
+
+
+<Menu current={menuCurrent} />
+<script is:inline src={`/js/site.js?v=${v}`} defer></script>
+</body>
+</html>

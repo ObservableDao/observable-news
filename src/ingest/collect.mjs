@@ -13,6 +13,7 @@ export function compact(item, groupId, hash) {
   const rec = { id: item.id, sourceId: item.sourceId, url: item.url, publishedAt: item.publishedAt, groupId, ownerGroup: item.ownerGroup };
   if (item.display.headline || item.groupText) rec.title = item.title;
   if (item.display.excerpt) rec.excerpt = item.display.excerpt;
+  if (item.categories && item.categories.length) rec.cats = item.categories;   // already limited to analysable sources
   if (hash !== null && hash !== undefined) rec.sh = hash.toString(16);
   return rec;
 }

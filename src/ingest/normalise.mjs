@@ -46,5 +46,5 @@ export function normaliseItem(raw, source, now) {
   const published = Date.parse(raw.published ?? rawDate);
   if (!Number.isFinite(published) || published < Date.UTC(1990, 0, 1)) return { quarantine: 'invalid-date' };
   if (published > now + FUTURE_TOLERANCE_MS) return { quarantine: 'future-date' };
-  return { item: { id: urlHash(url), sourceId: source.id, url, title: raw.title, summary: raw.summary || '', publishedAt: new Date(published).toISOString(), fetchedAt: new Date(now).toISOString() } };
+  return { item: { id: urlHash(url), sourceId: source.id, url, title: raw.title, summary: raw.summary || '', publishedAt: new Date(published).toISOString(), fetchedAt: new Date(now).toISOString(), categories: raw.categories || [] } };
 }

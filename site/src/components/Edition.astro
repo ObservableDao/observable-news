@@ -1,0 +1,113 @@
+---
+// The Daily Briefing (R4 layout, architecture rules): a ranked, sectioned
+// selection of overnight coverage in the publishers' own permitted words. It
+// never explains the day's events itself; library attachments explain concepts
+// and background, carry their review date, and add nothing new about the story.
+import Icon from './Icon.astro';
+import Headline from './Headline.astro';
+import SaveButton from './SaveButton.astro';
+import { snap, editions, item, group, source, library, sectionsById, sourcesWord, othersLine, storyHref, editionHref, type Edition } from '../lib/data';
+import { hm, zone, dateLong, weekday, dayMonth } from '../lib/format';
+interface Props { ed: Edition; isLatest: boolean }
+const { ed, isLatest } = Astro.props;
+const built = ed.builtAt;
+const others = editions.filter(e => e.date !== ed.date);
+const also = (e: Edition['items'][number]) => {
+  const names = e.alsoCovered.map(id => source(id).name);
+  return names.length === 0 ? '' : names.length <= 3 ? `Also covered by ${names.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : `Also covered by ${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+};
+const otwu = ed.oneThing ? library.get(ed.oneThing) : null;
+const dateIso = `${ed.date}T12:00:00Z`;
+---
+<header class="ph">
+<div class="rule-ver"></div>
+<div class="grid g-name pt6">
+<div class="stack gap6"><span class="kk c-vert">{weekday(dateIso)} edition · {dateLong(dateIso).replace(/^\w+ /, '')}</span><h1 class="h1p">The Daily Briefing</h1></div>
+<div class="stack gap6 brief-intro">
+<p class="dek">{ed.items.length} stories from overnight, selected by fixed rules from permitted sources. The same for every reader.</p>
+<span class="meta">Selected automatically at {hm(built)} {zone(built)} from {ed.consulted.items} items across {ed.consulted.sources} permitted sources. Headlines and excerpts are the publishers’ own. Not checked by an editor.{snap.synthetic ? ' Sample content.' : ''}</span>
+</div>
+</div>
+{ed.status === 'short' && <div class="notice ink" role="status"><span class="msg"><Icon name="unclear" size={16} />Short edition: fewer than six stories met the rules this morning.</span></div>}
+{isLatest && <div class="notice ink" role="status" data-delay-notice hidden><span class="msg"><Icon name="alert" />Today’s briefing is delayed. The latest edition, below, is from {dateLong(dateIso)}. Latest news is still updating.</span><a class="btnl" href="/latest/">Go to Latest</a></div>}
+</header>
+
+<div class="grid g-84">
+<div class="stack gap30 min0">
+<ol>
+{ed.items.map((e, k) => { const g = group(e.group); const i = item(e.lead); const sec = g.section ? sectionsById.get(g.section) : null; const a = e.attachments; return (
+<li id={`item-${k + 1}`} class="bi">
+<span class="n" aria-hidden="true">{k + 1}</span>
+<article aria-labelledby={`bh-${k + 1}`} class="stack gap8 min0">
+<span class="kk-s"><span class={sec ? `k-${sec.token}` : ''}>{snap.launchSections[e.launch]}</span>{sec && sec.name !== snap.launchSections[e.launch] && <span class="c-ink3"> · {sec.name}</span>}</span>
+<Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />
+{i.excerpt && <p class="body">{i.excerpt}</p>}
+<div class="meta row gap-m">
+<span>From <b class="c-ink2 w6">{source(i.src).name}</b> at {hm(i.at)}{also(e) ? ` · ${also(e)}` : ''}</span>
+{g.page && <a class="compare t44" href={`/story/${g.id}/#compare`}><span class="hl">Compare {sourcesWord(g.publishers)}</span></a>}
+<SaveButton id={g.id} title={i.title} href={storyHref(g, i).href} section={g.section} meta={othersLine(g)} variant="text" />
+</div>
+{a && (
+<div class="bi-att">
+<span class="lib-label">From the Observable library · related background</span>
+{a.definitions.map(id => { const x = library.get(id)!; return <p class="body-s"><b class="c-ink w7">{x.term}:</b> {x.body} <span class="meta-s">Reviewed {x.reviewedAt}.</span></p>; })}
+{a.background && <a class="hl hD" href={`/library/${a.background}/`}>{library.get(a.background)!.title}</a>}
+{a.context && <span class="body-s">History: <a class="hl w6 k-kh" href={`/library/${a.context}/`}>{library.get(a.context)!.title}</a></span>}
+</div>
+)}
+</article>
+</li>
+); })}
+</ol>
+{otwu && (
+<section aria-labelledby="ot-h" class="otwu">
+<span class="lib-label">One thing worth understanding · from the Observable library · reviewed {otwu.reviewedAt}</span>
+<h2 id="ot-h" class="hB"><a class="hl" href={`/library/${otwu.id}/`}>{otwu.title}</a></h2>
+<p class="body">{otwu.standfirst}</p>
+<p class="meta-s">Chosen because its topics match this morning’s top stories. It explains background; it does not report on today’s events.</p>
+</section>
+)}
+{ed.also.length > 0 && (
+<section aria-labelledby="aw-h" class="stack bt2 pt10">
+<h2 id="aw-h" class="kk c-ink3 mb4">Also worth knowing</h2>
+<ul class="also">{ed.also.map(e => { const g = group(e.group); const sec = g.section ? sectionsById.get(g.section) : null; return (
+<li><span class={`kk-s pt4 ${sec ? `k-${sec.token}` : ''}`}>{sec ? sec.name : ''}</span><Headline item={item(e.lead)} group={g} class="body-l" /></li>
+); })}</ul>
+</section>
+)}
+</div>
+
+<aside class="cr aside gap28" aria-label="Briefing extras">
+<nav aria-labelledby="toc-h" class="stack">
+<h2 id="toc-h" class="kk c-ink3 mb4">In this edition</h2>
+<ol class="toc">{ed.items.map((e, k) => <li class="bt"><a href={`#item-${k + 1}`}><span class="n">{k + 1}</span><span class="hl">{item(e.lead).title.replace(/^Sample: /, '')}</span></a></li>)}</ol>
+</nav>
+<section id="roundups" aria-labelledby="ru-h" class="stack gap4">
+<h2 id="ru-h" class="kk c-ink3 mb6">Specialist roundups</h2>
+<article aria-labelledby="ru1" class="roundup">
+<span class="kk-s k-kd">First planned roundup · weekly</span>
+<h3 id="ru1" class="hB ru-h">Defence &amp; Aerospace Weekly</h3>
+<p class="body-s">Procurement, programmes, safety and the week’s launches and airshows, in one read.</p>
+<span class="meta">Not published yet. It starts when enough permitted sources are confirmed and four trial editions pass.</span>
+</article>
+<article aria-labelledby="ru2" class="stack gap6 bt pt12">
+<span class="kk-s c-ink3">Planned next · after launch</span>
+<h3 id="ru2" class="hB ru-h c-ink2">Space &amp; Science Weekly</h3>
+<p class="body-s">Missions, discoveries and the studies behind the headlines. Not published yet.</p>
+</article>
+<p class="meta bt pt10">Other roundups may follow later. None are confirmed.</p>
+</section>
+{others.length > 0 && (
+<section aria-labelledby="pe-h" class="stack">
+<h2 id="pe-h" class="kk c-ink3 mb4">{isLatest ? 'Previous editions' : 'Other editions'}</h2>
+<ul>{others.map(e => <li class="bt"><a class="row prev-ed" href={editionHref(e.date)}><span class="hl">{weekday(`${e.date}T12:00:00Z`)} {dayMonth(`${e.date}T12:00:00Z`)}</span><span class="meta">{e.items.length} stories</span></a></li>)}</ul>
+</section>
+)}
+<section aria-labelledby="gt-h" class="stack gap6">
+<h2 id="gt-h" class="kk c-ink3">Get the briefing</h2>
+<p class="body-s">It is on this page every morning, normally by 07:05 UK time. You can also follow it in a feed reader.</p>
+<a class="lnk c-blu" href="/briefing/feed.xml"><Icon name="rss" size={16} /><span class="hl">Briefing feed (Atom)</span></a>
+</section>
+<p class="meta-s bt pt10">Rules version {ed.rulesVersion}. <a class="hl c-blu" href="/about/sources/#briefing">How the briefing is selected</a>.</p>
+</aside>
+</div>

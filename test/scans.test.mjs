@@ -50,8 +50,13 @@ test('positive control: the lint rejects an unquoted value containing ": " (inva
   assert.ok(r.stdout.includes('invalid YAML'), r.stdout);
 });
 
-test('only CI and the read-only benchmark are active; nothing uses the old state file or shared release', () => {
-  assert.deepEqual(readdirSync(join(repo, '.github/workflows')).sort(), ['benchmark.yml', 'ci.yml']);
+test('only CI, the read-only benchmark and the read-only site build are active; nothing uses the old state file or shared release', () => {
+  assert.deepEqual(readdirSync(join(repo, '.github/workflows')).sort(), ['benchmark.yml', 'ci.yml', 'site.yml']);
+  const site = readFileSync(join(repo, '.github/workflows/site.yml'), 'utf8');
+  assert.ok(!/secrets\./.test(site), 'site build uses no secrets');
+  assert.ok(!/:\s*write\b/.test(site), 'site build has no write permission');
+  assert.ok(!/^\s*schedule:/m.test(site), 'site build has no schedule');
+  assert.ok(!/wrangler|cloudflare/i.test(site), 'site build does not deploy');
   const bench = readFileSync(join(repo, '.github/workflows/benchmark.yml'), 'utf8');
   assert.ok(!/secrets\./.test(bench), 'benchmark uses no secrets');
   assert.ok(!/:\s*write\b/.test(bench), 'benchmark has no write permission');

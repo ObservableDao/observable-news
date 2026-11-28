@@ -1,0 +1,16 @@
+---
+// Follow topics (kept on this device). One toggle per section, R4 grid.
+import Icon from './Icon.astro';
+import { sectionList } from '../lib/data';
+interface Props { heading?: boolean; big?: boolean }
+const { heading = true, big = false } = Astro.props;
+---
+<div role="group" aria-labelledby={heading ? 'fol-h' : undefined} aria-label={heading ? undefined : 'Follow topics'} class="stack gap6">
+{heading && <h3 id="fol-h" class="kk-l c-ink3">Follow topics</h3>}
+<ul class="grid-fol g-fol">
+{sectionList.map(s => (
+<li class={`bc-${s.token}`}><button type="button" class={`follow${big ? ' follow-big' : ''}`} aria-pressed="false" data-follow={s.id} data-name={s.name}><span>{s.name}</span><span class="st"><span class="off-only row gap4"><Icon name="plus" size={14} />Follow</span><span class="on-only row gap4"><Icon name="check" size={14} />Following</span></span></button></li>
+))}
+</ul>
+<p class="meta-s no-js">Following topics needs JavaScript; everything else works without it.</p>
+</div>

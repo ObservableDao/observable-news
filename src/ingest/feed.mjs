@@ -35,6 +35,10 @@ export function parseFeedDate(s) {
 }
 const date = parseFeedDate;
 
+// Publisher-supplied categories (RSS <category>, Atom <category term|label>), used
+// for rule-based section tagging. Plain text, at most 8, each at most 60 characters.
+const cats = list => [...new Set(list.map(c => htmlToText(c || '')).filter(c => c && c.length <= 60))].slice(0, 8);
+
 function rssItem(n) {
   const rawDate = textOf(child(n, 'pubDate')) || textOf(child(n, 'date')) || null;
   return {
@@ -45,6 +49,7 @@ function rssItem(n) {
     published: date(rawDate),
     summary: htmlToText(textOf(child(n, 'description')) || textOf(child(n, 'encoded'))),
     author: htmlToText(textOf(child(n, 'creator')) || textOf(child(n, 'author'))) || null,
+    categories: cats(childrenNamed(n, 'category').map(c => textOf(c)).concat(childrenNamed(n, 'subject').map(c => textOf(c)))),
   };
 }
 
@@ -61,6 +66,7 @@ function atomItem(n) {
     published: date(rawDate),
     summary: htmlToText(textOf(child(n, 'summary')) || textOf(child(n, 'content'))),
     author: author ? htmlToText(textOf(child(author, 'name'))) || null : null,
+    categories: cats(childrenNamed(n, 'category').map(c => c.attrs.label || c.attrs.term || textOf(c))),
   };
 }
 

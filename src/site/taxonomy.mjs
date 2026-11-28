@@ -1,0 +1,39 @@
+// Rule-based section and topic tagging (architecture: "Topic pages: rule-based
+// topic tagging from the taxonomy file"). No model is involved: publisher
+// categories first, then fixed title phrases, then the source's only section.
+export function loadTaxonomy(tax) {
+  const sections = tax.sections;
+  const byId = new Map(sections.map(s => [s.id, s]));
+  const byCategory = new Map();
+  for (const s of sections) for (const c of s.categories || []) byCategory.set(c.toLowerCase(), s.id);
+  return { ...tax, sections, byId, byCategory };
+}
+
+const norm = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' -]+/g, ' ').replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const cache = new Map();
+// Whole-phrase match, allowing a plural ending: "solar storm" matches "solar storms", "ai" never matches "aid".
+export function phraseIn(text, phrase) {
+  let re = cache.get(phrase);
+  if (!re) { re = new RegExp(`(^| )${esc(norm(phrase))}(s|es)?( |$)`); cache.set(phrase, re); }
+  return re.test(norm(text));
+}
+
+// Returns { section, how } or { section: null }.
+export function sectionFor(item, source, T) {
+  for (const c of item.cats || []) { const id = T.byCategory.get(c.toLowerCase().trim()); if (id) return { section: id, how: 'category' }; }
+  if (item.title && source.rights.analyse.status === 'confirmed') {
+    for (const r of T.titleRules) if (r.patterns.some(p => phraseIn(item.title, p))) return { section: r.section, how: 'title' };
+  }
+  const launch = (source.sections || []);
+  if (launch.length === 1 && T.launchDefaults[launch[0]]) return { section: T.launchDefaults[launch[0]], how: 'source' };
+  return { section: null, how: 'untagged' };
+}
+
+// Topic tags by whole-phrase match on text the source lets us analyse.
+export function tagsFor(text, T) {
+  if (!text) return [];
+  return T.tags.filter(tag => tag.patterns.some(p => phraseIn(text, p))).map(tag => tag.id);
+}
+
+export const launchOf = (sectionId, T) => T.byId.get(sectionId)?.launch ?? null;

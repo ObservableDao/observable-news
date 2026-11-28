@@ -1,0 +1,53 @@
+---
+// Reviewed library pieces: explainers and History & Impact pieces. Every
+// statement is referenced, the review date is shown, and editorial
+// interpretation is labelled "Observable analysis".
+import Base from '../../../layouts/Base.astro';
+import Icon from '../../../components/Icon.astro';
+import Headline from '../../../components/Headline.astro';
+import Time from '../../../components/Time.astro';
+import { snap, groups, item, sectionsById, sourcesWord } from '../../../lib/data';
+export function getStaticPaths() {
+  return snap.library.filter(x => x.kind === 'explainer' || x.kind === 'history').map(x => ({ params: { id: x.id }, props: { x } }));
+}
+const { x } = Astro.props;
+const sec = x.section ? sectionsById.get(x.section) : null;
+const isHist = x.kind === 'history';
+const linked = [...groups.values()].filter(g => g.page && g.tags.some(t => x.tags.includes(t))).sort((a, b) => b.score - a.score).slice(0, 4);
+const tok = isHist ? 'kh' : (sec?.token || 'ks');
+---
+<Base title={x.title} section={isHist ? 'history-impact' : x.section} description={x.standfirst}>
+<main id="main" class="wrap page-pad stack gap30" data-pagefind-body>
+<header class={`story-head bc-${tok}`}>
+<div class="rule-k"></div>
+<span class="kk pt4"><span class={`k-${tok}`}>{isHist ? `History & Impact · ${x.label}` : `Explainer${sec ? ` · ${sec.name}` : ''}`}</span><span class="c-ink3"> · From the Observable library</span></span>
+<h1 class="h1p h1s story-h1">{x.title}</h1>
+<p class="dek story-dek">{x.standfirst}</p>
+<p class="meta metabar">Written by Observable’s editors · reviewed on {x.reviewedAt}{x.nextReviewAt ? ` · next review due ${x.nextReviewAt}` : ''} · {x.references.length} reference{x.references.length === 1 ? '' : 's'}</p>
+</header>
+<div class="grid g-84">
+<article class="stack gap22 min0 lib-body">
+{isHist && x.timeline && (
+<ol class="tl bt2 pt6" aria-label="Timeline">{x.timeline.map((t: any) => <li><span class="y">{t.year}</span><span class="body-s c-ink">{t.text}</span></li>)}</ol>
+)}
+<div class="prose">
+{x.body.map((p: string) => p.startsWith('Observable analysis') ? <p class="analysis"><b class="c-ink">{p.split(':')[0]}:</b>{p.slice(p.indexOf(':') + 1)}</p> : <p>{p}</p>)}
+</div>
+<section aria-labelledby="ref-h" class="stack gap6 bt2 pt10">
+<h2 id="ref-h" class="kk c-ink3">References</h2>
+<ol class="refs">{x.references.map((r: any) => <li><a class="hl c-blu" href={r.url} rel="noopener">{r.title}</a>, {r.publisher}<Icon name="ext" size={12} class="ext" /></li>)}</ol>
+<p class="meta-s">Each statement above rests on these references. Interpretation is labelled “Observable analysis”. Spotted a problem? <a class="hl c-blu" href="/corrections/">Tell us</a>; a report triggers a re-review.</p>
+</section>
+</article>
+{linked.length > 0 && (
+<aside class="cr aside" aria-label="In the news">
+<section class="stack" aria-labelledby="inn-h">
+<h2 id="inn-h" class="kk c-ink3 mb4">In the news now</h2>
+<p class="meta-s mb6">Stories whose topics match this piece. The match is by topic tag; this piece does not report on them.</p>
+<ul class="rel">{linked.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></li>)}</ul>
+</section>
+</aside>
+)}
+</div>
+</main>
+</Base>

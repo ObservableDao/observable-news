@@ -1,0 +1,444 @@
+{
+  "_comment": "SYNTHETIC reviewed-library fixtures for the M1 preview. In production these are written and reviewed in the private desk repository and arrive in a signed bundle. Every title and body here is a sample; references point at the reserved .example domain.",
+  "version": 1,
+  "synthetic": true,
+  "items": [
+    {
+      "id": "def-solar-wind",
+      "kind": "definition",
+      "term": "solar wind",
+      "aliases": [
+        "solar storm",
+        "solar storms"
+      ],
+      "body": "Sample definition: a stream of charged particles flowing out from the Sun. Bursts of it can disturb satellites, radio and power grids.",
+      "reference": {
+        "title": "Sample reference: a space-weather primer",
+        "publisher": "Fictional Space Agency",
+        "url": "https://fictional-space-agency.example/primer"
+      },
+      "reviewedAt": "2026-11-10",
+      "nextReviewAt": "2027-11-10"
+    },
+    {
+      "id": "def-launch-window",
+      "kind": "definition",
+      "term": "launch window",
+      "aliases": [],
+      "body": "Sample definition: the period in which a launch can reach its planned orbit or destination.",
+      "reference": {
+        "title": "Sample reference: launch basics",
+        "publisher": "Fictional Space Agency",
+        "url": "https://fictional-space-agency.example/launch-basics"
+      },
+      "reviewedAt": "2026-11-10",
+      "nextReviewAt": "2027-11-10"
+    },
+    {
+      "id": "def-tariff",
+      "kind": "definition",
+      "term": "tariff",
+      "aliases": [
+        "tariffs"
+      ],
+      "body": "Sample definition: a tax charged on goods when they cross a border, usually paid by the importer.",
+      "reference": {
+        "title": "Sample reference: trade terms",
+        "publisher": "Office for Sample Statistics",
+        "url": "https://office-sample-statistics.example/trade-terms"
+      },
+      "reviewedAt": "2026-10-02",
+      "nextReviewAt": "2027-10-02"
+    },
+    {
+      "id": "def-inflation",
+      "kind": "definition",
+      "term": "inflation",
+      "aliases": [],
+      "body": "Sample definition: the rate at which prices rise over a year, measured on a fixed basket of goods and services.",
+      "reference": {
+        "title": "Sample reference: how inflation is measured",
+        "publisher": "Office for Sample Statistics",
+        "url": "https://office-sample-statistics.example/inflation"
+      },
+      "reviewedAt": "2026-10-02",
+      "nextReviewAt": "2027-10-02"
+    },
+    {
+      "id": "def-model-audit",
+      "kind": "definition",
+      "term": "model audit",
+      "aliases": [
+        "model audits",
+        "AI model audits"
+      ],
+      "body": "Sample definition: an independent check of how an AI system behaves, what it was trained on and how it is controlled.",
+      "reference": {
+        "title": "Sample reference: auditing AI systems",
+        "publisher": "Department for Sample Affairs",
+        "url": "https://dept-sample-affairs.example/ai-audits"
+      },
+      "reviewedAt": "2026-11-01",
+      "nextReviewAt": "2027-11-01"
+    },
+    {
+      "id": "exp-solar-wind",
+      "kind": "explainer",
+      "section": "space",
+      "title": "Sample: What is the solar wind?",
+      "standfirst": "Sample standfirst: where it comes from, why it sometimes turns into a storm, and who has to prepare.",
+      "tags": [
+        "space-weather"
+      ],
+      "standalone": true,
+      "body": [
+        "Sample text: the Sun constantly sheds a thin stream of charged particles. Most of the time it passes Earth without anyone noticing.",
+        "Sample text: when the Sun throws off a larger burst, the stream can disturb satellites, navigation signals and long power lines. Forecasters watch it from spacecraft placed between the Sun and Earth.",
+        "Sample text: a few tens of minutes of warning is enough for operators to protect their systems."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: a space-weather primer",
+          "publisher": "Fictional Space Agency",
+          "url": "https://fictional-space-agency.example/primer"
+        }
+      ],
+      "reviewedAt": "2026-11-10",
+      "nextReviewAt": "2027-11-10",
+      "reviewer": "Sample reviewer"
+    },
+    {
+      "id": "exp-rates",
+      "kind": "explainer",
+      "section": "economy",
+      "title": "Sample: How an interest-rate decision reaches your mortgage",
+      "standfirst": "Sample standfirst: from one committee vote to the rate on a fixed deal.",
+      "tags": [
+        "interest-rates"
+      ],
+      "standalone": true,
+      "body": [
+        "Sample text: a central bank sets the rate at which it lends to banks. Banks then price their own loans around it.",
+        "Sample text: variable-rate mortgages follow within weeks. Fixed deals move earlier, because lenders price in what they expect."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: monetary policy explained",
+          "publisher": "Office for Sample Statistics",
+          "url": "https://office-sample-statistics.example/rates"
+        }
+      ],
+      "reviewedAt": "2026-09-14",
+      "nextReviewAt": "2027-09-14",
+      "reviewer": "Sample reviewer"
+    },
+    {
+      "id": "exp-ai-audits",
+      "kind": "explainer",
+      "section": "ai",
+      "title": "Sample: What an AI model audit actually checks",
+      "standfirst": "Sample standfirst: the three questions auditors ask, and the one they usually can’t answer yet.",
+      "tags": [
+        "ai-rules"
+      ],
+      "standalone": false,
+      "body": [
+        "Sample text: an audit looks at what a model was trained on, how it behaves under testing, and who can change it.",
+        "Sample text: auditors can test behaviour directly; training data is harder, because it is rarely published in full."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: auditing AI systems",
+          "publisher": "Department for Sample Affairs",
+          "url": "https://dept-sample-affairs.example/ai-audits"
+        }
+      ],
+      "reviewedAt": "2026-11-01",
+      "nextReviewAt": "2027-11-01",
+      "reviewer": "Sample reviewer"
+    },
+    {
+      "id": "exp-waiting",
+      "kind": "explainer",
+      "section": "uk",
+      "title": "Sample: How hospital waiting times are counted",
+      "standfirst": "Sample standfirst: what the clock measures, when it starts and when it stops.",
+      "tags": [
+        "waiting-times"
+      ],
+      "standalone": true,
+      "body": [
+        "Sample text: the waiting-time clock usually starts when a referral is received and stops when treatment begins.",
+        "Sample text: figures are published monthly, so a winter rise shows up several weeks after it happens."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: waiting-time statistics guide",
+          "publisher": "Office for Sample Statistics",
+          "url": "https://office-sample-statistics.example/waiting"
+        }
+      ],
+      "reviewedAt": "2026-10-20",
+      "nextReviewAt": "2027-10-20",
+      "reviewer": "Sample reviewer"
+    },
+    {
+      "id": "hist-launches",
+      "kind": "history",
+      "section": "space",
+      "label": "Space · 1957 to now",
+      "year": "1957",
+      "title": "Sample: From one beeping satellite to thousands — how launches changed the sky above us",
+      "standfirst": "Sample standfirst: the decisions, rivalries and accidents behind the orbit that today’s observatory will share.",
+      "tags": [
+        "launches",
+        "space-weather"
+      ],
+      "timeline": [
+        {
+          "year": "1957",
+          "text": "Sputnik 1 becomes the first artificial satellite."
+        },
+        {
+          "year": "1969",
+          "text": "Apollo 11 lands people on the Moon."
+        },
+        {
+          "year": "1990",
+          "text": "The Hubble Space Telescope is launched."
+        },
+        {
+          "year": "2015",
+          "text": "DSCOVR begins watching the solar wind from deep space."
+        }
+      ],
+      "body": [
+        "Sample text: the first satellite carried a radio transmitter and little else. Within a decade, satellites were relaying weather pictures and telephone calls.",
+        "Sample text: watching the solar wind from deep space began in earnest in the 1990s. Today’s observatory continues that line of work.",
+        "Observable analysis (sample): the story is less about rockets than about how much everyday life now depends on what happens in orbit."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: a short history of spaceflight",
+          "publisher": "Fictional Space Agency",
+          "url": "https://fictional-space-agency.example/history"
+        },
+        {
+          "title": "Sample reference: Sputnik and after",
+          "publisher": "Prototype Press",
+          "url": "https://prototype-press.example/sputnik"
+        }
+      ],
+      "reviewedAt": "2026-11-20",
+      "nextReviewAt": "2027-11-20",
+      "reviewer": "Sample reviewer"
+    },
+    {
+      "id": "hist-oil-shocks",
+      "kind": "history",
+      "section": "economy",
+      "label": "Economy · 1970s",
+      "year": "1973",
+      "title": "Sample: What the oil shocks still teach us about energy bills",
+      "standfirst": "Sample standfirst: two price shocks, and the habits they left behind.",
+      "tags": [
+        "prices"
+      ],
+      "timeline": [
+        {
+          "year": "1973",
+          "text": "Oil prices quadruple in a few months."
+        },
+        {
+          "year": "1979",
+          "text": "A second shock follows a revolution in a major producer."
+        }
+      ],
+      "body": [
+        "Sample text: in a few months, the price of oil quadrupled. Governments rationed fuel and changed speed limits.",
+        "Observable analysis (sample): the shocks taught households and governments to watch energy prices closely, and that habit has not gone away."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: the oil crises",
+          "publisher": "Office for Sample Statistics",
+          "url": "https://office-sample-statistics.example/oil"
+        }
+      ],
+      "reviewedAt": "2026-10-15",
+      "nextReviewAt": "2027-10-15",
+      "reviewer": "Sample reviewer"
+    },
+    {
+      "id": "hist-bretton-woods",
+      "kind": "history",
+      "section": "world",
+      "label": "World · 1944",
+      "year": "1944",
+      "title": "Sample: The Bretton Woods talks, and today’s trade rows",
+      "standfirst": "Sample standfirst: the conference that set the rules most trade talks still argue about.",
+      "tags": [
+        "trade"
+      ],
+      "timeline": [
+        {
+          "year": "1944",
+          "text": "Delegates from 44 countries meet to plan the post-war economy."
+        },
+        {
+          "year": "1947",
+          "text": "A general agreement on tariffs and trade is signed."
+        }
+      ],
+      "body": [
+        "Sample text: delegates spent three weeks agreeing how currencies and trade would work after the war.",
+        "Observable analysis (sample): many of today’s tariff disputes are arguments about rules first written then."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: the 1944 conference",
+          "publisher": "Open Ledger",
+          "url": "https://open-ledger.example/1944"
+        }
+      ],
+      "reviewedAt": "2026-10-15",
+      "nextReviewAt": "2027-10-15",
+      "reviewer": "Sample reviewer"
+    },
+    {
+      "id": "bp-observatory",
+      "kind": "bigger-picture",
+      "forUrl": "https://example-wire.example/news/2026/11/the-deep-space-observatory-built-to-warn-of-solar-storms-is",
+      "whatWeKnow": [
+        "Sample text: the observatory was moved to the launch pad overnight, according to the agency’s statement and two reporters at the site. A readiness review is set for Friday; if it passes, the launch window opens next week.",
+        "Sample text: from its observing point it will measure the solar wind before it reaches Earth, giving forecasters more warning of storms that can disrupt satellites, navigation and power grids.",
+        "Sample text: sources agree on the launch window. They differ on cost: three outlets give a figure, two question it, and the rest do not mention it."
+      ],
+      "questions": [
+        {
+          "q": "What happened?",
+          "short": "The observatory has been moved to the pad ahead of next week’s launch window.",
+          "a": "Sample: the observatory has been moved to the pad ahead of next week’s launch window, after final checks at the integration site.",
+          "basis": "Based on 7 of 9 sources"
+        },
+        {
+          "q": "Why does it matter?",
+          "short": "Earlier warning of solar storms that can disrupt satellites, GPS and power grids.",
+          "a": "Sample: earlier warning of solar storms gives satellite, grid and navigation operators time to protect their systems.",
+          "basis": "Based on 5 of 9 sources and the agency’s mission summary"
+        },
+        {
+          "q": "What is confirmed?",
+          "claims": [
+            {
+              "state": "confirmed",
+              "short": "launch window",
+              "text": "the launch window opens next week.",
+              "basis": "7 of 9 sources and the agency statement."
+            },
+            {
+              "state": "unclear",
+              "short": "exact launch day",
+              "text": "the exact launch day, which depends on Friday’s review.",
+              "basis": "No source gives a date."
+            },
+            {
+              "state": "disputed",
+              "short": "total cost figure",
+              "text": "the total cost. Three outlets give a figure; two say it is higher than first stated.",
+              "basis": "See the comparison below."
+            }
+          ]
+        },
+        {
+          "q": "Who is affected?",
+          "short": "Grid and satellite operators first; anyone relying on GPS, indirectly.",
+          "a": "Sample: grid and satellite operators first; anyone who relies on GPS, indirectly.",
+          "basis": "Based on 4 of 9 sources"
+        },
+        {
+          "q": "What happens next?",
+          "short": "A readiness review, then a months-long cruise to its observing point.",
+          "a": "Sample: a readiness review on Friday, then a months-long cruise to its observing point before the first data arrive.",
+          "basis": "Based on 6 of 9 sources"
+        }
+      ],
+      "agreement": "High on facts, split on cost",
+      "compare": {
+        "columns": [
+          "Launch window",
+          "Cost figure"
+        ],
+        "rows": {
+          "example-wire": [
+            "reports",
+            "none"
+          ],
+          "demo-dispatch": [
+            "reports",
+            "gives"
+          ],
+          "fictional-space-agency": [
+            "reports",
+            "gives"
+          ],
+          "prototype-press": [
+            "reports",
+            "none"
+          ],
+          "sample-gazette": [
+            "reports",
+            "none"
+          ],
+          "specimen-times": [
+            "reports",
+            "questions"
+          ],
+          "placeholder-post": [
+            "none",
+            "none"
+          ],
+          "trial-tribune": [
+            "reports",
+            "questions"
+          ],
+          "open-ledger": [
+            "reports",
+            "gives"
+          ]
+        }
+      },
+      "reviewedAt": "2026-11-25",
+      "nextReviewAt": "2026-12-25",
+      "reviewer": "Sample reviewer"
+    },
+    {
+      "id": "ai-ev-open-model",
+      "kind": "ai-evidence",
+      "forUrl": "https://prototype-press.example/news/2026/11/lab-publishes-test-results-for-a-smaller-open-model",
+      "level": "Demonstrated",
+      "by": "Prototype Press",
+      "evidence": {
+        "title": "Sample evidence: the published test set and results",
+        "url": "https://prototype-press.example/evidence/open-model"
+      },
+      "reviewedAt": "2026-11-25",
+      "nextReviewAt": "2027-02-23",
+      "reviewer": "Sample reviewer"
+    },
+    {
+      "id": "ai-ev-triage",
+      "kind": "ai-evidence",
+      "forUrl": "https://sample-gazette.example/news/2026/11/hospitals-trial-ai-triage-notes-with-a-clinician-in-charge",
+      "level": "Reported",
+      "by": "Sample Gazette",
+      "evidence": {
+        "title": "Sample evidence: hospital trial reporting",
+        "url": "https://sample-gazette.example/evidence/triage"
+      },
+      "reviewedAt": "2026-11-25",
+      "nextReviewAt": "2027-02-23",
+      "reviewer": "Sample reviewer"
+    }
+  ]
+}

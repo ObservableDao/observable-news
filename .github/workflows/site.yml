@@ -1,0 +1,111 @@
+name: site
+# M1. Builds the Astro site from the synthetic fixtures and checks it: dist checks
+# (rights canary, CSP, links, labels, file count), browser checks (axe-core in both
+# themes at three widths, CSP violations, sideways scrolling, Menu, Save, Follow,
+# search), screenshots, and build timings. Read-only: no secrets, no deploy,
+# no schedule. Pull requests and manual runs only.
+on:
+  pull_request:
+    paths:
+      - 'site/**'
+      - 'src/**'
+      - 'fixtures/site/**'
+      - 'config/taxonomy.json'
+      - 'scripts/build-site-data.mjs'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'Benchmark runs of the preview build'
+        required: false
+        default: '20'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install dependencies from the lockfile
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+            echo "::warning::No lockfile committed yet. The generated one is printed below for review and commit."
+            echo "LOCKFILE-BEGIN"; gzip -9c package-lock.json | base64 -w 0; echo; echo "LOCKFILE-END"
+          fi
+      - name: Build (snapshot, Astro, Pagefind)
+        run: npm run build
+      - name: Check the built site
+        run: node scripts/check-dist.mjs dist --json dist-report.json
+      - name: Browser checks and screenshots
+        run: node scripts/browser-checks.mjs --shots shots --log-shots
+      - name: Print the built preview for reviewers without artifact access
+        if: always()
+        run: |
+          tar -czf preview.tgz dist
+          echo "PREVIEW-BEGIN"; base64 -w 0 preview.tgz; echo; echo "PREVIEW-END"
+      - name: Keep the preview, screenshots and reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-preview-${{ github.run_id }}
+          path: |
+            site/dist
+            site/shots
+            site/browser-report.json
+            site/dist-report.json
+          retention-days: 14
+          if-no-files-found: warn
+
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install dependencies from the lockfile
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Preview build timings
+        run: node scripts/bench-site.mjs --runs "${{ inputs.runs || '20' }}"
+      - name: Full-volume build timings (2,000 items a day for 14 days)
+        run: node scripts/bench-site.mjs --runs 3 --scale
+      - name: Check the full-volume build
+        run: node scripts/check-dist.mjs dist --json dist-report-scale.json
+      - name: Keep the timings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-bench-${{ github.run_id }}
+          path: |
+            site/bench-preview.json
+            site/bench-scale.json
+            site/dist-report-scale.json
+          retention-days: 30
+          if-no-files-found: warn

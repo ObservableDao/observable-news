@@ -1,0 +1,86 @@
+// Checks the built site (dist/) before anything else uses it. Fails on any problem.
+//  * rights: no canary text (items without display rights) anywhere, Pagefind index included
+//  * CSP: no inline <script>, <style> or style="" attributes; scripts only from this site
+//  * links: every internal link and asset resolves; external links carry rel="noopener"
+//  * pages: lang, title, a skip link, one <main id="main">, alt text on every image
+//  * synthetic preview: every page carries the sample label and noindex
+//  * size: file count under the architecture's 15,000 CI limit; page and asset budgets
+// Usage: node scripts/check-dist.mjs [dist] [--json report.json]
+import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from 'node:fs';
+import { join, relative, extname, dirname } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+
+const dir = process.argv[2] || 'dist';
+const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
+const CANARY = 'CANARY-NO-DISPLAY-RIGHTS';
+const MAX_FILES = 15000, MAX_HTML = 250_000, MAX_JS = 40_000, MAX_CSS = 60_000;
+const errs = [], warn = [];
+const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+const files = walk(dir);
+const rel = p => '/' + relative(dir, p).split('\\').join('/');
+const exists = new Set(files.map(rel));
+const html = files.filter(f => f.endsWith('.html'));
+let bytes = 0; const byType = {};
+for (const f of files) { const s = statSync(f).size; bytes += s; const t = extname(f) || 'other'; byType[t] = (byType[t] || { n: 0, bytes: 0 }); byType[t].n++; byType[t].bytes += s; }
+
+if (files.length >= MAX_FILES) errs.push(`file count ${files.length} reaches the ${MAX_FILES} limit`);
+// Canary: text files, plus Pagefind's compressed index.
+for (const f of files) {
+  let buf = readFileSync(f);
+  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { try { buf = gunzipSync(buf); } catch { /* not gzip */ } }
+  if (buf.includes(CANARY)) errs.push(`canary found in ${rel(f)}`);
+}
+const synthetic = existsSync(join(dir, 'status.json')) && JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).synthetic;
+const resolveLink = (from, href) => {
+  const u = new URL(href, 'http://site' + rel(from).replace(/index\.html$/, ''));
+  let p = decodeURIComponent(u.pathname);
+  if (p.endsWith('/')) p += 'index.html';
+  return { p, host: u.host };
+};
+const titles = new Map();
+for (const f of html) {
+  const s = readFileSync(f, 'utf8'), r = rel(f);
+  if (s.length > MAX_HTML) errs.push(`${r}: ${s.length} bytes of HTML over ${MAX_HTML}`);
+  if (!/<html lang="en-GB"/.test(s)) errs.push(`${r}: missing lang`);
+  const t = (s.match(/<title>([^<]*)<\/title>/) || [])[1];
+  if (!t) errs.push(`${r}: missing title`); else titles.set(t, (titles.get(t) || []).concat(r));
+  if (!s.includes('href="#main"') || (s.match(/<main\b/g) || []).length !== 1 || !/<main id="main"/.test(s)) errs.push(`${r}: skip link or single <main id="main"> missing`);
+  for (const m of s.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+    if (!/\bsrc="/.test(m[1])) errs.push(`${r}: inline <script>`);
+    else if (!/\bsrc="\//.test(m[1])) errs.push(`${r}: script from another origin`);
+  }
+  if (/<style\b/.test(s)) errs.push(`${r}: inline <style>`);
+  if (/\sstyle="/.test(s)) errs.push(`${r}: style="" attribute`);
+  if (/\son[a-z]+="/.test(s)) errs.push(`${r}: inline event handler`);
+  for (const m of s.matchAll(/<img\b[^>]*>/g)) if (!/\balt="[^"]+"/.test(m[0])) errs.push(`${r}: image without alt text`);
+  for (const m of s.matchAll(/<a\b([^>]*)>/g)) {
+    const href = (m[1].match(/\bhref="([^"]*)"/) || [])[1];
+    if (href === undefined || href.startsWith('#') || href.startsWith('mailto:')) continue;
+    if (/^https?:/.test(href)) {
+      if (!/\brel="[^"]*noopener/.test(m[1])) errs.push(`${r}: external link without rel="noopener": ${href}`);
+      if (synthetic && !/^https:\/\/[a-z0-9.-]+\.example\//.test(href) && !/creativecommons\.org/.test(href)) errs.push(`${r}: synthetic preview links outside .example: ${href}`);
+      continue;
+    }
+    const { p } = resolveLink(f, href);
+    if (!exists.has(p) && !exists.has(p + '/index.html')) errs.push(`${r}: broken link ${href}`);
+  }
+  for (const m of s.matchAll(/\b(?:src|href)="(\/[^"]*\.(?:css|js|webp|svg|woff2|xml|json))(?:\?[^"]*)?"/g)) if (!exists.has(m[1])) errs.push(`${r}: missing asset ${m[1]}`);
+  if (synthetic) {
+    if (!/name="robots" content="noindex, nofollow"/.test(s)) errs.push(`${r}: synthetic page without noindex`);
+    if (!/synthetic sample content|Sample content/.test(s)) errs.push(`${r}: synthetic page without its sample label`);
+  }
+}
+for (const [t, list] of titles) if (list.length > 1 && !/^Page not found/.test(t)) warn.push(`duplicate title "${t}" on ${list.length} pages`);
+for (const f of files) {
+  const s = statSync(f).size, r = rel(f);
+  if (r.endsWith('.js') && !r.startsWith('/pagefind/') && s > MAX_JS) errs.push(`${r}: ${s} bytes of JS over ${MAX_JS}`);
+  if (r.endsWith('.css') && s > MAX_CSS) errs.push(`${r}: ${s} bytes of CSS over ${MAX_CSS}`);
+}
+if (!existsSync(join(dir, '_headers')) || !/Content-Security-Policy: default-src 'self'/.test(readFileSync(join(dir, '_headers'), 'utf8'))) errs.push('_headers with the Content-Security-Policy is missing');
+const report = { files: files.length, bytes, html: html.length, byType, errors: errs, warnings: warn, synthetic };
+if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 2));
+console.log(`dist: ${files.length} files, ${(bytes / 1e6).toFixed(2)} MB, ${html.length} HTML pages`);
+for (const [t, v] of Object.entries(byType).sort((a, b) => b[1].n - a[1].n)) console.log(`  ${t.padEnd(14)} ${String(v.n).padStart(6)} files ${(v.bytes / 1e3).toFixed(0).padStart(8)} kB`);
+for (const w of warn) console.log(`warning: ${w}`);
+if (errs.length) { console.error(`\n${errs.length} problem(s):\n  ${errs.slice(0, 80).join('\n  ')}`); process.exit(1); }
+console.log('all dist checks passed');

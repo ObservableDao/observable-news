@@ -1,0 +1,25 @@
+{
+  "name": "observable-site",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "data": "node ../scripts/build-site-data.mjs",
+    "dev": "npm run data && astro dev",
+    "build": "npm run data && astro build && pagefind --site dist",
+    "preview": "node scripts/serve.mjs dist",
+    "check": "node scripts/check-dist.mjs dist",
+    "browser": "node scripts/browser-checks.mjs",
+    "bench": "node scripts/bench-site.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.0.0",
+    "@fontsource/crimson-text": "^5.0.0",
+    "astro": "7.4.13"
+  },
+  "devDependencies": {
+    "axe-core": "^4.10.0",
+    "pagefind": "1.6.0",
+    "playwright-core": "^1.55.0"
+  }
+}
