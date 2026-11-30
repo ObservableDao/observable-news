@@ -60,10 +60,14 @@
     "events": 35,
     "multiReportEvents": 35,
     "rate": 1,
-    "meanFragments": 3.2571,
-    "pageWorthyEvents": 35,
-    "pageWorthyFound": 2,
-    "pageRecall": 0.0571
+    "meanFragments": 3.2571
+   },
+   "storyPages": {
+    "eligibleEvents": 35,
+    "found": 2,
+    "recall": 0.0571,
+    "discovered": 2,
+    "discoveryRecall": 0.0571
    },
    "recallByWording": {
     "strong (0.1-0.2)": {
@@ -140,10 +144,14 @@
     "events": 45,
     "multiReportEvents": 45,
     "rate": 1,
-    "meanFragments": 3.6667,
-    "pageWorthyEvents": 45,
-    "pageWorthyFound": 6,
-    "pageRecall": 0.1333
+    "meanFragments": 3.6667
+   },
+   "storyPages": {
+    "eligibleEvents": 45,
+    "found": 6,
+    "recall": 0.1333,
+    "discovered": 6,
+    "discoveryRecall": 0.1333
    },
    "recallByWording": {
     "light (0.4+)": {
@@ -220,10 +228,14 @@
     "events": 80,
     "multiReportEvents": 80,
     "rate": 1,
-    "meanFragments": 3.4875,
-    "pageWorthyEvents": 80,
-    "pageWorthyFound": 8,
-    "pageRecall": 0.1
+    "meanFragments": 3.4875
+   },
+   "storyPages": {
+    "eligibleEvents": 80,
+    "found": 8,
+    "recall": 0.1,
+    "discovered": 8,
+    "discoveryRecall": 0.1
    },
    "recallByWording": {
     "light (0.4+)": {

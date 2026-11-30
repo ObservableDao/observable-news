@@ -48,6 +48,34 @@ never by article. Split keys are ordered by a fixed hash, and the first 60% go
 to development. Thresholds for PR 2 may be tuned on development only. The
 held-out half is scored once, at the end.
 
+## Evaluation protocol
+
+The held-out half is fixed, and separated from development by event and by
+family. But every case in it is public in this repository, so anyone tuning a
+grouper can read it. These rules keep it honest:
+
+1. **Tune on development only.** Thresholds, weights, stop lists, aliases and veto rules are chosen using development results alone.
+2. **Score the held-out half once per grouper version.** The score is recorded with the rules version (for example `group-2`). If the grouper is then changed, the new version is scored once and both results are kept. The held-out half is never used to choose between variants, and its results are not iteratively improved.
+3. **Never edit the held-out half to suit a grouper.** A labelling error in it may be corrected only as a separate, explained commit, with every affected result re-reported.
+4. **Report, don't hide.** A held-out score below target is reported as it is. It is not fixed by adjusting the test cases.
+5. **Not a claim of real-world accuracy.** This corpus was written by the same party that builds the grouper, in a public repository. Before Observable claims real-world grouping accuracy, an additional, independently labelled validation set is needed. It must be drawn from real items that the source register permits for grouping, labelled by someone other than the grouper's author using these rules, and kept out of this repository.
+
+## PR 2 targets (provisional, decided 30 November 2026)
+
+| Measure, held-out half | Target |
+| --- | --- |
+| Pairwise precision | 98% or higher (minimum) |
+| Hard-negative pairs merged | 0 |
+| Pairwise recall | 70% or higher |
+| Eligible story pages found | 85% or higher (no unrelated reports in the page) |
+| Recall, heavily reworded reports | 50%, an initial diagnostic, reported separately for headline-only and summary-permitted sources; never bought with precision |
+
+The difficult-case sample is to be expanded where practical. Summary-based
+grouping is not implemented until the **production** source register's schema
+and its archived permission evidence explicitly support reading summary text for
+grouping. The synthetic `rights.group.textScope` field in this corpus is not
+sufficient.
+
 ## Measures (`src/eval/grouping-metrics.mjs`)
 
 | Measure | Meaning |
@@ -58,7 +86,8 @@ held-out half is scored once, at the end.
 | Hard-negative pairs merged | Joined pairs from different events in the same family. |
 | Inflated owner counts | Story pages showing more organisations than their largest event contributed. |
 | Events split | Events with two or more reports spread over more than one group. |
-| Page-worthy events found | Events reported by two or more owners where one predicted group holds at least two of those owners. This is the measure of whether a story page appears. |
+| Eligible story pages found | The success measure. Events reported by two or more independent owners (eligible for a story page) where one predicted group holds reports from at least two of those owners **and nothing from any other event**, so the page would be correct as published. |
+| Eligible story pages discovered | A broader diagnostic: as above, but the group may also contain unrelated reports. The gap between the two is pages that would appear but be wrong. |
 | Recall by wording and by size | Per report: is it grouped with at least one other report of its event, by headline overlap band and by event size. |
 
 A subset is scored against the whole prediction. A test report merged with a
@@ -89,7 +118,8 @@ parsing, validation, rights, grouping and pruning.
 | False-merge story pages | 0 of 2 | 0 of 6 | 0 of 8 |
 | Hard-negative pairs merged | 0 of 135 | 0 of 305 | 0 of 440 |
 | Events split (2 or more reports) | 35 of 35 | 45 of 45 | 80 of 80 |
-| Page-worthy events found | 2 of 35 (5.7%) | 6 of 45 (13.3%) | 8 of 80 (10%) |
+| Eligible story pages found (no unrelated reports) | 2 of 35 (5.7%) | 6 of 45 (13.3%) | 8 of 80 (10%) |
+| Eligible story pages discovered (any group) | 2 of 35 | 6 of 45 | 8 of 80 |
 | Recall, heavy rewording (overlap below 0.1) | 0% | 0% | 0% (46 reports) |
 | Recall, strong rewording (0.1 to 0.2) | 0% | 0% | 0% (97) |
 | Recall, moderate rewording (0.2 to 0.4) | 0% | 0% | 0% (114) |
@@ -97,7 +127,7 @@ parsing, validation, rights, grouping and pruning.
 
 What this shows:
 
-- **Precise because it almost never joins.** No false merges and no hard negative merged, but only word-for-word syndicated copy joins. Every one of the 80 multi-report events is split, and only 8 of 80 events that deserve a story page get one.
+- **Precise because it almost never joins.** No false merges and no hard negative merged, but only word-for-word syndicated copy joins. Every one of the 80 multi-report events is split, and only 8 of 80 events that deserve a story page get one. With no false merges, every page it does produce is correct, so found and discovered are equal.
 - **Groups are reproducible, group ids are not.** Every scenario forms exactly the same groups, replay changes nothing, and no stored id ever changed. But ids are handed out in processing order, so one-shot and shuffled runs give the same groups different ids, and therefore different story URLs. PR 2 should process new items in publication-time then URL order.
 - **Headline revisions are dropped** (0 of 2 shown): a stored URL is skipped as a duplicate.
 - **Owner counts:** the state's per-group publisher count matched the reports for all 343 groups here. Reading the code, it can undercount a group that stays active for more than 48 hours, because only the last 48 hours are reloaded. The site recounts owners from the reports, so pages are unaffected. PR 2 adds a test.

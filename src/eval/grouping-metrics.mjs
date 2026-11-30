@@ -67,10 +67,18 @@ export function scoreGrouping(items, groupOf, { subset = () => true } = {}) {
   const multi = subEvents.filter(e => e.length >= 2);
   const fragments = e => new Set(e.map(i => groupOf.get(i.id))).size;
   const split = multi.filter(e => fragments(e) > 1);
-  const pageWorthy = subEvents.filter(e => new Set(e.map(i => i.owner)).size >= 2);
-  // A page-worthy event is found when one predicted group holds reports from
-  // at least two of its owners.
-  const found = e => [...new Set(e.map(i => groupOf.get(i.id)))].some(g => new Set(e.filter(i => groupOf.get(i.id) === g).map(i => i.owner)).size >= 2);
+  // Eligible for a story page: reported by two or more independent owners.
+  const eligible = subEvents.filter(e => new Set(e.map(i => i.owner)).size >= 2);
+  // Found (the success measure): one predicted group holds reports from at
+  // least two of the event's owners AND nothing from any other event, so the
+  // story page it produces is correct as published.
+  const foundPure = e => [...new Set(e.map(i => groupOf.get(i.id)))].some(g => {
+    const c = clusters.get(g);
+    return c.every(i => i.event === e[0].event) && new Set(c.map(i => i.owner)).size >= 2;
+  });
+  // Discovered (a broader diagnostic): one predicted group holds reports from at
+  // least two of the event's owners, whatever else it contains.
+  const discovered = e => [...new Set(e.map(i => groupOf.get(i.id)))].some(g => new Set(e.filter(i => groupOf.get(i.id) === g).map(i => i.owner)).size >= 2);
 
   // Recall per item: is it grouped with at least one other report of its event?
   const joined = it => events.get(it.event).some(o => o !== it && groupOf.get(o.id) === groupOf.get(it.id));
@@ -100,7 +108,11 @@ export function scoreGrouping(items, groupOf, { subset = () => true } = {}) {
     falseSplits: {
       events: split.length, multiReportEvents: multi.length, rate: ratio(split.length, multi.length),
       meanFragments: multi.length ? round(multi.reduce((a, e) => a + fragments(e), 0) / multi.length) : null,
-      pageWorthyEvents: pageWorthy.length, pageWorthyFound: pageWorthy.filter(found).length, pageRecall: ratio(pageWorthy.filter(found).length, pageWorthy.length),
+    },
+    storyPages: {
+      eligibleEvents: eligible.length,
+      found: eligible.filter(foundPure).length, recall: ratio(eligible.filter(foundPure).length, eligible.length),
+      discovered: eligible.filter(discovered).length, discoveryRecall: ratio(eligible.filter(discovered).length, eligible.length),
     },
     recallByWording: recallBy(it => overlapBand(it.maxOverlap)),
     recallByEventSize: recallBy(it => sizeBand(events.get(it.event).length)),

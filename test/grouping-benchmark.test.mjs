@@ -25,11 +25,22 @@ test('G1 metrics: precision, recall, false merges and splits on a hand-checked c
   assert.equal(s.falseMerges.hardNegativePairsTotal, 6);
   assert.deepEqual([s.falseMerges.pages, s.falseMerges.pagesTotal, s.falseMerges.inflatedOwnerCounts], [1, 1, 1]);
   assert.deepEqual([s.falseSplits.events, s.falseSplits.multiReportEvents], [2, 2]);
-  assert.deepEqual([s.falseSplits.pageWorthyFound, s.falseSplits.pageWorthyEvents], [1, 2]);
+  // Story pages: A and B are eligible (two or more owners each). A's owners o1 and
+  // o2 share g1, but g1 also holds b1 from event B, so A's page would be wrong:
+  // discovered, not found. B is neither.
+  assert.deepEqual([s.storyPages.eligibleEvents, s.storyPages.found, s.storyPages.discovered], [2, 0, 1]);
+  assert.deepEqual([s.storyPages.recall, s.storyPages.discoveryRecall], [0, 0.5]);
+  // Remove the stray b1 and A's page is correct: found.
+  const clean = scoreGrouping(items, new Map([...g, ['b1', 'g5']]));
+  assert.deepEqual([clean.storyPages.found, clean.storyPages.discovered], [1, 1]);
+  // A pure group with two reports from one owner is not a page.
+  const sameOwner = [it('x1', 'X', 'o1'), it('x2', 'X', 'o1'), it('x3', 'X', 'o2')];
+  const so = scoreGrouping(sameOwner, new Map([['x1', 'g'], ['x2', 'g'], ['x3', 'h']]));
+  assert.deepEqual([so.storyPages.eligibleEvents, so.storyPages.found], [1, 0]);
   assert.equal(s.recallByWording['heavy (<0.1)'].recall, 0);
   // A perfect prediction scores 1 everywhere and merges nothing.
   const p = scoreGrouping(items, new Map(items.map(x => [x.id, x.event])));
-  assert.deepEqual([p.bcubed.precision, p.bcubed.recall, p.pairwise.precision, p.pairwise.recall, p.falseMerges.pairs, p.falseSplits.events], [1, 1, 1, 1, 0, 0]);
+  assert.deepEqual([p.bcubed.precision, p.bcubed.recall, p.pairwise.precision, p.pairwise.recall, p.falseMerges.pairs, p.falseSplits.events, p.storyPages.recall], [1, 1, 1, 1, 0, 0, 1]);
   // A subset is judged on full groups: the test item merged with a dev item is a false merge.
   const mixed = [it('t1', 'T', 'o1'), it('d1', 'D', 'o2', { split: 'dev' })];
   const m = scoreGrouping(mixed, new Map([['t1', 'g'], ['d1', 'g']]), { subset: x => x.split === 'test' });
@@ -77,6 +88,9 @@ test('G3 the SimHash baseline is reproduced exactly from the recorded benchmark'
   assert.deepEqual(r.corpus, recorded.corpus);
   assert.deepEqual(r.determinism, recorded.determinism);
   assert.deepEqual(r.integrity, recorded.integrity);
+  // With no false merges, every discovered page is also correct: 8 of 80.
+  assert.equal(r.metrics.all.storyPages.found, r.metrics.all.storyPages.discovered);
+  assert.deepEqual([r.metrics.all.storyPages.found, r.metrics.all.storyPages.eligibleEvents], [8, 80]);
   // What the baseline already guarantees, and must keep guaranteeing:
   assert.equal(r.metrics.all.falseMerges.pairs, 0, 'no false merges');
   assert.equal(r.stability.idsChangedAfterAssignment, 0, 'a stored group id never changes');
