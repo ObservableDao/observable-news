@@ -2,8 +2,12 @@
 // real collection pipeline (src/ingest/collect.mjs) and scores the groups it
 // forms. No network: feeds are recorded RSS built from the corpus.
 //
-//   node scripts/bench-grouping.mjs            print the report
-//   node scripts/bench-grouping.mjs --write    also write docs/grouping/baseline.json
+//   node scripts/bench-grouping.mjs [--grouper group-2|simhash-1] [--scope evidenced|headline-only] [--write]
+//     group-2 (default) writes docs/grouping/group-2.json (both scopes);
+//     simhash-1 reproduces the recorded baseline, docs/grouping/baseline.json.
+//   Scope: evidenced = summaries read where the (synthetic) register evidence
+//   permits; headline-only = every source treated as headline-only, as every
+//   real source is today.
 //
 // Scenarios (each replays 16 to 21 November 2026):
 //   incremental       a collection every 30 minutes; state saved to JSON and
@@ -18,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { collect, emptyState } from '../src/ingest/collect.mjs';
 import { urlHash, canonicalUrl } from '../src/ingest/normalise.mjs';
 import { MAX_DISTANCE, WINDOW_MS } from '../src/ingest/group.mjs';
+import { GROUP_RULES, PARAMS } from '../src/ingest/group2.mjs';
 import { scoreGrouping } from '../src/eval/grouping-metrics.mjs';
 import { buildCorpus, describe, register, START, END, CORPUS_VERSION } from '../fixtures/grouping/corpus.mjs';
 
@@ -47,7 +52,7 @@ function feeds(corpus, { span = FEED_SPAN, rnd = null } = {}) {
   };
 }
 
-async function run(corpus, { name, oneShot = false, roundTrip = true, seed = null }) {
+async function run(corpus, { name, oneShot = false, roundTrip = true, seed = null, register, grouping, groupParams }) {
   const rnd = seed === null ? null : mulberry32(seed);
   const fetchAt = feeds(corpus, { span: oneShot ? Infinity : FEED_SPAN, rnd });
   const reg = rnd ? { ...register, sources: shuffle(register.sources, rnd) } : register;
@@ -56,7 +61,7 @@ async function run(corpus, { name, oneShot = false, roundTrip = true, seed = nul
   const t0 = performance.now();
   const times = oneShot ? [Date.parse(END)] : Array.from({ length: (Date.parse(END) - Date.parse(START)) / STEP + 1 }, (_, i) => Date.parse(START) + i * STEP);
   for (const t of times) {
-    const r = await collect({ register: reg, state, fetchSource: s => fetchAt(s, t), now: t });
+    const r = await collect({ register: reg, state, fetchSource: s => fetchAt(s, t), now: t, grouping, groupParams });
     state = roundTrip ? JSON.parse(JSON.stringify(r.state)) : r.state;
     comparisons += r.stats.comparisons; runs++;
     for (const [id, it] of Object.entries(state.items)) if (!firstGroup.has(id)) firstGroup.set(id, it.groupId);
@@ -83,19 +88,24 @@ const partition = (corpus, groupOf) => {
 };
 const withIds = (corpus, groupOf) => corpus.items.map(it => `${it.id}=${groupOf.get(it.id)}`).join(',');
 
-export async function benchmark({ seeds = [1, 2, 3] } = {}) {
+// Every source treated as headline-only: what production does today.
+export const headlineOnly = reg => ({ ...reg, sources: reg.sources.map(s => ({ ...s, rights: { ...s.rights, group: { status: s.rights.group.status, basis: s.rights.group.basis, clause: s.rights.group.clause, textScope: 'headline' } } })) });
+
+export async function benchmark({ seeds = [1, 2, 3], grouping = GROUP_RULES, scope = 'evidenced', groupParams = PARAMS, scenarios = true, withPrediction = false } = {}) {
   const corpus = buildCorpus();
-  const main = await run(corpus, { name: 'incremental' });
+  const reg = scope === 'headline-only' ? headlineOnly(register) : register;
+  const opts = { register: reg, grouping, groupParams };
+  const main = await run(corpus, { name: 'incremental', ...opts });
   const groupOf = prediction(corpus, main.state);
-  const others = [
-    await run(corpus, { name: 'in-memory', roundTrip: false }),
-    await run(corpus, { name: 'one-shot', oneShot: true }),
-    ...await Promise.all(seeds.map(seed => run(corpus, { name: `shuffled-${seed}`, seed }))),
-  ];
+  const others = scenarios ? [
+    await run(corpus, { name: 'in-memory', roundTrip: false, ...opts }),
+    await run(corpus, { name: 'one-shot', oneShot: true, ...opts }),
+    ...await Promise.all(seeds.map(seed => run(corpus, { name: `shuffled-${seed}`, seed, ...opts }))),
+  ] : [];
   // Replay: the final feeds collected three more times must change nothing.
   let replayState = JSON.parse(JSON.stringify(main.state));
   const before = JSON.stringify(replayState);
-  for (let i = 0; i < 3; i++) replayState = JSON.parse(JSON.stringify((await collect({ register, state: replayState, fetchSource: s => main.fetchAt(s, Date.parse(END)), now: Date.parse(END) })).state));
+  for (let i = 0; i < 3 && scenarios; i++) replayState = JSON.parse(JSON.stringify((await collect({ register: reg, state: replayState, fetchSource: s => main.fetchAt(s, Date.parse(END)), now: Date.parse(END), grouping, groupParams })).state));
   const replayChanged = JSON.stringify({ ...replayState, sources: null }) !== JSON.stringify({ ...JSON.parse(before), sources: null });
 
   const basePart = partition(corpus, groupOf), baseIds = withIds(corpus, groupOf);
@@ -118,8 +128,11 @@ export async function benchmark({ seeds = [1, 2, 3] } = {}) {
 
   const score = subset => scoreGrouping(corpus.items, groupOf, { subset });
   return {
+    ...(withPrediction ? { prediction: groupOf } : {}),
     corpus: { version: CORPUS_VERSION, ...describe(corpus) },
-    grouper: { name: 'SimHash (main)', rules: `64-bit SimHash of headline words and word pairs, Hamming distance <= ${MAX_DISTANCE}, ${WINDOW_MS / 3_600_000}-hour window, first match wins; headlines only` },
+    grouper: grouping === 'simhash-1'
+      ? { name: 'SimHash (main)', rules: `64-bit SimHash of headline words and word pairs, Hamming distance <= ${MAX_DISTANCE}, ${WINDOW_MS / 3_600_000}-hour window, first match wins; headlines only` }
+      : { name: GROUP_RULES, scope, params: groupParams },
     runs: { incremental: { collections: main.runs, comparisons: main.comparisons, ms: Math.round(main.ms) } },
     metrics: { test: score(it => it.split === 'test'), dev: score(it => it.split === 'dev'), all: score(() => true) },
     stability: { idsChangedAfterAssignment: main.changedIds + others.reduce((a, o) => a + o.changedIds, 0) },
@@ -133,7 +146,7 @@ function report(r) {
   const row = (label, f) => `| ${label} | ${f(m.test)} | ${f(m.dev)} | ${f(m.all)} |`;
   const lines = [
     `Corpus ${r.corpus.version}: ${r.corpus.items} items, ${r.corpus.events} events, ${r.corpus.families} look-alike families; held-out test ${r.corpus.test.items} items in ${r.corpus.test.events} events`,
-    `Grouper: ${r.grouper.name}: ${r.grouper.rules}`,
+    `Grouper: ${r.grouper.name}${r.grouper.rules ? ': ' + r.grouper.rules : ` (${r.grouper.scope})`}`,
     '', '| Measure | Test | Dev | All |', '| --- | --- | --- | --- |',
     row('B-cubed precision', x => pct(x.bcubed.precision)), row('B-cubed recall', x => pct(x.bcubed.recall)),
     row('Pairwise precision', x => x.pairwise.precision === null ? 'n/a (no pairs joined)' : pct(x.pairwise.precision)), row('Pairwise recall', x => pct(x.pairwise.recall)),
@@ -144,6 +157,7 @@ function report(r) {
     row('Eligible story pages discovered (any)', x => `${x.storyPages.discovered} of ${x.storyPages.eligibleEvents} (${pct(x.storyPages.discoveryRecall)})`),
     ...Object.keys(m.all.recallByWording).sort().map(k => row(`Recall, ${k} rewording`, x => x.recallByWording[k] ? `${pct(x.recallByWording[k].recall)} (${x.recallByWording[k].items})` : 'n/a')),
     ...['2', '3-5', '6-9', '10+'].map(k => row(`Recall, events of ${k}`, x => x.recallByEventSize[k] ? `${pct(x.recallByEventSize[k].recall)} (${x.recallByEventSize[k].items})` : 'n/a')),
+    ...['headline-only', 'summary-permitted'].map(k => row(`Heavy-rewording recall, ${k}`, x => x.recallHeavyByText[k] ? `${pct(x.recallHeavyByText[k].recall)} (${x.recallHeavyByText[k].items})` : 'n/a')),
     '', `Determinism: ${Object.entries(r.determinism).map(([k, v]) => `${k} ${Object.values(v).every(Boolean) ? 'same' : 'DIFFERENT ' + JSON.stringify(v)}`).join('; ')}`,
     `Stability: ${r.stability.idsChangedAfterAssignment} group ids changed after assignment`,
     `Integrity: headline revisions shown ${r.integrity.revisionsShown} of ${r.integrity.headlineRevisions}; state owner counts wrong for ${r.integrity.stateOwnerCountMismatches} of ${r.integrity.groupsInState} groups`,
@@ -153,13 +167,17 @@ function report(r) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const r = await benchmark();
-  console.log(report(r));
-  if (process.argv.includes('--write')) {
-    const out = join(root, 'docs/grouping/baseline.json');
-    mkdirSync(dirname(out), { recursive: true });
-    const { runs, ...stable } = r;   // timings vary by machine; everything else is deterministic
-    writeFileSync(out, JSON.stringify({ ...stable, runs: { incremental: { collections: runs.incremental.collections, comparisons: runs.incremental.comparisons } } }, null, 1) + '\n');
-    console.log(`wrote ${out}`);
+  const arg = k => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null);
+  const grouping = arg('--grouper') || GROUP_RULES;
+  const strip = r => { const { runs, ...stable } = r; return { ...stable, runs: { incremental: { collections: runs.incremental.collections, comparisons: runs.incremental.comparisons } } }; };   // timings vary by machine
+  if (grouping === 'simhash-1') {
+    const r = await benchmark({ grouping });
+    console.log(report(r));
+    if (process.argv.includes('--write')) { const out = join(root, 'docs/grouping/baseline.json'); mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, JSON.stringify(strip(r), null, 1) + '\n'); console.log(`wrote ${out}`); }
+  } else {
+    const scopes = arg('--scope') ? [arg('--scope')] : ['headline-only', 'evidenced'];
+    const results = {};
+    for (const scope of scopes) { const r = await benchmark({ grouping, scope }); results[scope] = r; console.log(`\n## ${scope}\n` + report(r)); }
+    if (process.argv.includes('--write')) { const out = join(root, 'docs/grouping/group-2.json'); writeFileSync(out, JSON.stringify(Object.fromEntries(Object.entries(results).map(([k, v]) => [k, strip(v)])), null, 1) + '\n'); console.log(`wrote ${out}`); }
   }
 }

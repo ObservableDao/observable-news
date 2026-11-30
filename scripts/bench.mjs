@@ -39,9 +39,9 @@ const register = timeline.register;
 const history = new Map();
 for (const it of timeline.items) if (Date.parse(it.published) < T - 15 * 60_000) { const l = history.get(it.source.id) || []; l.push(it); history.set(it.source.id, l); }
 // 30 days are built once for the reference measurement; runs then use the configured retention.
-const warm = await collect({ register, state: emptyState(), now: T - 15 * 60_000, retentionDays: 30, fetchSource: async s => ({ status: 200, body: Buffer.from(rssFor(s, history.get(s.id) || [])) }) });
+const warm = await collect({ grouping: process.env.OBS_GROUPING || undefined, register, state: emptyState(), now: T - 15 * 60_000, retentionDays: 30, fetchSource: async s => ({ status: 200, body: Buffer.from(rssFor(s, history.get(s.id) || [])) }) });
 const warm30Bytes = Buffer.byteLength(JSON.stringify(warm.state));
-const warmed = await collect({ register, state: warm.state, now: T - 15 * 60_000, fetchSource: async () => ({ status: 304 }) }); // prunes to RETENTION_DAYS
+const warmed = await collect({ grouping: process.env.OBS_GROUPING || undefined, register, state: warm.state, now: T - 15 * 60_000, fetchSource: async () => ({ status: 304 }) }); // prunes to RETENTION_DAYS
 const warmJson = JSON.stringify(warmed.state);
 
 // Recorded responses at T: 50 newest per feed; half the feeds unchanged (304).
@@ -54,7 +54,7 @@ const results = { generatedAt: new Date().toISOString(), environment: { node: pr
 let steadyStats;
 const coll = await stage('collection (steady state)', async () => {
   const state = JSON.parse(warmJson);
-  const r = await collect({ register, state, now: T + 15 * 60_000, fetchSource: replay(steady) });
+  const r = await collect({ grouping: process.env.OBS_GROUPING || undefined, register, state, now: T + 15 * 60_000, fetchSource: replay(steady) });
   steadyStats = r.stats;
   return JSON.stringify(r.state);
 });
@@ -63,7 +63,7 @@ results.stages.collection.snapshotBytes30d = warm30Bytes;
 results.stages.collection.retentionDays = RETENTION_DAYS;
 results.grouping = { warmItems: warm.stats.newItems, groupsCreated: warm.stats.groupsCreated, joinedExisting: warm.stats.joinedExisting, comparisons: warm.stats.comparisons };
 let coldStats;
-const cold = await stage('collection (cold start)', async () => { const r = await collect({ register, state: emptyState(), now: T + 15 * 60_000, fetchSource: replay(coldResponses) }); coldStats = r.stats; return r; });
+const cold = await stage('collection (cold start)', async () => { const r = await collect({ grouping: process.env.OBS_GROUPING || undefined, register, state: emptyState(), now: T + 15 * 60_000, fetchSource: replay(coldResponses) }); coldStats = r.stats; return r; });
 results.stages.collectionCold = { ...cold.ms, stats: coldStats };
 
 const liveState = JSON.parse(coll.last);

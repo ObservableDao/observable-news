@@ -83,7 +83,7 @@ test('G2 corpus: synthetic, labelled by event, split by event or family, realist
 
 test('G3 the SimHash baseline is reproduced exactly from the recorded benchmark', async () => {
   const recorded = JSON.parse(readFileSync(new URL('../docs/grouping/baseline.json', import.meta.url), 'utf8'));
-  const r = await benchmark();
+  const r = await benchmark({ grouping: 'simhash-1' });
   assert.deepEqual(r.metrics, recorded.metrics, 'metrics changed: rerun node scripts/bench-grouping.mjs --write and explain the change');
   assert.deepEqual(r.corpus, recorded.corpus);
   assert.deepEqual(r.determinism, recorded.determinism);
@@ -98,4 +98,18 @@ test('G3 the SimHash baseline is reproduced exactly from the recorded benchmark'
   // Known baseline gaps, recorded so that PR 2 changes them knowingly:
   assert.equal(r.determinism['shuffled-1'].sameGroupIds, false, 'group ids depend on processing order');
   assert.equal(r.integrity.revisionsShown, 0, 'headline revisions at the same URL are dropped');
+});
+
+test('G4 the recorded group-2 evaluation is reproduced exactly, and its failures stay on record', async () => {
+  const recorded = JSON.parse(readFileSync(new URL('../docs/grouping/group-2.json', import.meta.url), 'utf8'));
+  for (const scope of ['headline-only', 'evidenced']) {
+    const r = await benchmark({ scope });
+    assert.deepEqual(r.metrics, recorded[scope].metrics, `${scope}: group-2 results changed; a changed grouper is a new version, scored once (evaluation protocol)`);
+    assert.deepEqual(r.determinism, recorded[scope].determinism);
+    assert.equal(r.stability.idsChangedAfterAssignment, 0, 'a stored group id never changes');
+    for (const k of ['shuffled-1', 'shuffled-2', 'shuffled-3', 'in-memory', 'replay']) assert.ok(Object.values(r.determinism[k]).every(Boolean), `${scope} ${k}`);
+  }
+  // Held-out acceptance (headline-only, as production would run): not met.
+  const t = recorded['headline-only'].metrics.test;
+  assert.ok(t.pairwise.precision < 0.98 && t.falseMerges.hardNegativePairs > 0, 'recorded as failing the precision minimum');
 });

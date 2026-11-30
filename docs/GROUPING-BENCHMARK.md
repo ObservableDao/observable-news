@@ -133,6 +133,101 @@ What this shows:
 - **Owner counts:** the state's per-group publisher count matched the reports for all 343 groups here. Reading the code, it can undercount a group that stays active for more than 48 hours, because only the last 48 hours are reloaded. The site recounts owners from the reports, so pages are unaffected. PR 2 adds a test.
 - **Cost:** 241 collections replaying five days, 12 SimHash comparisons, about 1 second.
 
+## group-2 evaluation (M2 PR 2, 30 November 2026)
+
+`src/ingest/group2.mjs` with the vocabulary in `src/ingest/group-lexicon.mjs`.
+Results are in `docs/grouping/group-2.json`, which test G4 reproduces.
+
+**Method:**
+
+- **Features:** headline words, stemmed, with standard news synonyms; distinctive numbers with units; months and quarters; places from a generic gazetteer; an event type; repeat markers.
+- **Weights and candidates:** TF-IDF over a 72-hour sliding window. Candidates come from the eight rarest words.
+- **Vetoes, checked against every group member:**
+  - more than 72 hours apart;
+  - incompatible event types;
+  - a decision type (charge, fine, ban, recall, scrub, price, takeover, contract) joins only a group with the same type;
+  - different reporting periods;
+  - places that share nothing, unless a distinctive name is shared;
+  - beyond 36 hours, a pair needs a shared name and no repeat marker;
+  - at least two shared non-place words, or a shared name.
+- **Joining:** the best member match is at least 0.4, at least half of the group's **organisations** support the join, and the match to the organisation-weighted group centre is at least 0.2.
+- **Order:** new reports are taken in time order, then id order.
+
+**Summaries** are read only where `summaryGroupingAllowed` holds. That needs a confirmed group right, `textScope: "headline-and-summary"`, the clause that permits it and an archived terms record. The register validator enforces the same rule. **No real source qualifies**, so production would be headline-only. "Evidenced" below uses the synthetic evidence in the benchmark register.
+
+**Tuning followed the protocol:**
+
+- Four grid rounds and three rule changes, all on development results only (`scripts/tune-grouping.mjs` never prints held-out numbers).
+- Parameters were frozen before the held-out half was scored, once.
+- The setting chosen was the one with the highest development story-page recall that kept development pairwise precision at 99% or more, with no hard-negative merges, in both scopes.
+
+| Held-out (development) | Target | Headline-only | Evidenced | SimHash baseline |
+| --- | --- | --- | --- | --- |
+| Pairwise precision | 98% or more | **86.4%** (100%) | **87.2%** (100%) | 100% |
+| B-cubed precision | 97% or more | 97.3% (100%) | 98.0% (100%) | 100% |
+| Hard-negative pairs merged | 0 | **6 of 135** (0 of 305) | **5 of 135** (0 of 305) | 0 |
+| Pairwise recall | 70% or more | **17.9%** (25.1%) | **16.0%** (19.5%) | 1.4% |
+| Eligible story pages found | 85% or more | **18 of 35, 51.4%** (57.8%) | **17 of 35, 48.6%** (55.6%) | 2 of 35 |
+| Heavily reworded recall, headline-only publishers | 50% (diagnostic) | 0 of 7 (14.3%) | 0 of 7 (14.3%) | 0% |
+| Heavily reworded recall, summary-permitted publishers | 50% (diagnostic) | 0 of 8 (17.6%) | 0 of 8 (23.5%) | 0% |
+
+**Result: group-2 does not meet the acceptance criteria.** It fails the
+precision minimum and the zero-hard-negative rule on the held-out half, and
+every recall target. It is **not** the production grouper. `collect()` keeps
+SimHash (`DEFAULT_GROUPING = 'simhash-1'`), and group-2 stays opt-in for
+evaluation.
+
+**Why it failed (analysed after scoring, not used for tuning):** every held-out
+false merge is the same failure. A shared distinctive name overrides the
+separation of occurrences:
+
+- **Corvane:** an engine order and an inspection report. "Inspection Order" read as a contract.
+- **Vantor:** a scrubbed launch and the later launch. "puts Tern-2 on course" names no launch.
+- **SaxaVord:** a satellite launch and the spaceport's second-pad licence. "launch pad" read as a launch.
+
+The word-based type vetoes fitted the development families' wording and did
+not generalise to new wording. Unit test E5b records the same weakness on a
+non-benchmark case. Recall is limited by headlines that share few words: most
+two-report events never reach the 0.4 pair threshold. Lowering it on
+development cost precision quickly.
+
+**Author knowledge.** The corpus, including its held-out half, was written by
+the same author as group-2. Generic rules (the gazetteer, synonyms, event
+types) were written to avoid held-out specifics, and the gazetteer was cut back
+to general places for that reason. But this risk cannot be removed, which is
+why an independent validation set is required before any real-world claim.
+
+**Determinism and stability (both scopes):**
+
+- Groups and ids are identical across shuffled source and feed order, in-memory runs and JSON restarts, and replay changes nothing. SimHash's ids depended on order.
+- No stored group id ever changed.
+- **Incremental against rebuild:** the one-shot rebuild differs on 2 reports. These are the Chile death-toll reports, one of them a headline revised later: the rebuild reads the revised headline, while incremental runs grouped the report under its original one. Assignments are never revisited, so live story URLs do not move.
+- Migration from SimHash state keeps every existing assignment and records `groupRules` and `groupRulesPrevious` (test E8).
+- Owner counts in state are now counted from the stored reports, so they no longer undercount groups active for more than 48 hours (test E9).
+
+**Performance at full design volume** (M0 collection benchmark, 80 feeds, 2,000 items a day, 5 runs, 2 CPU cores; 14-day retention):
+
+| | SimHash | group-2 | Limit |
+| --- | --- | --- | --- |
+| Steady-state collection, p95 | 0.43 s | 0.71 s | 3 minutes |
+| Cold start (2,150 new reports), p95 | 0.45 s | 9.0 s | 3 minutes |
+| State at 14 days | 14.13 MB | 14.33 MB | 25 MB (18 MB target) |
+| Comparisons building 30 days of state | 156,000 | 3.67 million (about 61 per report) | 200 per report |
+| Peak memory | 696 MB | 999 MB | |
+| Benchmark corpus, 241 collections | 1.1 s | 2.4 s | |
+
+The site is unchanged, because the production grouper is unchanged. On the
+unlabelled M0 scale fixture, group-2 joined 1,272 of 59,980 reports, where
+SimHash joined 12,230. It produced no two-owner story pages, where SimHash
+produced 1,359.
+
+**Next steps (decisions for review):**
+
+1. Keep SimHash in production.
+2. Before any group-3, write a new, independently labelled held-out set. This half is now spent for tuning purposes: its failures have been seen.
+3. Make names corroborating evidence rather than overriding evidence: a name match should need agreement on the event's action, not just the absence of a veto.
+4. Expect headline-only recall to stay limited. The larger recall gains depend on summary permission from real publishers, which is a source-readiness matter.
+
 ## Limits
 
 - The corpus is written by Claude, not taken from real feeds. Headline styles imitate real conventions, but real wording varies more. Real permitted items will be measured privately as sources are approved.

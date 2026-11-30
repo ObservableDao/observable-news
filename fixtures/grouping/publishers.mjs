@@ -1,11 +1,13 @@
 // SYNTHETIC grouping-benchmark register: 16 fictional publishers owned by 13
 // organisations (three owners publish two titles each). Links use .example.
 // `groupText` records what the (fictional) permission evidence allows grouping
-// to read: 'headline' or 'headline-and-summary' (decision 1, 30 Nov 2026). The
-// current grouper reads headlines only, whatever this says.
+// to read: 'headline' or 'headline-and-summary' (decision 1, 30 Nov 2026).
+// These permissions are synthetic and never apply to real sources.
 // `style` notes the headline style the corpus imitates; `summaries: false` means
 // the feed carries no description at all.
+import { createHash } from 'node:crypto';
 const C = (on, extra = {}) => ({ status: on ? 'confirmed' : 'pending', basis: 'synthetic', ...extra });
+const sha = s => createHash('sha256').update(s).digest('hex');
 
 const P = [
   // id, name, owner, type, style, groupText, summaries
@@ -29,6 +31,9 @@ const P = [
 
 export const publishers = P.map(([id, name, owner, type, style, groupText, summaries]) => ({ id, name, owner, type, style, groupText, summaries }));
 export const byId = new Map(publishers.map(p => [p.id, p]));
+// The text a report offers to grouping: 'summary' only where the publisher's
+// evidence permits it and its feed carries one.
+export const textAvailability = p => (p.groupText === 'headline-and-summary' && p.summaries ? 'summary-permitted' : 'headline-only');
 
 // A register in the real schema, so the benchmark runs the real collect() path.
 export const register = {
@@ -39,8 +44,11 @@ export const register = {
     id: p.id, name: p.name, ownerGroup: p.owner, sourceType: p.type, typeLabel: p.style, sections: ['uk', 'world', 'science-space', 'technology-ai', 'business'],
     homepage: `https://${p.id}.example/`, termsUrl: `https://${p.id}.example/terms`, licence: null,
     feeds: [{ url: `https://${p.id}.example/feed.xml`, verified: true }],
-    rights: { fetch: C(true), analyse: C(true), group: C(true, { textScope: p.groupText }), headline: C(true), excerpt: C(false), images: C(false), embed: C(false) },
-    conditions: [], evidence: { termsArchive: { status: 'synthetic' }, writtenPermission: { status: 'synthetic' } },
+    // Summary scope comes with the evidence the real register requires: the
+    // permitting clause and an archived terms record (both fictional here).
+    rights: { fetch: C(true), analyse: C(true), headline: C(true), excerpt: C(false), images: C(false), embed: C(false),
+      group: C(true, p.groupText === 'headline-and-summary' ? { textScope: p.groupText, textScopeClause: 'SYNTHETIC: the fictional terms permit automated reading of feed summaries to group reports.' } : { textScope: 'headline' }) },
+    conditions: [], evidence: { termsArchive: { status: 'archived', sha256: sha(`synthetic-terms:${p.id}`), textSha256: sha(`synthetic-text:${p.id}`), retrievedAt: '2026-11-30T00:00:00Z', url: `https://${p.id}.example/terms` }, writtenPermission: { status: 'not-requested' } },
     summary: 'Fictional publisher for the grouping benchmark.', reviewedBy: 'fixture', reviewedAt: '2026-11-30', nextReviewAt: '2027-05-30',
   })),
 };

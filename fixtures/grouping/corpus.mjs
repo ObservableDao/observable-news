@@ -2,7 +2,7 @@
 // Every item is fictional, links use .example, and nothing here is shown on the
 // site. Labelling rules: docs/GROUPING-BENCHMARK.md.
 import { createHash } from 'node:crypto';
-import { publishers, byId, register } from './publishers.mjs';
+import { publishers, byId, register, textAvailability } from './publishers.mjs';
 import { events as uk } from './events-uk.mjs';
 import { events as business } from './events-business.mjs';
 import { events as world } from './events-world.mjs';
@@ -54,6 +54,7 @@ export function buildCorpus() {
         published: iso(at),
         revisions: rev ? [{ at: iso(rev[0]), title: rev[1] }] : [],
         split: splitOf(family || id),
+        text: textAvailability(pub),
       };
     });
     // Heavily reworded: shares little wording with every other report of the event.

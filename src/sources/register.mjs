@@ -9,7 +9,9 @@ export const RIGHTS = ['fetch', 'analyse', 'group', 'headline', 'excerpt', 'imag
 const STATUS = T.oneOf('confirmed', 'pending', 'not-permitted');
 const BASIS = T.oneOf('open-licence', 'public-licence-terms', 'published-guidelines', 'written-permission', 'none');
 
-const RIGHT = T.object({ status: STATUS, basis: BASIS, clause: T.text(400), maxChars: T.int(1, 600) }, ['maxChars']);
+// textScope and textScopeClause apply to the group right only: what text grouping
+// may read. Absent means headlines only.
+const RIGHT = T.object({ status: STATUS, basis: BASIS, clause: T.text(400), maxChars: T.int(1, 600), textScope: T.oneOf('headline', 'headline-and-summary'), textScopeClause: T.text(400) }, ['maxChars', 'textScope', 'textScopeClause']);
 const NULLABLE_URL = { t: 'nullable-https' };
 
 const SOURCE = T.object({
@@ -82,6 +84,9 @@ export function validateRegister(reg) {
       if (right.status !== 'confirmed' && right.basis !== 'none' && right.basis !== 'written-permission') errors.push(`basis-without-confirmation:${p}.rights.${r}`);
     }
     if (s.rights.excerpt.status === 'confirmed' && !s.rights.excerpt.maxChars) errors.push(`excerpt-without-limit:${p}`);
+    for (const r of RIGHTS) if (r !== 'group' && (s.rights[r].textScope !== undefined || s.rights[r].textScopeClause !== undefined)) errors.push(`text-scope-on-wrong-right:${p}.rights.${r}`);
+    if (s.rights.group.textScope === 'headline-and-summary' && (s.rights.group.status !== 'confirmed' || !s.rights.group.textScopeClause || s.evidence.termsArchive.status !== 'archived'))
+      errors.push(`text-scope-without-evidence:${p}`);
     for (const r of ['analyse', 'group', 'headline', 'excerpt', 'images']) {
       if (s.rights[r].status === 'confirmed' && s.rights.fetch.status !== 'confirmed') errors.push(`right-without-fetch:${p}.rights.${r}`);
     }

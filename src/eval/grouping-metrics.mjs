@@ -116,5 +116,6 @@ export function scoreGrouping(items, groupOf, { subset = () => true } = {}) {
     },
     recallByWording: recallBy(it => overlapBand(it.maxOverlap)),
     recallByEventSize: recallBy(it => sizeBand(events.get(it.event).length)),
+    recallHeavyByText: recallBy(it => (it.maxOverlap !== null && it.maxOverlap < 0.1 && it.text ? it.text : null)),
   };
 }

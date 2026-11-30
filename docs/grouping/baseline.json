@@ -112,6 +112,18 @@
      "joined": 2,
      "recall": 0.1818
     }
+   },
+   "recallHeavyByText": {
+    "summary-permitted": {
+     "items": 8,
+     "joined": 0,
+     "recall": 0
+    },
+    "headline-only": {
+     "items": 7,
+     "joined": 0,
+     "recall": 0
+    }
    }
   },
   "dev": {
@@ -196,6 +208,18 @@
      "joined": 4,
      "recall": 0.2857
     }
+   },
+   "recallHeavyByText": {
+    "headline-only": {
+     "items": 14,
+     "joined": 0,
+     "recall": 0
+    },
+    "summary-permitted": {
+     "items": 17,
+     "joined": 0,
+     "recall": 0
+    }
    }
   },
   "all": {
@@ -279,6 +303,18 @@
      "items": 36,
      "joined": 6,
      "recall": 0.1667
+    }
+   },
+   "recallHeavyByText": {
+    "headline-only": {
+     "items": 21,
+     "joined": 0,
+     "recall": 0
+    },
+    "summary-permitted": {
+     "items": 25,
+     "joined": 0,
+     "recall": 0
     }
    }
   }
