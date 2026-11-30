@@ -43,7 +43,6 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
   for (const it of recent) grouper.seed(it, it.groupId);
   const before = grouper.groups.size;
 
-  const added = new Map(); // groupId -> items added this run
   const results = await pool(sources, concurrency, async s => {
     const meta = state.sources[s.id] || {};
     try { return { s, r: await fetchSource(s, { etag: meta.etag, lastModified: meta.lastModified }) }; } catch (e) { return { s, r: { status: 'error', code: e.code || e.message } }; }
@@ -69,7 +68,6 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
       const item = applyRights(n.item, s);
       const existingGroups = grouper.groups.size;
       const groupId = grouper.add(item);
-      added.set(groupId, (added.get(groupId) || 0) + 1);
       if (grouper.groups.size > existingGroups) stats.groupsCreated++; else stats.joinedExisting++;
       state.items[item.id] = compact(item, groupId, grouper.lastHash); stats.newItems++;
     }
@@ -77,21 +75,29 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
   stats.comparisons = grouper.comparisons;
   state.nextGroupId = grouper.next;
 
-  // Update group summaries for touched groups; prune old items and empty groups.
-  for (const [gid, n] of added) {
-    const g = grouper.groups.get(gid), prev = state.groups[gid];
-    state.groups[gid] = {
-      id: gid,
-      firstSeen: prev && prev.firstSeen < g.firstSeen ? prev.firstSeen : g.firstSeen,
-      lastSeen: prev && prev.lastSeen > g.lastSeen ? prev.lastSeen : g.lastSeen,
-      itemCount: (prev ? prev.itemCount : 0) + n,
-      publishers: Math.max(prev ? prev.publishers : 0, g.owners.size),
-    };
-  }
+  // Prune old items, then recount every group's summary from the reports the
+  // state still holds. A group's itemCount, publishers (independent
+  // organisations: distinct ownerGroup), firstSeen and lastSeen always describe
+  // its retained reports, whether or not it received anything new in this run.
+  // A group with no retained report is removed. Grouping itself is unchanged.
   const cutoff = now - retentionDays * 86400_000;
   let pruned = 0;
-  for (const [id, it] of Object.entries(state.items)) if (Date.parse(it.publishedAt) < cutoff) { delete state.items[id]; pruned++; }
-  for (const [id, g] of Object.entries(state.groups)) if (Date.parse(g.lastSeen) < cutoff) delete state.groups[id];
+  const summary = new Map();
+  for (const [id, it] of Object.entries(state.items)) {
+    if (Date.parse(it.publishedAt) < cutoff) { delete state.items[id]; pruned++; continue; }
+    if (!it.groupId) continue;
+    let s = summary.get(it.groupId);
+    if (!s) summary.set(it.groupId, s = { firstSeen: it.publishedAt, lastSeen: it.publishedAt, itemCount: 0, owners: new Set() });
+    s.itemCount++; s.owners.add(it.ownerGroup);
+    if (it.publishedAt < s.firstSeen) s.firstSeen = it.publishedAt;
+    if (it.publishedAt > s.lastSeen) s.lastSeen = it.publishedAt;
+  }
+  for (const id of Object.keys(state.groups)) if (!summary.has(id)) delete state.groups[id];
+  for (const [id, s] of summary) {
+    const g = state.groups[id], publishers = s.owners.size;
+    if (g && g.firstSeen === s.firstSeen && g.lastSeen === s.lastSeen && g.itemCount === s.itemCount && g.publishers === publishers) continue;
+    state.groups[id] = { id, firstSeen: s.firstSeen, lastSeen: s.lastSeen, itemCount: s.itemCount, publishers };
+  }
   stats.pruned = pruned;
   stats.groupsTotal = Object.keys(state.groups).length;
   stats.itemsTotal = Object.keys(state.items).length;
