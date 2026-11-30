@@ -1,0 +1,164 @@
+---
+// Story group page (R4 "Story and source comparison"). Created for every group
+// with two or more independent publishers, listing every permitted report.
+// Labelled "Grouped automatically": grouping makes no claim that the reports
+// agree. The Bigger Picture and claim columns appear only where an editor has
+// written and reviewed them.
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import Kicker from '../../components/Kicker.astro';
+import Figure from '../../components/Figure.astro';
+import SaveButton from '../../components/SaveButton.astro';
+import Time from '../../components/Time.astro';
+import Headline from '../../components/Headline.astro';
+import BiggerPicture from '../../components/BiggerPicture.astro';
+import Evidence from '../../components/Evidence.astro';
+import { snap, groups, item, source, library, sectionsById, othersLine, sourcesWord, typeWord, storyHref, subjectById, subjectHref, type Group, type Item } from '../../lib/data';
+import { hm, zone, dayMonth, londonDay } from '../../lib/format';
+export function getStaticPaths() {
+  return [...groups.values()].filter(g => g.page).map(g => ({ params: { id: g.id }, props: { g } }));
+}
+const { g } = Astro.props as { g: Group };
+const lead = item(g.lead), first = item(g.first);
+const its: Item[] = g.items.map(item);
+const img = its.find(i => i.img);
+const bp = g.biggerPicture ? library.get(g.biggerPicture) : null;
+const sec = g.section ? sectionsById.get(g.section) : null;
+const z = zone(g.lastSeen);
+const when = (iso: string) => `${hm(iso)} ${zone(iso)}${londonDay(iso) !== londonDay(g.firstSeen) ? `, ${dayMonth(iso)}` : ''}`;
+const cols: string[] = bp?.compare?.columns || [];
+const rows: Record<string, string[]> = bp?.compare?.rows || {};
+const CL: Record<string, [string, string, string]> = { reports: ['Reports', 'confirmed', ''], gives: ['Gives figure', 'confirmed', ''], questions: ['Questions figure', 'disputed', 'questions'], none: ['No mention', 'dash', 'none'] };
+const majority = cols.map((_, c) => { const n = new Map<string, number>(); for (const it of its) { const v = rows[it.src]?.[c]; if (v) n.set(v, (n.get(v) || 0) + 1); } return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]; });
+const differs = (it: Item) => cols.some((_, c) => rows[it.src] && rows[it.src][c] !== majority[c]);
+const diffCount = its.filter(differs).length;
+const unhealthy = [...new Set(its.map(i => i.src))].filter(id => snap.health[id] && !['ok', 'unknown'].includes(snap.health[id]));
+const related = [...groups.values()].filter(x => x.id !== g.id && x.section === g.section && x.page).sort((a, b) => b.score - a.score).slice(0, 3);
+const att = g.attachments;
+const bg = att?.background ? library.get(att.background) : null;
+const ctx = att?.context ? library.get(att.context) : null;
+const defs = (att?.definitions || []).map(id => library.get(id)).filter(Boolean);
+const owners = new Set(its.map(i => source(i.src).ownerGroup)).size;
+const verb = (it: Item, k: number) => {
+  const s = source(it.src), stmt = s.sourceType === 'government' || s.sourceType === 'institution';
+  return k === 0 ? `${s.name} ${stmt ? 'publishes a statement' : 'publishes the first report'}.` : `${s.name} ${stmt ? 'publishes a statement' : 'reports it'}.`;
+};
+---
+<Base title={lead.title} section={g.section} description={`${sourcesWord(g.publishers)} on this story, compared. Headlines are the publishers’ own.`}>
+<main id="main" class="stack gap30 page-pad" data-pagefind-body>
+<header class="wrap story-head">
+<div class="hr2"></div>
+<span class="kk pt4">{sec && <a class={`hl k-${sec.token}`} href={`/${sec.id}/`}>{sec.name}</a>}<span class="c-ink3"> · Grouped automatically · {sourcesWord(g.publishers)}</span></span>
+<h1 class="h1p h1s story-h1">{lead.title}</h1>
+<p class="meta">Headline as published by <b class="c-ink2 w6">{source(lead.src).name}</b>{lead.src !== first.src ? `, the highest-tier source on this story` : ''}. <a class="hl c-blu w6" href={lead.url} rel="noopener">Read it there<Icon name="ext" size={12} class="ext" /><span class="sr"> (opens {source(lead.src).name}’s site)</span></a></p>
+{lead.excerpt && <p class="dek story-dek">{lead.excerpt}</p>}
+<div class="metabar">
+<div class="metaline">
+{g.updated && <span class="upd"><span class="dot" aria-hidden="true"></span>Updated {when(g.lastSeen)}, <Time iso={g.lastSeen} /></span>}
+<span>First reported by <b class="c-ink2 w6">{source(first.src).name}</b> at {when(first.at)} · {dayMonth(first.at)}</span>
+</div>
+<div class="row gap-bar">
+<nav aria-label="On this page" class="onpage">{bp && <a class="hl" href="#context">The Bigger Picture</a>}<a class="hl" href="#compare">Compare sources</a><a class="hl" href="#timeline">Timeline</a></nav>
+<SaveButton id={g.id} title={lead.title} href={`/story/${g.id}/`} section={g.section} meta={othersLine(g)} variant="text" />
+<button type="button" class="lnk c-ink2 js-only js-flex" data-copy><Icon name="link" size={16} /><span data-copy-label>Copy link</span></button>
+</div>
+</div>
+<p class="label-auto">These reports were grouped automatically because they appear to describe the same event. Grouping does not mean they agree. <a href="/about/sources/#grouping">How grouping works</a></p>
+</header>
+
+<div class="wrap grid g-84">
+<div class="stack gapsp min0">
+{(img || bp) && (
+<div class="stack gap22">
+{img && img.img && <Figure img={img.img} ratio="3/2" eager sizes="(max-width: 1180px) 100vw, 60vw" />}
+{bp && (
+<section aria-labelledby="wk-h" class="stack gap12 wwk">
+<h2 id="wk-h" class="kk c-ink3">What we know</h2>
+{bp.whatWeKnow.map((p: string) => <p>{p}</p>)}
+<span class="lib-label">Written by Observable’s editors from the reports below · reviewed {bp.reviewedAt}</span>
+</section>
+)}
+</div>
+)}
+{bp && <BiggerPicture bp={bp} group={g} variant="full" />}
+
+<section id="compare" aria-labelledby="cmp-h" class="stack">
+<div class="hr2"></div>
+<div class="sec-head pt10 pb6"><div><h2 id="cmp-h" class="sech">How the sources compare</h2></div>
+{cols.length > 0 && diffCount > 0 && <div role="group" aria-label="Rows to show" class="tabs js-only js-flex"><button type="button" class="tab" aria-pressed="true" data-cmp="all">All {g.publishers} sources</button><button type="button" class="tab" aria-pressed="false" data-cmp="diff">Only where they differ</button></div>}
+</div>
+<p class="meta mb10" data-cmp-note data-all={`Showing all ${g.publishers} sources, in the order they published. Links open the original articles.`} data-diff={`Showing the ${diffCount} sources that differ from most others on ${cols.join(' or ').toLowerCase()}.`}>Showing all {g.publishers} sources, in the order they published. Links open the original articles.</p>
+{unhealthy.length > 0 && <div class="notice ink" role="status"><span class="msg"><Icon name="unclear" size={16} />{unhealthy.length} of {g.publishers} sources couldn’t be reached at the last check. Their reports are shown as last collected.</span></div>}
+<table class="tbl" data-cmp-table>
+<caption class="sr">How {sourcesWord(g.publishers)} reported this story: publish time, headline as written{cols.length ? `, and what each says about ${cols.join(' and ').toLowerCase()}` : ''}, with a link to the original</caption>
+<thead><tr><th scope="col">Source</th><th scope="col">Published</th><th scope="col">How they put it</th>{cols.map(c => <th scope="col">{c}</th>)}<th scope="col">Original</th></tr></thead>
+<tbody>
+{its.map(it => { const s = source(it.src); return (
+<tr class={cols.length ? (differs(it) ? 'diff' : 'same') : undefined}>
+<td data-l="Source"><b class="w7">{s.name}</b><br><span class="meta-s">{s.typeLabel || typeWord[s.sourceType]} · {typeWord[s.sourceType]}</span></td>
+<td class="inl tnum nowrap" data-l="Published">{when(it.at)}</td>
+<td data-l="How they put it"><span class="hw">“{it.title.replace(/^Sample: /, 'Sample: ')}”</span>{it.excerpt && <span class="exc">{it.excerpt}</span>}{it.evidence && library.get(it.evidence) && <span class="exc"><Evidence level={library.get(it.evidence)!.level} by={library.get(it.evidence)!.by} /></span>}</td>
+{cols.map((_, c) => { const v = rows[it.src]?.[c]; const m = v ? CL[v] : null; return <td class="inl" data-l={cols[c]}>{m ? <span class={`cl ${m[2]}`}><Icon name={m[1]} size={11} />{m[0]}</span> : <span class="meta">Not assessed</span>}</td>; })}
+<td class="inl" data-l="Original"><a class="extlink t44" href={it.url} rel="noopener"><span class="hl">Read</span><span class="sr"> the original at {s.name} (opens the publisher’s site)</span><Icon name="ext" size={13} /></a></td>
+</tr>
+); })}
+</tbody>
+</table>
+{cols.length > 0 && <p class="meta-s mt8">Claim columns were assessed by an editor ({bp!.reviewedAt}). Everything else in this table is the publishers’ own wording and metadata.</p>}
+</section>
+
+<section id="timeline" aria-labelledby="tl-h" class="stack">
+<div class="hr2"></div>
+<h2 id="tl-h" class="sech tl-title">How the coverage developed</h2>
+<ol class="tline">{its.map((it, k) => (
+<li class={k === its.length - 1 && its.length > 1 ? 'last' : undefined}><span class="d" aria-hidden="true"></span><span class="t tnum">{hm(it.at)}</span><div class="stack gap2"><span class="tl-e">{verb(it, k)}</span><span class="meta">{k === 0 ? 'First report' : k === its.length - 1 ? 'Latest report' : 'Further report'}{londonDay(it.at) !== londonDay(g.firstSeen) ? ` · ${dayMonth(it.at)}` : ''}</span></div></li>
+))}</ol>
+<p class="meta-s mt8">Built from publication times. It records when each outlet reported, not what happened.</p>
+</section>
+
+{(bg || ctx || defs.length > 0) && (
+<section aria-labelledby="lib-h" class="stack gap8">
+<div class="rule-ink"></div>
+<h2 id="lib-h" class="sech pt10">Related background</h2>
+<p class="meta">From the Observable library. Each piece was reviewed by an editor; it explains the concept or the history and says nothing new about this story. It is linked here because its topic matches.</p>
+{defs.map((x: any) => <div class="attach"><span class="lib-label">Definition · reviewed {x.reviewedAt}</span><p class="body"><b class="c-ink w7">{x.term}:</b> {x.body.replace(/^Sample definition: /, 'Sample definition: ')}</p><span class="meta-s">Source: <a class="hl c-blu" href={x.reference.url} rel="noopener">{x.reference.title}</a>, {x.reference.publisher}</span></div>)}
+{bg && <div class="attach"><span class="lib-label">Explainer · reviewed {bg.reviewedAt}</span><a class="hl hD" href={`/library/${bg.id}/`}>{bg.title}</a><span class="meta-s">{bg.standfirst}</span></div>}
+{ctx && <div class="attach"><span class="lib-label k-kh">History &amp; Impact · reviewed {ctx.reviewedAt}</span><a class="hl hD" href={`/library/${ctx.id}/`}>{ctx.title}</a>{ctx.subject && subjectById.get(ctx.subject) && <a class="meta-s hl k-kh w6" href={subjectHref(subjectById.get(ctx.subject)!)}>More {subjectById.get(ctx.subject)!.name} history</a>}</div>}
+</section>
+)}
+
+<section id="corrections" aria-labelledby="cor-h" class="stack gap4 bt pt12">
+<h2 id="cor-h" class="kk c-ink3">Corrections</h2>
+<p class="body-s">No corrections to this page. Headlines are the publishers’ own; if a publisher corrects its report, the change appears at the next update. If something on this page is wrong, see <a class="hl c-blu" href="/corrections/">how to report it</a>.</p>
+</section>
+</div>
+
+<aside class="cr aside" aria-label="About this story">
+<section aria-labelledby="ag-h" class="stack">
+<h2 id="ag-h" class="kk c-ink3 mb6">At a glance</h2>
+<dl class="glance">
+<dt>Sources</dt><dd>{sourcesWord(g.publishers)} from {owners} owner{owners === 1 ? '' : 's'}{g.independent ? `, ${g.independent} independent` : ''}</dd>
+<dt>First reported</dt><dd>{when(g.firstSeen)} by {source(first.src).name}</dd>
+<dt>Last update</dt><dd class={g.updated ? 'c-vert' : ''}>{when(g.lastSeen)}</dd>
+{bp && bp.agreement && <><dt>Agreement</dt><dd>{bp.agreement} <span class="meta-s">(editor’s assessment)</span></dd></>}
+</dl>
+</section>
+{sec && (
+<section aria-labelledby="fs-h" class={`stack gap6 bc-${sec.token}`}>
+<h2 id="fs-h" class="kk c-ink3">Follow</h2>
+<button type="button" class="follow follow-big bt bb js-only js-flex" aria-pressed="false" data-follow={sec.id} data-name={sec.name}><span>{sec.name}</span><span class="st"><span class="off-only row gap4"><Icon name="plus" size={14} />Follow</span><span class="on-only row gap4"><Icon name="check" size={14} />Following</span></span></button>
+<a class="lnk" href={`/${sec.id}/`}><span class="hl">All {sec.name} stories</span><Icon name="arrow" size={16} /></a>
+</section>
+)}
+{related.length > 0 && (
+<section aria-labelledby="rel-h" class="stack">
+<h2 id="rel-h" class="kk c-ink3 mb4">Related</h2>
+<ul class="rel">{related.map(r => (
+<li><Kicker section={r.section} size="s" /><Headline item={item(r.lead)} group={r} class="hD" /><span class="meta-s">{sourcesWord(r.publishers)} · <Time iso={r.lastSeen} /></span></li>
+))}</ul>
+</section>
+)}
+</aside>
+</div>
+</main>
+</Base>

@@ -1,0 +1,18 @@
+---
+import ProsePage from '../../components/ProsePage.astro';
+import AboutAside from '../../components/AboutAside.astro';
+---
+<ProsePage title="Accessibility" kicker="Sources and methods" dek="Observable is built to be read by everyone, on any device, with or without a mouse.">
+<ul>
+<li>Text contrast of at least 4.5:1 in both the light and the dark theme, including small grey labels.</li>
+<li>A “Skip to main content” link first on every page; every control is a real link or button with a visible name and a visible focus ring.</li>
+<li>The Menu is a dialog: focus moves into it, stays inside it, and returns where it was when it closes. Escape closes it.</li>
+<li>Status is never shown by colour alone: confirmed, unclear and disputed, freshness and evidence levels pair an icon with a word.</li>
+<li>Tables are real tables with header cells, and turn into labelled rows on narrow screens. Nothing scrolls sideways.</li>
+<li>Tap targets are at least 44 pixels on phones. Text size follows your browser and device settings. Animation stops if you ask for reduced motion.</li>
+<li>Changes such as “Saved” are announced to screen readers without moving focus.</li>
+<li>Every page reads and navigates without JavaScript. Saving stories, following topics, filters and search need it.</li>
+</ul>
+<p>Each change to the site is checked automatically with axe-core in light and dark themes at desktop and phone widths. Automated checks find only some problems.</p>
+<AboutAside slot="aside" />
+</ProsePage>

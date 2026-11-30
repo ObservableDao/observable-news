@@ -1,0 +1,17 @@
+---
+// One subject in "Explore by subject". A subject with no reviewed pieces says
+// so plainly; nothing is shown to make it look fuller than it is.
+import { piecesOf, subjectHref, yearSpan, type HistorySubject } from '../lib/data';
+interface Props { h: HistorySubject; current?: boolean }
+const { h, current = false } = Astro.props;
+const pieces = piecesOf(h);
+const span = yearSpan(h);
+const latest = [...pieces].sort((a, b) => (a.reviewedAt < b.reviewedAt ? 1 : -1))[0];
+---
+<li class={`subj-card${pieces.length ? '' : ' empty'}`}>
+<a class="subj-link" href={subjectHref(h)} aria-current={current ? 'page' : undefined}>
+<span class="hE subj-name">{h.name}</span>
+<span class="meta-s">{pieces.length ? `${pieces.length} reviewed piece${pieces.length === 1 ? '' : 's'}${span ? ` · ${span}` : ''}` : 'No reviewed pieces yet'}</span>
+</a>
+{latest ? <span class="body-s subj-latest">Latest: <a class="hl c-ink w6" href={`/library/${latest.id}/`}>{latest.title}</a></span> : <span class="body-s c-ink3 subj-latest">{h.dek}</span>}
+</li>

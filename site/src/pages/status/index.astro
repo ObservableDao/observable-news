@@ -1,0 +1,16 @@
+---
+import ProsePage from '../../components/ProsePage.astro';
+import AboutAside from '../../components/AboutAside.astro';
+import { snap, sources, editions } from '../../lib/data';
+import { hm, zone, dateLong } from '../../lib/format';
+const at = snap.collection?.at || snap.generatedAt;
+const health = Object.entries(snap.health).filter(([id]) => sources.has(id));
+const word: Record<string, string> = { ok: 'Collected', degraded: 'Failed once', failing: 'Failing', blocked: 'Blocked by robots.txt', unknown: 'Not yet collected' };
+---
+<ProsePage title="Status" kicker="Sources and methods" dek="When Observable last updated, and the state of each source.">
+<p>Last collection: <strong>{hm(at)} {zone(at)}, {dateLong(at)}</strong>. Build {snap.buildId}.{snap.synthetic ? ' This is the synthetic preview: collection runs against recorded sample feeds.' : ''}</p>
+<p>Latest Daily Briefing: {editions[0] ? <><a href="/briefing/">{dateLong(`${editions[0].date}T12:00:00Z`)}</a>, selected at {hm(editions[0].builtAt)}.</> : 'none yet.'}</p>
+<table class="tbl"><caption class="sr">Source health at the last collection</caption><thead><tr><th scope="col">Source</th><th scope="col">State</th></tr></thead>
+<tbody>{health.map(([id, h]) => <tr><td data-l="Source" class="w6">{sources.get(id)!.name}</td><td class="inl" data-l="State"><span class={h === 'ok' ? 'status-ok' : 'status-bad'}>{h === 'ok' ? '● ' : '○ '}{word[h] || h}</span></td></tr>)}</tbody></table>
+<AboutAside slot="aside" />
+</ProsePage>

@@ -1,0 +1,28 @@
+---
+// Search: Pagefind runs in the browser over a static index. No search server,
+// no query is sent anywhere.
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import { snap } from '../../lib/data';
+---
+<Base title="Search" description="Search Observable’s stories, sections and library.">
+<main id="main" class="wrap page-pad stack gap22">
+<header class="ph">
+<div class="rule-ink"></div>
+<h1 class="h1p pt6">Search</h1>
+<form role="search" action="/search/" method="get" class="stack gap6 explore-search" data-search-form>
+<label for="q" class="kk c-ink3">Search Observable</label>
+<div class="searchrow big"><Icon name="search" size={22} /><input id="q" name="q" type="search" placeholder="Stories, topics or sources" autocomplete="off"><button type="submit" class="btnk">Search</button></div>
+</form>
+<p class="meta">Searches story pages, sections, briefings and the library{snap.synthetic ? ' of this synthetic preview' : ''}. Search runs in your browser; your query is not sent to us.</p>
+</header>
+<div class="grid g-84">
+<section aria-labelledby="res-h" class="stack min0">
+<h2 id="res-h" class="kk c-ink3 feed-h2" data-search-status role="status">Type a word or phrase to search.</h2>
+<ol class="results" data-search-results></ol>
+<noscript><p class="body">Search needs JavaScript. You can browse <a class="hl c-blu" href="/latest/">Latest</a> or any section instead.</p></noscript>
+</section>
+</div>
+</main>
+<script is:inline src={`/js/search.js?v=${snap.buildId}`} defer></script>
+</Base>

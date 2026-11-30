@@ -6,7 +6,7 @@ import { join, relative } from 'node:path';
 
 const ROOT = process.argv[2] || '.';
 // Scope: what can actually run or deploy. Docs and test fixtures are excluded.
-const SCAN_DIRS = ['.github', 'proposed-workflows', 'src', 'scripts', 'config', 'content'];
+const SCAN_DIRS = ['.github', 'proposed-workflows', 'src', 'scripts', 'config', 'content', 'site'];
 const SCAN_FILES = ['package.json', 'wrangler.toml', 'wrangler.json', 'wrangler.jsonc'];
 const SELF = 'scripts/check-forbidden.mjs';
 
@@ -31,8 +31,8 @@ function walk(dir, out) {
   for (const e of entries) {
     const p = join(dir, e);
     const s = statSync(p);
-    if (s.isDirectory()) { if (e !== 'node_modules' && e !== 'fixtures') walk(p, out); }
-    else out.push(p);
+    if (s.isDirectory()) { if (!['node_modules', 'fixtures', 'dist', '.astro', 'media'].includes(e)) walk(p, out); }
+    else if (!/\.(webp|png|jpe?g|woff2?|ico)$/.test(e) && e !== 'snapshot.json') out.push(p);   // generated site data is not configuration
   }
 }
 
@@ -44,7 +44,8 @@ const findings = [];
 for (const f of files) {
   const rel = relative(ROOT, f).replaceAll('\\', '/');
   if (rel === SELF) continue;
-  const lines = readFileSync(f, 'utf8').split('\n');
+  // In lockfiles, integrity hashes are random base64 and can contain "R2" by chance: check package names, not hashes.
+  const lines = readFileSync(f, 'utf8').split('\n').map(l => rel.endsWith('package-lock.json') ? l.replace(/"(integrity|resolved)":\s*"[^"]*"/, '') : l);
   lines.forEach((line, i) => {
     for (const [re, label] of RULES) if (re.test(line)) findings.push({ file: rel, line: i + 1, rule: label });
   });

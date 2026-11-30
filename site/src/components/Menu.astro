@@ -1,0 +1,82 @@
+---
+// The grouped Menu (R4): one complete map of the site on every device.
+// A dialog: focus moves in on open, Tab cycles inside, Escape, Close, the scrim
+// and any link close it, focus returns to the opener, and the page behind is
+// inert. Without JavaScript it still opens through the #menu fragment.
+import Icon from './Icon.astro';
+import { newsSections, sectionsById } from '../lib/data';
+interface Props { current?: string | null }
+const { current = null } = Astro.props;
+const start = [
+  { n: 'Home', d: 'Today’s front page', h: '/' },
+  { n: 'Latest', d: 'Every story as it arrives', h: '/latest/' },
+  { n: 'The Daily Briefing', d: 'Selected each morning, the same for every reader', h: '/briefing/' },
+  { n: 'Explore', d: 'Topics, sources and saved stories', h: '/explore/' },
+];
+const news = newsSections.filter(s => s.kind !== 'desk');
+const desks = [
+  { s: sectionsById.get('ai')!, d: 'Models, rules and real-world use' },
+  { s: sectionsById.get('history-impact')!, d: 'The decades behind today’s news' },
+];
+const about = [
+  ['How we choose sources', '/about/sources/'], ['How The Bigger Picture is written', '/about/bigger-picture/'], ['Corrections', '/corrections/'],
+  ['Accessibility', '/accessibility/'], ['Image credits and licences', '/credits/'], ['About Observable', '/about/'],
+];
+---
+<div id="menu" class="menu" hidden data-menu>
+<div id="menu-panel" class="menu-panel" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1">
+<div class="menu-head">
+<div class="stack"><h2 id="menu-title" class="menu-title">Menu</h2><span class="meta">Everything on Observable, in one place.</span></div>
+<a class="menu-close" href="#" role="button" data-menu-close>Close<Icon name="close" /></a>
+</div>
+<form role="search" action="/search/" method="get" class="stack menu-search">
+<label for="menu-search" class="gh">Search Observable</label>
+<div class="searchrow"><Icon name="search" size={20} /><input id="menu-search" name="q" type="search" placeholder="Stories, topics or sources" autocomplete="off"><button type="submit" class="btnk">Search</button></div>
+</form>
+<div class="mgrid">
+<div class="stack gap26">
+<section aria-labelledby="mg-start"><h3 id="mg-start" class="gh">Start here</h3>
+<ul class="mlist mstart">{start.map(x => (
+  <li><a href={x.h} aria-current={current === x.n ? 'page' : undefined}><span class="hl hE">{x.n}</span><span class="meta">{x.d}</span></a></li>
+))}</ul></section>
+<section aria-labelledby="mg-news"><h3 id="mg-news" class="gh" tabindex="-1">News sections</h3>
+<ul class="mlist mnews">{news.map(s => (
+  <li class={`bc-${s.token}`}><a href={`/${s.id}/`}><span class="bar" aria-hidden="true"></span><span class="hl">{s.name}</span></a></li>
+))}</ul></section>
+</div>
+<div class="stack gap26">
+<section aria-labelledby="mg-desks"><h3 id="mg-desks" class="gh">Desks and briefings</h3>
+<ul class="mlist mstart">{desks.map(x => (
+  <li><a href={`/${x.s.id}/`}><span class={`hl hE k-${x.s.token}`}>{x.s.name}</span><span class="meta">{x.d}</span></a></li>
+))}</ul>
+<div class="bt roundups-m">
+<span class="meta">Specialist roundups</span>
+<a class="mround" href="/briefing/#roundups"><span class="hl">Defence &amp; Aerospace Weekly</span><span class="meta-s">Planned · first</span></a>
+<div class="mround c-ink2"><span>Space &amp; Science Weekly</span><span class="meta-s">Planned next</span></div>
+</div>
+</section>
+<section aria-labelledby="mg-you"><h3 id="mg-you" class="gh">Your Observable</h3>
+<div class="bt mfollow">
+<span class="meta">Following</span>
+<p class="body-s" data-follow-none>No topics yet.</p>
+<ul class="row mfollow-list" data-follow-list></ul>
+<a class="mrow c-blu w6" href="/explore/#topics"><span class="hl">Manage topics</span></a>
+</div>
+<a class="mrow bt msaved" href="/explore/#saved"><span class="hl w6">Saved stories</span><span class="meta"><span data-saved-count>0</span> saved</span></a>
+<div class="mset">
+<span id="mg-den" class="meta">Reading density</span>
+<div role="group" aria-labelledby="mg-den" class="row gap16"><button type="button" class="toggle" data-density="comfortable" aria-pressed="true">Comfortable</button><button type="button" class="toggle" data-density="compact" aria-pressed="false">Compact</button></div>
+<span id="mg-thm" class="meta">Theme</span>
+<div role="group" aria-labelledby="mg-thm" class="row gap16"><button type="button" class="toggle" data-theme="auto" aria-pressed="true">Device</button><button type="button" class="toggle" data-theme="light" aria-pressed="false">Light</button><button type="button" class="toggle" data-theme="dark" aria-pressed="false">Dark</button></div>
+</div>
+<p class="meta-s mt8">Kept on this device. No account needed.</p>
+</section>
+<section aria-labelledby="mg-about"><h3 id="mg-about" class="gh">Sources and methods</h3>
+<ul class="mlist">{about.map(([n, h]) => (
+  <li><a class="mrow" href={h}><span class="hl">{n}</span></a></li>
+))}</ul></section>
+</div>
+</div>
+</div>
+<a class="menu-scrim" href="#" tabindex="-1" aria-hidden="true" data-menu-close></a>
+</div>

@@ -1,0 +1,23 @@
+---
+// A subject's timeline, merged from the timelines of its reviewed pieces. Each
+// entry is historical record and names the piece (and so the references) it
+// comes from. Recent reporting, when shown, is marked as such and kept apart.
+import Headline from './Headline.astro';
+import { item, type Group, type Lib } from '../lib/data';
+interface Props { pieces: Lib[]; now?: Group | null; id?: string }
+const { pieces, now = null, id = 'tl' } = Astro.props;
+const entries = pieces.flatMap(x => (x.timeline || []).map((t: any) => ({ year: +t.year, text: t.text, piece: x })))
+  .sort((a, b) => a.year - b.year || a.piece.id.localeCompare(b.piece.id));
+---
+<section aria-labelledby={`${id}-h`} class="stack">
+<div class="rule-hk"></div>
+<div class="sec-head pt10 pb6"><div><h2 id={`${id}-h`} class="sech">Timeline</h2><span class="sub">Historical record, drawn from the reviewed pieces below. Each entry names the piece whose references support it.</span></div></div>
+<ol class="tl tl-hub">
+{entries.map(e => (
+<li><span class="y">{e.year}</span><div class="stack gap2"><span class="body-s c-ink">{e.text}</span><a class="tl-src hl" href={`/library/${e.piece.id}/`}>From: {e.piece.title}</a></div></li>
+))}
+{now && (
+<li class="tl-now"><span class="y now">Now</span><div class="stack gap2"><span class="kk-s c-vert">Recent reporting · the publisher’s own headline</span><Headline item={item(now.lead)} group={now} class="hD" /></div></li>
+)}
+</ol>
+</section>

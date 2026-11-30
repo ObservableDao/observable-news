@@ -1,0 +1,61 @@
+// Builds the snapshot the Astro site renders.
+//   node scripts/build-site-data.mjs            synthetic fixtures (the only mode in M1)
+// The fixture world is run through the real pipeline: recorded RSS feeds are
+// parsed, validated, rights-checked and grouped by collect(), then the snapshot
+// builder ranks, sections and assembles editions, and the validator checks it.
+// Output: site/src/data/snapshot.json and site/public/media/fixtures/*.webp.
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { collect, emptyState } from '../src/ingest/collect.mjs';
+import { buildSiteSnapshot } from '../src/site/snapshot.mjs';
+import { validateSnapshot } from '../src/site/validate.mjs';
+import * as W from '../fixtures/site/world.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const now = Date.parse(W.NOW);
+
+export async function fixtureSnapshot({ scale = !!process.env.OBS_SCALE } = {}) {
+  const register = W.register;
+  const bySource = new Map();
+  const feedItems = scale ? (await import('../fixtures/site/scale.mjs')).scaleItems() : W.feedItems();
+  for (const it of feedItems) { const l = bySource.get(it.sourceId) || []; l.push(it); bySource.set(it.sourceId, l); }
+  const sources = new Map(register.sources.map(s => [s.id, s]));
+  // Recorded responses: each feed lists its items newest first, as publishers do.
+  const fetchSource = async s => ({ status: 200, body: Buffer.from(W.rssFor(s, (bySource.get(s.id) || []).sort((a, b) => a.published < b.published ? 1 : -1))), etag: `"${s.id}"` });
+  const { state, stats } = await collect({ register, state: emptyState(), fetchSource, now });
+  // Images: generated sample illustrations, attached to the reporting source named in the story table.
+  const storyByUrl = new Map(W.feedItems().map(i => [i.link, i]));
+  const imageFor = (it, s) => {
+    const f = storyByUrl.get(it.url); if (!f) return null;
+    const st = W.stories.find(x => x.key === f.story);
+    if (!st || st.image !== s.id || !W.images[st.key]) return null;
+    const im = W.images[st.key];
+    return { src: `/media/fixtures/${im.file}-800.webp`, srcset: `/media/fixtures/${im.file}-800.webp 800w, /media/fixtures/${im.file}-1600.webp 1600w`, ratio: im.ratio, alt: im.alt, credit: 'Sample illustration (computer-generated)', licence: W.imageLicence };
+  };
+  const taxonomy = JSON.parse(readFileSync(join(root, 'config/taxonomy.json'), 'utf8'));
+  const library = JSON.parse(readFileSync(join(root, 'fixtures/site/library.json'), 'utf8'));
+  const dates = scale ? Array.from({ length: 14 }, (_, i) => new Date(now - (13 - i) * 86400_000).toISOString().slice(0, 10)) : ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'];
+  const snap = buildSiteSnapshot({ register, state, taxonomy, library, imageFor, now, synthetic: true, editionDates: dates });
+  if (scale) snap.notice += ' Benchmark volume.';
+  snap.collection = { at: W.NOW, stats };
+  snap.buildId = createHash('sha256').update(JSON.stringify(snap)).digest('hex').slice(0, 12);
+  void sources;
+  return snap;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const snap = await fixtureSnapshot();
+  const errs = validateSnapshot(snap);
+  if (errs.length) { console.error(`snapshot rejected:\n  ${errs.join('\n  ')}`); process.exit(1); }
+  const out = join(root, 'site/src/data/snapshot.json');
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, JSON.stringify(snap, null, 1) + '\n');
+  const media = join(root, 'site/public/media/fixtures');
+  if (existsSync(media)) rmSync(media, { recursive: true });
+  mkdirSync(media, { recursive: true });
+  const srcDir = join(root, 'fixtures/site/images');
+  for (const f of readdirSync(srcDir).filter(f => f.endsWith('.webp'))) copyFileSync(join(srcDir, f), join(media, f));
+  console.log(`snapshot ${snap.buildId}: ${snap.counts.items} items, ${snap.counts.groups} groups (${snap.counts.pages} with pages), ${snap.editions.length} editions, ${snap.counts.hidden.noHeadlineRight} items hidden for rights`);
+}

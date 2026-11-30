@@ -1,0 +1,46 @@
+---
+// "About this feed" sidebar (R4 Latest): reading key, your topics, most compared.
+import Icon from './Icon.astro';
+import Headline from './Headline.astro';
+import { groups, item, sourcesWord, sectionsById, type Group } from '../lib/data';
+interface Props { section?: string | null; extra?: any }
+const { section = null } = Astro.props;
+const pool = [...groups.values()].filter(g => g.page && (!section || g.section === section));
+const most = pool.sort((a, b) => (b.publishers - a.publishers) || (a.lastSeen < b.lastSeen ? 1 : -1)).slice(0, 4);
+const s = section ? sectionsById.get(section) : null;
+---
+<aside class="cr aside" aria-label="About this feed">
+<section aria-labelledby="fk-h" class="stack gap8">
+<h2 id="fk-h" class="kk c-ink3">Reading the feed</h2>
+<dl class="dl-feed">
+<dt class="w7 c-vert tnum">14:31</dt><dd>Times in red arrived in the last 15 minutes.</dd>
+<dt class="kk-s c-vert pt2">Updated</dt><dd>More outlets reported the story after it first appeared.</dd>
+<dt class="w7 c-blu">Compare</dt><dd>Several independent outlets reported it; see how they put it.</dd>
+<dt class="w7 c-ink3">Single</dt><dd>One source so far. Treat it as unconfirmed.</dd>
+</dl>
+<p class="meta-s">Headlines and excerpts are the publishers’ own. A headline that opens the publisher’s site is marked <Icon name="ext" size={12} />.</p>
+<a class="lnk c-blu" href="/about/sources/"><span class="hl">How we choose sources</span><Icon name="arrow" size={16} /></a>
+</section>
+{s ? (
+<section aria-labelledby="ft-h" class={`stack gap6 bt pt14 bc-${s.token}`}>
+<h2 id="ft-h" class="kk c-ink3">Follow</h2>
+<button type="button" class="follow follow-big bt bb js-only js-flex" aria-pressed="false" data-follow={s.id} data-name={s.name}><span>{s.name}</span><span class="st"><span class="off-only row gap4"><Icon name="plus" size={14} />Follow</span><span class="on-only row gap4"><Icon name="check" size={14} />Following</span></span></button>
+<p class="meta-s">Followed topics filter Latest and the homepage. Kept on this device.</p>
+</section>
+) : (
+<section aria-labelledby="yt-h" class="stack gap4 bt pt14">
+<h2 id="yt-h" class="kk c-ink3">Your topics</h2>
+<p class="body-s" data-follow-none>You are not following any topics yet.</p>
+<ul class="row mfollow-list" data-follow-list></ul>
+<a class="lnk c-blu" href="/explore/#topics"><span class="hl">Manage topics</span></a>
+</section>
+)}
+{most.length > 0 && (
+<section aria-labelledby="mc-h" class="stack bt pt14">
+<h2 id="mc-h" class="kk c-ink3 mb4">Most compared{s ? ` in ${s.name}` : ''}</h2>
+<ol class="mc">{most.map((g: Group, k: number) => (
+<li><span class="n ser" aria-hidden="true">{k + 1}</span><div class="stack gap2"><Headline item={item(g.lead)} group={g} class="hD" /><a class="compare meta t44" href={`/story/${g.id}/#compare`}><span class="hl">{sourcesWord(g.publishers)} compared</span></a></div></li>
+))}</ol>
+</section>
+)}
+</aside>

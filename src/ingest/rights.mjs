@@ -18,6 +18,7 @@ export function applyRights(item, source) {
     },
     analyseText: confirmed(source, 'analyse') ? `${item.title} ${item.summary}` : null, // ranking: metadata only if null
     groupText: confirmed(source, 'group') ? item.title : null,                          // grouping: exact URL only if null
+    categories: confirmed(source, 'analyse') ? (item.categories || []) : [],             // tagging: publisher categories need the analyse right
     sourceType: source.sourceType,
     ownerGroup: source.ownerGroup,
     sections: source.sections,

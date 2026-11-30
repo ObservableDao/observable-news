@@ -1,0 +1,9 @@
+---
+// A time that the browser keeps current: "ago" text and the under-15-minutes colour.
+import { hm, ago, isFresh } from '../lib/format';
+import { NOW } from '../lib/data';
+interface Props { iso: string; fmt?: 'hm' | 'ago'; class?: string; freshClass?: boolean }
+const { iso, fmt = 'ago', class: cls = '', freshClass = false } = Astro.props;
+const fresh = freshClass && isFresh(iso, NOW);
+---
+<time class={`${cls}${fresh ? ' fresh' : ''}`} datetime={iso} data-ts={iso} data-fmt={fmt} data-freshclass={freshClass ? '1' : undefined}>{fmt === 'hm' ? hm(iso) : ago(iso, NOW)}</time>

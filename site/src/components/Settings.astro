@@ -1,0 +1,12 @@
+---
+// Reading density and theme (R4), kept on this device.
+interface Props { compact?: boolean }
+const { compact = false } = Astro.props;
+---
+<div class="stack gap6">
+<h3 class="kk-l c-ink3" id={compact ? undefined : 'set-den'}>Reading density</h3>
+<div class="row gap18" role="group" aria-label="Reading density"><button type="button" class="toggle" data-density="comfortable" aria-pressed="true">Comfortable</button><button type="button" class="toggle" data-density="compact" aria-pressed="false">Compact</button></div>
+<h3 class="kk-l c-ink3 mt10">Theme</h3>
+<div class="row gap18" role="group" aria-label="Theme"><button type="button" class="toggle" data-theme="auto" aria-pressed="true">Device</button><button type="button" class="toggle" data-theme="light" aria-pressed="false">Light</button><button type="button" class="toggle" data-theme="dark" aria-pressed="false">Dark</button></div>
+<p class="meta-s">Text size follows your browser and device settings.</p>
+</div>

@@ -1,0 +1,13 @@
+---
+// Save for later (kept on this device). The label says what is saved.
+import Icon from './Icon.astro';
+import { sectionName } from '../lib/data';
+interface Props { id: string; title: string; href: string; section: string | null; meta?: string; variant?: 'icon' | 'text'; size?: number }
+const { id, title, href, section, meta = '', variant = 'icon', size = 18 } = Astro.props;
+const plain = title.replace(/^Sample: /, 'Sample: ');
+---
+{variant === 'icon' ? (
+  <button type="button" class="save-icon js-only" aria-pressed="false" aria-label={`Save for later: ${plain}`} data-save={id} data-title={title} data-href={href} data-section={section ?? ''} data-cat={sectionName(section)} data-meta={meta}><Icon name="bookmark" size={size} /></button>
+) : (
+  <button type="button" class="save js-only" aria-pressed="false" data-save={id} data-title={title} data-href={href} data-section={section ?? ''} data-cat={sectionName(section)} data-meta={meta}><Icon name="bookmark" size={16} /><span data-save-label>Save</span><span class="sr">: {plain}</span></button>
+)}

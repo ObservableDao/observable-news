@@ -1,0 +1,61 @@
+---
+// History & Impact desk (R4). Reviewed pieces only: every piece is written by
+// an editor and referenced. "Then and now" pairs each piece with recent
+// reporting (any retained story, not only today's) by topic tag.
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import Headline from '../../components/Headline.astro';
+import Time from '../../components/Time.astro';
+import SubjectCard from '../../components/SubjectCard.astro';
+import { snap, groups, item, sourcesWord, historySubjects, subjectById, subjectHref } from '../../lib/data';
+const pieces = snap.library.filter(x => x.kind === 'history');
+const lead = snap.home.lead ? groups.get(snap.home.lead) : null;
+pieces.sort((a, b) => Number(!!lead && b.tags.some((t: string) => lead.tags.includes(t))) - Number(!!lead && a.tags.some((t: string) => lead.tags.includes(t))));
+const F = pieces[0];
+const nowFor = (x: any) => [...groups.values()].filter(g => g.page && g.tags.some(t => x.tags.includes(t))).sort((a, b) => b.score - a.score)[0] || null;
+---
+<Base title="History & Impact" section="history-impact" description="Today’s news, with the decades that led to it. Every piece is written and referenced by an editor.">
+<div class="nameplate np-hist">
+<div class="wrap band-hist-in">
+<div class="rule-hk"></div>
+<div class="grid g-name hist-np">
+<h1 class="h1p k-kh hist-title">History &amp; Impact</h1>
+<p class="dek">Today’s news, with the decades that led to it. Every claim links to the source it comes from.</p>
+</div>
+{F && (
+<div class="grid hist-feature">
+<div class="giant k-kh hist-giant" aria-hidden="true">{F.year}</div>
+<article class="stack gap10">
+<span class="kk c-ink3">{lead && F.tags.some((t: string) => lead.tags.includes(t)) ? 'Long read · linked to today’s lead story' : `Long read · ${F.label}`}{F.subject && subjectById.get(F.subject) ? <> · <a class="hl k-kh" href={subjectHref(subjectById.get(F.subject)!)}>{subjectById.get(F.subject)!.name}</a></> : null}</span>
+<h2 class="hA"><a class="hl" href={`/library/${F.id}/`}>{F.title}</a></h2>
+<p class="dek-s">{F.standfirst}</p>
+<span class="meta">Reviewed {F.reviewedAt} · {F.references.length} references</span>
+<a class="lnk" href={`/library/${F.id}/`}><span class="hl">Read the long read</span><Icon name="arrow" size={16} /></a>
+</article>
+</div>
+)}
+</div>
+</div>
+<main id="main" class="wrap page-pad stack gapsp">
+<section aria-labelledby="sb-h" class="stack">
+<div class="rule-hk"></div>
+<div class="sec-head pt10 pb6"><div><h2 id="sb-h" class="sech">Explore by subject</h2><span class="sub">Each subject holds only pieces an editor has written from references and reviewed. Some are still empty.</span></div></div>
+<ul class="subj-grid">{historySubjects.map(h => <SubjectCard h={h} />)}</ul>
+</section>
+<section aria-labelledby="tn-h" class="stack">
+<div class="rule-hk"></div>
+<div class="sec-head pt10 pb6"><div><h2 id="tn-h" class="sech">Then and now</h2><span class="sub">Each piece, paired with recent reporting on the same topic.</span></div></div>
+<ul class="thennow">{pieces.map(x => { const g = nowFor(x); const t = x.timeline?.[0]; return (
+<li>
+<span class="y ser k-kh">{t?.year || x.year}</span>
+<div class="stack gap4"><span class="kk-s k-kh">Then · historical record</span><span class="body-s c-ink">{t?.text}</span><a class="hl w6 body-s" href={`/library/${x.id}/`}>{x.title}</a></div>
+<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now · recent reporting</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in recent reporting on this topic.</span>}</div>
+</li>
+); })}</ul>
+</section>
+<section aria-labelledby="hw-h" class="prose">
+<h2 id="hw-h">How we write these</h2>
+<p>Each piece starts from a topic in the news and works back. Dates and figures come from archives, official records or peer-reviewed studies, linked at the point they are used. An editor reviews every piece before it is published and again within a year. Where we interpret, we say so: those passages are labelled “Observable analysis”.</p>
+</section>
+</main>
+</Base>

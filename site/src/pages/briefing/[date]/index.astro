@@ -1,0 +1,14 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Edition from '../../../components/Edition.astro';
+import { editions, latestEdition } from '../../../lib/data';
+import { dateLong } from '../../../lib/format';
+// Every edition is archived permanently at /briefing/YYYY-MM-DD/ (today's is also at /briefing/).
+export function getStaticPaths() { return editions.map(ed => ({ params: { date: ed.date }, props: { ed } })); }
+const { ed } = Astro.props;
+---
+<Base title={`The Daily Briefing, ${dateLong(`${ed.date}T12:00:00Z`)}`} dest="Briefing" menuCurrent="The Daily Briefing">
+<main id="main" class="wrap page-pad stack gap30" data-pagefind-body>
+<Edition ed={ed} isLatest={latestEdition?.date === ed.date} />
+</main>
+</Base>

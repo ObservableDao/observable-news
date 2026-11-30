@@ -1,0 +1,28 @@
+---
+import ProsePage from '../../../components/ProsePage.astro';
+import AboutAside from '../../../components/AboutAside.astro';
+import { snap } from '../../../lib/data';
+const counts = { independent: snap.sources.filter(s => s.sourceType === 'independent-news').length, other: snap.sources.filter(s => s.sourceType !== 'independent-news').length };
+---
+<ProsePage title="How we choose sources" kicker="Sources and methods" dek="Collecting a publisher’s feed and showing its words are different permissions. We record each one, and the site enforces each at its own step.">
+<h2 id="rights">Seven rights, recorded for every source</h2>
+<p>For each publisher we record, with evidence: whether we may collect its feed, analyse the text for sorting, use it for grouping, show its headlines, show excerpts, show its images, and embed its video or audio. A right that is missing or unclear counts as “no”.</p>
+<ul>
+<li>No headline right: the item is never shown, anywhere.</li>
+<li>No excerpt right: only the headline and a link.</li>
+<li>No image right, or an image without a complete licence record: no image.</li>
+</ul>
+<p>Commercial publishers are not shown unless they give written permission. We have sent no request without the owner’s approval, and we list nothing that has not been confirmed.</p>
+<h2 id="independence">Independent reporting</h2>
+<p>Every story shows its source type: independent news, government, institution or company. Two titles with the same owner count once. {snap.synthetic ? `This preview has ${counts.independent} fictional independent publishers and ${counts.other} fictional official sources.` : ''}</p>
+<h2 id="grouping">How stories are grouped</h2>
+<p>Reports are grouped automatically when their headlines are near-identical (the same words, allowing for small differences in wording and punctuation) and they were published within 48 hours of each other. A group gets its own page once two or more independent owners report it. Grouping says the reports appear to describe the same event. It does not say they agree.</p>
+<h2 id="tagging">How stories are sorted into sections</h2>
+<p>By fixed rules: the publisher’s own category first, then a short list of phrases in the headline, then the publisher’s only section. A story that matches none appears in Latest only.</p>
+<h2 id="ranking">How we rank</h2>
+<p>Top stories are ranked by arithmetic on metadata: how many independent owners reported the story, how recently, and whether the first report came from independent journalism. A story from a single owner is never the lead. Ties are broken by a fixed hash, so the same inputs always give the same order. We never rank by clicks.</p>
+<h2 id="briefing">How the Daily Briefing is selected</h2>
+<p>Each morning the briefing takes stories published from 06:00 the previous day to 05:45, UK time. It scores them the same way, then picks greedily with section quotas (UK 3, World 3, Science &amp; Space 2, Technology &amp; AI 2, Business 1, Defence &amp; Aerospace 1 when covered), at most 12 stories and at most 3 led by any one publisher. Where independent coverage exists, at least a third of stories are led by independent reporting. Every edition records its rules version and is kept at its own address.</p>
+<p>Definitions, explainers and history notes are attached from our reviewed library when their topic matches. If nothing matches, nothing is attached: the briefing never fills the gap with generated text.</p>
+<AboutAside slot="aside" />
+</ProsePage>

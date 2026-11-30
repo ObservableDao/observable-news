@@ -1,0 +1,14 @@
+---
+import Base from '../layouts/Base.astro';
+interface Props { title: string; kicker: string; dek: string; description?: string }
+const { title, kicker, dek, description } = Astro.props;
+---
+<Base title={title} description={description || dek}>
+<main id="main" class="wrap page-pad stack gap22">
+<header class="ph">
+<div class="hr2"></div>
+<div class="ph-row"><div><span class="kk c-ink3">{kicker}</span><h1 class="h1p">{title}</h1><p class="dek">{dek}</p></div></div>
+</header>
+<div class="grid g-84"><div class="prose"><slot /></div><aside class="cr aside"><slot name="aside" /></aside></div>
+</main>
+</Base>

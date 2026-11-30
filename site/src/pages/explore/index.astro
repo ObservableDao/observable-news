@@ -1,0 +1,65 @@
+---
+// Explore (R4): search, followed topics, sources, saved stories, reading settings and your data.
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import FollowGrid from '../../components/FollowGrid.astro';
+import Settings from '../../components/Settings.astro';
+import { snap, typeWord } from '../../lib/data';
+const counts = new Map<string, number>();
+for (const i of snap.items) if (i.at.slice(0, 10) === snap.today) counts.set(i.src, (counts.get(i.src) || 0) + 1);
+const secsOf = (id: string) => [...new Set(snap.items.filter(i => i.src === id).map(i => i.sec).filter(Boolean))].map(s => snap.sections.find(x => x.id === s)?.name).slice(0, 3).join(', ');
+const used = (s: any) => [s.excerpt ? 'headlines and licensed excerpts' : 'headlines', s.images ? 'images' : null].filter(Boolean).join(', ');
+---
+<Base title="Explore" dest="Explore" menuCurrent="Explore" description="Follow topics, browse sources and keep stories for later. Everything stays on this device.">
+<main id="main" class="wrap page-pad stack gap30">
+<header class="ph">
+<div class="rule-ink"></div>
+<div class="grid g-name pt6"><h1 class="h1p">Explore</h1><p class="dek explore-dek">Follow topics, browse by source, and keep stories for later. Everything here stays on this device; there is no account.</p></div>
+<form role="search" action="/search/" method="get" class="stack gap6 explore-search">
+<label for="ex-search" class="kk c-ink3">Search Observable</label>
+<div class="searchrow big"><Icon name="search" size={22} /><input id="ex-search" name="q" type="search" placeholder="Stories, topics or sources" autocomplete="off"><button type="submit" class="btnk">Search</button></div>
+<span class="meta">Try: solar storms, rail timetables, AI safety code</span>
+</form>
+</header>
+<div class="grid g-84">
+<div class="stack gapsp min0">
+<section id="topics" aria-labelledby="tp-h" class="stack">
+<div class="hr2"></div>
+<div class="sec-head pt10 pb12"><div><h2 id="tp-h" class="sech">Topics you follow</h2><span class="sub"><span data-follow-count>0</span> followed. Your topics filter the Latest feed and the homepage.</span></div></div>
+<FollowGrid heading={false} big />
+</section>
+<section id="sources" aria-labelledby="sr-h" class="stack">
+<div class="rule-blu"></div>
+<div class="sec-head pt10 pb6"><div><h2 id="sr-h" class="sech">Sources</h2>{snap.synthetic && <span class="sub">Fictional publishers in this preview.</span>}</div></div>
+<p class="body explore-p">Observable shows a publisher’s headline only when we hold a recorded permission or licence for it, and every story links to the original article. Government, institution and company sources are labelled, so you can tell them from independent reporting. <a class="hl c-blu w6" href="/about/sources/">How we choose sources</a></p>
+<table class="tbl">
+<caption class="sr">Publishers whose headlines Observable may show</caption>
+<thead><tr><th scope="col">Publisher</th><th scope="col">Type</th><th scope="col">Stories today</th><th scope="col">Sections</th><th scope="col">What we show</th></tr></thead>
+<tbody>{snap.sources.map(s => (
+<tr><td data-l="Publisher" class="w7">{s.name}</td><td class="inl" data-l="Type">{s.typeLabel || typeWord[s.sourceType]}<br><span class="meta-s">{typeWord[s.sourceType]}</span></td><td class="inl tnum" data-l="Stories today">{counts.get(s.id) || 0}</td><td data-l="Sections">{secsOf(s.id) || '–'}</td><td data-l="What we show">{used(s)}</td></tr>
+))}</tbody>
+</table>
+</section>
+</div>
+<aside class="cr aside gap28" aria-label="Your Observable">
+<section id="saved" aria-labelledby="sv-h" class="stack">
+<h2 id="sv-h" class="sech saved-h">Saved for later <span class="meta sans"><span data-saved-count>0</span></span></h2>
+<p class="body-s bt pt10" data-saved-none>Nothing saved yet. Use the bookmark on any story to keep it here.</p>
+<ul data-saved-list data-variant="full"></ul>
+<p class="meta-s no-js">Saving stories needs JavaScript.</p>
+</section>
+<section aria-labelledby="rs-h" class="stack gap4">
+<h2 id="rs-h" class="kk c-ink3 mb4">Reading settings</h2>
+<div class="bt pt6"><Settings compact /></div>
+</section>
+<section aria-labelledby="yd-h" class="stack gap8 bt2 pt12" data-clear-box>
+<h2 id="yd-h" class="kk c-ink3">Your data</h2>
+<p class="body-s">Topics, saved stories and settings are stored in this browser only. We do not build a profile of you, and nothing is sent to us. <a class="hl c-blu" href="/privacy/">Privacy</a></p>
+<div data-clear-step="ask" class="js-only"><button type="button" class="btnl" data-clear="ask">Clear saved stories and topics</button></div>
+<div data-clear-step="confirm" hidden role="group" aria-label="Confirm clearing" class="stack gap8 bt bb pt10 pb10"><span class="w6 body-s c-ink">Clear <span data-saved-count>0</span> saved stories and <span data-follow-count>0</span> topics from this browser?</span><div class="row gap10"><button type="button" class="btnk" data-clear="yes">Yes, clear them</button><button type="button" class="btnl" data-clear="cancel">Cancel</button></div></div>
+<p data-clear-step="done" hidden role="status" class="body-s c-ink">Cleared. You can follow topics again at any time.</p>
+</section>
+</aside>
+</div>
+</main>
+</Base>

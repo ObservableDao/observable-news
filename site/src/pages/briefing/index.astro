@@ -1,0 +1,12 @@
+---
+import Base from '../../layouts/Base.astro';
+import Edition from '../../components/Edition.astro';
+import { latestEdition } from '../../lib/data';
+---
+<Base title="The Daily Briefing" dest="Briefing" menuCurrent="The Daily Briefing" description="The morning edition: overnight stories selected by fixed rules from permitted sources, in the publishers’ own words.">
+<main id="main" class="wrap page-pad stack gap30">
+{latestEdition ? <Edition ed={latestEdition} isLatest /> : (
+<header class="ph"><div class="rule-ver"></div><h1 class="h1p">The Daily Briefing</h1><p class="dek">No edition has been published yet.</p></header>
+)}
+</main>
+</Base>

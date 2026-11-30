@@ -1,0 +1,13 @@
+---
+// A headline link: to the group page when there is one, otherwise to the
+// publisher's original article (marked as leaving Observable).
+import Icon from './Icon.astro';
+import { storyHref, source as src, type Group, type Item } from '../lib/data';
+interface Props { item: Item; group?: Group; class?: string; tag?: string; id?: string }
+const { item, group, class: cls = 'hC', tag = 'span', id } = Astro.props;
+const { href, external } = storyHref(group, item);
+const Tag = tag as any;
+---
+<Tag class={cls} id={id}>{external
+  ? <a class="hl hl-blk" href={href} rel="noopener" data-ext>{item.title}<Icon name="ext" size={13} class="ext" /><span class="sr"> (opens {src(item.src).name}’s site)</span></a>
+  : <a class="hl hl-blk" href={href}>{item.title}</a>}</Tag>

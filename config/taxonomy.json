@@ -1,0 +1,404 @@
+{
+  "_comment": "Sections and topic tags. Sections follow the approved R4 navigation; each maps to one of the launch sections used by the source register, the coverage gate and the Daily Briefing quotas. Tagging is rule-based (architecture, Content tiers: Topic pages). Changes are reviewed.",
+  "version": 1,
+  "sections": [
+    {
+      "id": "world",
+      "name": "World",
+      "token": "kw",
+      "launch": "world",
+      "priority": 1,
+      "dek": "International news from permitted sources, as it is reported.",
+      "categories": [
+        "world",
+        "world news",
+        "international",
+        "global"
+      ]
+    },
+    {
+      "id": "uk",
+      "name": "UK",
+      "token": "ku",
+      "launch": "uk",
+      "priority": 1,
+      "dek": "News from across the United Kingdom, from permitted sources.",
+      "categories": [
+        "uk",
+        "uk news",
+        "britain",
+        "england",
+        "scotland",
+        "wales",
+        "northern ireland"
+      ]
+    },
+    {
+      "id": "politics",
+      "name": "Politics",
+      "token": "ku",
+      "launch": "uk",
+      "priority": 1,
+      "dek": "Parliament, government and elections.",
+      "categories": [
+        "politics",
+        "parliament",
+        "government"
+      ]
+    },
+    {
+      "id": "economy",
+      "name": "Economy",
+      "token": "ke",
+      "launch": "business",
+      "priority": 1,
+      "dek": "Prices, jobs, interest rates and public finances.",
+      "categories": [
+        "economy",
+        "economics",
+        "inflation",
+        "public finances"
+      ]
+    },
+    {
+      "id": "business",
+      "name": "Business",
+      "token": "ke",
+      "launch": "business",
+      "priority": 2,
+      "dek": "Companies, markets, trade and work.",
+      "categories": [
+        "business",
+        "companies",
+        "markets",
+        "trade"
+      ]
+    },
+    {
+      "id": "ai",
+      "name": "AI",
+      "token": "ka",
+      "launch": "technology-ai",
+      "priority": 2,
+      "kind": "desk",
+      "dek": "Models, rules and real-world use, without the hype.",
+      "categories": [
+        "ai",
+        "artificial intelligence",
+        "machine learning"
+      ]
+    },
+    {
+      "id": "technology",
+      "name": "Technology",
+      "token": "kt",
+      "launch": "technology-ai",
+      "priority": 3,
+      "dek": "Networks, devices, software and the companies behind them.",
+      "categories": [
+        "technology",
+        "tech",
+        "internet",
+        "cyber"
+      ]
+    },
+    {
+      "id": "science",
+      "name": "Science",
+      "token": "ks",
+      "launch": "science-space",
+      "priority": 3,
+      "dek": "Research, health, climate and the natural world.",
+      "categories": [
+        "science",
+        "environment",
+        "climate",
+        "health",
+        "nature"
+      ]
+    },
+    {
+      "id": "defence",
+      "name": "Defence",
+      "token": "kd",
+      "launch": "defence-aerospace",
+      "priority": 4,
+      "dek": "Armed forces, procurement and security.",
+      "categories": [
+        "defence",
+        "defense",
+        "military",
+        "security"
+      ]
+    },
+    {
+      "id": "aerospace",
+      "name": "Aerospace",
+      "token": "kd",
+      "launch": "defence-aerospace",
+      "priority": 4,
+      "dek": "Aviation, engines and the aerospace industry.",
+      "categories": [
+        "aerospace",
+        "aviation",
+        "airlines"
+      ]
+    },
+    {
+      "id": "space",
+      "name": "Space",
+      "token": "kp",
+      "launch": "science-space",
+      "priority": 4,
+      "dek": "Missions, launches and what they find.",
+      "categories": [
+        "space",
+        "astronomy",
+        "spaceflight"
+      ]
+    },
+    {
+      "id": "history-impact",
+      "name": "History & Impact",
+      "token": "kh",
+      "launch": null,
+      "priority": 4,
+      "kind": "desk",
+      "editorial": true,
+      "dek": "Today’s news, with the decades that led to it.",
+      "categories": []
+    }
+  ],
+  "launchSections": {
+    "uk": "UK",
+    "world": "World",
+    "science-space": "Science & Space",
+    "technology-ai": "Technology & AI",
+    "business": "Business",
+    "defence-aerospace": "Defence & Aerospace"
+  },
+  "launchDefaults": {
+    "uk": "uk",
+    "world": "world",
+    "science-space": "science",
+    "technology-ai": "technology",
+    "business": "business"
+  },
+  "titleRules": [
+    {
+      "section": "space",
+      "patterns": [
+        "spacecraft",
+        "space agency",
+        "observatory",
+        "astronaut",
+        "orbit",
+        "launch pad",
+        "rocket"
+      ]
+    },
+    {
+      "section": "ai",
+      "patterns": [
+        "artificial intelligence",
+        "ai",
+        "ai model",
+        "chatbot",
+        "machine learning"
+      ]
+    },
+    {
+      "section": "defence",
+      "patterns": [
+        "navy",
+        "army",
+        "air force",
+        "frigate",
+        "air-defence",
+        "air defence"
+      ]
+    },
+    {
+      "section": "economy",
+      "patterns": [
+        "inflation",
+        "interest rate",
+        "central bank",
+        "wages",
+        "hiring"
+      ]
+    }
+  ],
+  "tags": [
+    {
+      "id": "space-weather",
+      "label": "Space weather",
+      "patterns": [
+        "solar storm",
+        "solar wind",
+        "space weather"
+      ]
+    },
+    {
+      "id": "launches",
+      "label": "Launches",
+      "patterns": [
+        "launch",
+        "launch pad",
+        "launch window",
+        "rocket"
+      ]
+    },
+    {
+      "id": "interest-rates",
+      "label": "Interest rates",
+      "patterns": [
+        "interest rate",
+        "rate move",
+        "central bank"
+      ]
+    },
+    {
+      "id": "prices",
+      "label": "Prices",
+      "patterns": [
+        "inflation",
+        "prices",
+        "dearer",
+        "price per portion"
+      ]
+    },
+    {
+      "id": "trade",
+      "label": "Trade",
+      "patterns": [
+        "tariff",
+        "trade ministers",
+        "trade talks"
+      ]
+    },
+    {
+      "id": "ai-rules",
+      "label": "AI rules",
+      "patterns": [
+        "ai safety code",
+        "model audits",
+        "ai model audits",
+        "safety code"
+      ]
+    },
+    {
+      "id": "flooding",
+      "label": "Flooding",
+      "patterns": [
+        "flood",
+        "storm-surge",
+        "storm surge"
+      ]
+    },
+    {
+      "id": "transport",
+      "label": "Transport",
+      "patterns": [
+        "rail",
+        "timetable",
+        "airport",
+        "bus"
+      ]
+    },
+    {
+      "id": "jobs",
+      "label": "Jobs",
+      "patterns": [
+        "hiring",
+        "jobs",
+        "wages"
+      ]
+    },
+    {
+      "id": "waiting-times",
+      "label": "Waiting times",
+      "patterns": [
+        "waiting-time",
+        "waiting time",
+        "waiting list"
+      ]
+    },
+    {
+      "id": "ai-models",
+      "label": "AI models",
+      "patterns": [
+        "open model",
+        "ai model",
+        "language model",
+        "data centre"
+      ]
+    }
+  ],
+  "historySubjects": {
+    "_comment": "History & Impact subjects. Each one is a set of the sections above, so a reviewed piece's existing 'section' decides its subject and no second category is kept. A section belongs to at most one subject. Editorial note (to refine before real historical material is published, not in M1): 'uk' maps wholly to Politics & Government, so a UK piece on, say, the NHS, a disaster or a sporting event would be filed under politics. Check each real UK piece's subject at review until this is refined.",
+    "list": [
+      {
+        "id": "space",
+        "name": "Space",
+        "sections": [
+          "space"
+        ],
+        "dek": "Launches, missions and the science of the sky, and how each one changed life on the ground."
+      },
+      {
+        "id": "ai",
+        "name": "Artificial Intelligence",
+        "short": "AI",
+        "sections": [
+          "ai"
+        ],
+        "dek": "From the first thinking-machine papers to today’s models: the booms, the winters and the rules."
+      },
+      {
+        "id": "politics-government",
+        "name": "Politics & Government",
+        "sections": [
+          "politics",
+          "uk"
+        ],
+        "dek": "Parliaments, elections and reforms, and the decisions that still shape how the country is run."
+      },
+      {
+        "id": "economy-business",
+        "name": "Economy & Business",
+        "sections": [
+          "economy",
+          "business"
+        ],
+        "dek": "Prices, crashes, industries and trade, and the habits each crisis left behind."
+      },
+      {
+        "id": "science-technology",
+        "name": "Science & Technology",
+        "sections": [
+          "science",
+          "technology"
+        ],
+        "dek": "Discoveries, inventions and networks, and how long they took to reach everyday life."
+      },
+      {
+        "id": "defence-aerospace",
+        "name": "Defence & Aerospace",
+        "sections": [
+          "defence",
+          "aerospace"
+        ],
+        "dek": "Wars, alliances, aircraft and engines, and the programmes behind today’s procurement decisions."
+      },
+      {
+        "id": "world-affairs",
+        "name": "World Affairs",
+        "sections": [
+          "world"
+        ],
+        "dek": "Treaties, institutions and turning points that set the rules today’s diplomacy argues about."
+      }
+    ]
+  }
+}
