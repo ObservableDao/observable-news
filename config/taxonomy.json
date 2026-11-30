@@ -336,7 +336,7 @@
     }
   ],
   "historySubjects": {
-    "_comment": "History & Impact subjects. Each one is a set of the sections above, so a reviewed piece's existing 'section' decides its subject and no second category is kept. A section belongs to at most one subject.",
+    "_comment": "History & Impact subjects. Each one is a set of the sections above, so a reviewed piece's existing 'section' decides its subject and no second category is kept. A section belongs to at most one subject. Editorial note (to refine before real historical material is published, not in M1): 'uk' maps wholly to Politics & Government, so a UK piece on, say, the NHS, a disaster or a sporting event would be filed under politics. Check each real UK piece's subject at review until this is refined.",
     "list": [
       {
         "id": "space",

@@ -75,9 +75,11 @@ export function yearSpan(h: HistorySubject): string | null {
   const ys = piecesOf(h).flatMap(x => (x.timeline || []).map((t: any) => +t.year)).filter(Boolean).sort((a, b) => a - b);
   return ys.length ? (ys[0] === ys[ys.length - 1] ? String(ys[0]) : `${ys[0]} to ${ys[ys.length - 1]}`) : null;
 }
-// Current reporting in a subject's sections: groups with pages, most relevant first.
+// Recent reporting in a subject's sections: groups with pages, most relevant
+// first. No date filter: anything still retained (14 days) can
+// appear, so page copy says "recent reporting", never "today's".
 export const currentFor = (h: HistorySubject, n = 4) => [...groups.values()].filter(g => g.page && !!g.section && h.sections.includes(g.section)).sort((a, b) => b.score - a.score).slice(0, n);
-// The current story a piece speaks to: shared topic tag first, then same subject.
+// The recent story a piece speaks to (no date filter, as above): shared topic tag first, then same subject.
 export function nowForPiece(x: Lib): Group | null {
   const all = [...groups.values()].filter(g => g.page);
   return all.filter(g => g.tags.some(t => (x.tags || []).includes(t))).sort((a, b) => b.score - a.score)[0] || null;

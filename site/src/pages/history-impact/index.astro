@@ -1,7 +1,7 @@
 ---
 // History & Impact desk (R4). Reviewed pieces only: every piece is written by
-// an editor and referenced. "Then and now" pairs each piece with today's
-// coverage by topic tag.
+// an editor and referenced. "Then and now" pairs each piece with recent
+// reporting (any retained story, not only today's) by topic tag.
 import Base from '../../layouts/Base.astro';
 import Icon from '../../components/Icon.astro';
 import Headline from '../../components/Headline.astro';
@@ -44,12 +44,12 @@ const nowFor = (x: any) => [...groups.values()].filter(g => g.page && g.tags.som
 </section>
 <section aria-labelledby="tn-h" class="stack">
 <div class="rule-hk"></div>
-<div class="sec-head pt10 pb6"><div><h2 id="tn-h" class="sech">Then and now</h2><span class="sub">Each piece, paired with today’s coverage on the same topic.</span></div></div>
+<div class="sec-head pt10 pb6"><div><h2 id="tn-h" class="sech">Then and now</h2><span class="sub">Each piece, paired with recent reporting on the same topic.</span></div></div>
 <ul class="thennow">{pieces.map(x => { const g = nowFor(x); const t = x.timeline?.[0]; return (
 <li>
 <span class="y ser k-kh">{t?.year || x.year}</span>
 <div class="stack gap4"><span class="kk-s k-kh">Then · historical record</span><span class="body-s c-ink">{t?.text}</span><a class="hl w6 body-s" href={`/library/${x.id}/`}>{x.title}</a></div>
-<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now · current reporting</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in today’s news on this topic.</span>}</div>
+<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now · recent reporting</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in recent reporting on this topic.</span>}</div>
 </li>
 ); })}</ul>
 </section>

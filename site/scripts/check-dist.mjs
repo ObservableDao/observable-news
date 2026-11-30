@@ -4,6 +4,8 @@
 //  * links: every internal link and asset resolves; external links carry rel="noopener"
 //  * pages: lang, title, a skip link, one <main id="main">, alt text on every image
 //  * synthetic preview: every page carries the sample label and noindex
+//  * wording: History & Impact and library pages never claim their (undated) news
+//    selections are "today's"; they say "recent reporting"
 //  * size: file count under the architecture's 15,000 CI limit; page and asset budgets
 // Usage: node scripts/check-dist.mjs [dist] [--json report.json]
 import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from 'node:fs';
@@ -13,6 +15,9 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 const dir = process.argv[2] || 'dist';
 const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
 const CANARY = 'CANARY-NO-DISPLAY-RIGHTS';
+// The news beside History & Impact pieces is chosen with no date filter (any
+// retained story), so these pages must not call it today's or current news.
+const NOT_TODAY = /today[’']s (?:reporting|coverage|headlines|news on)|In the news now|Current reporting|current reporting|Nothing current/;
 const MAX_FILES = 15000, MAX_HTML = 500_000, MAX_HTML_GZ = 80_000, MAX_JS = 40_000, MAX_CSS = 60_000;
 const errs = [], warn = [];
 const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
@@ -68,6 +73,7 @@ for (const f of html) {
     if (!exists.has(p) && !exists.has(p + '/index.html')) errs.push(`${r}: broken link ${href}`);
   }
   for (const m of s.matchAll(/\b(?:src|href)="(\/[^"]*\.(?:css|js|webp|svg|woff2|xml|json))(?:\?[^"]*)?"/g)) if (!exists.has(m[1])) errs.push(`${r}: missing asset ${m[1]}`);
+  if (/^\/(?:history-impact|library)\//.test(r)) { const m = s.match(NOT_TODAY); if (m) errs.push(`${r}: says "${m[0]}" but its news is recent, not filtered to today`); }
   if (synthetic) {
     if (!/name="robots" content="noindex, nofollow"/.test(s)) errs.push(`${r}: synthetic page without noindex`);
     if (!/synthetic sample content|Sample content/.test(s)) errs.push(`${r}: synthetic page without its sample label`);

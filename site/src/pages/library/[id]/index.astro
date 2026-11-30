@@ -35,7 +35,7 @@ const subj = isHist && x.subject ? subjectById.get(x.subject) : null;
 {isHist && x.timeline && (
 <ol class="tl bt2 pt6" aria-label="Timeline">{x.timeline.map((t: any) => <li><span class="y">{t.year}</span><span class="body-s c-ink">{t.text}</span></li>)}</ol>
 )}
-{isHist && <p class="legend meta">Timeline and text: historical record, resting on the references below · <b class="c-ink2">Observable analysis</b>: interpretation, labelled · “In the news now”: current reporting, in the publishers’ words.</p>}
+{isHist && <p class="legend meta">Timeline and text: historical record, resting on the references below · <b class="c-ink2">Observable analysis</b>: interpretation, labelled · “In recent reporting”: publishers’ headlines, in their own words.</p>}
 {snap.synthetic && /^Sample: /.test(x.title) && <div class="notice ink" role="note"><span class="msg"><Icon name="unclear" size={16} />Sample piece for design review. Its references are placeholders, so it has not been through real editorial review.</span></div>}
 <div class="prose">
 {x.body.map((p: string) => p.startsWith('Observable analysis') ? <p class="analysis"><b class="c-ink">{p.split(':')[0]}:</b>{p.slice(p.indexOf(':') + 1)}</p> : <p>{p}</p>)}
@@ -47,10 +47,10 @@ const subj = isHist && x.subject ? subjectById.get(x.subject) : null;
 </section>
 </article>
 {(linked.length > 0 || subj) && (
-<aside class="cr aside" aria-label="In the news">
+<aside class="cr aside" aria-label="In recent reporting">
 {subj && <section class="stack gap4" aria-labelledby="sj-h"><h2 id="sj-h" class="kk c-ink3">More in {subj.name}</h2><a class="lnk k-kh" href={subjectHref(subj)}><span class="hl">{subj.name}: timeline and all pieces</span><Icon name="arrow" size={16} /></a></section>}
 <section class="stack" aria-labelledby="inn-h">
-<h2 id="inn-h" class="kk c-ink3 mb4">In the news now</h2>
+<h2 id="inn-h" class="kk c-ink3 mb4">In recent reporting</h2>
 <p class="meta-s mb6">Stories whose topics match this piece. The match is by topic tag; this piece does not report on them.</p>
 <ul class="rel">{linked.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></li>)}</ul>
 </section>

@@ -35,6 +35,25 @@ For live editing of templates and styles, use `npm run dev` instead (no search i
    - one stylesheet built from the R4 tokens (`src/styles/site.css`);
    - plain browser scripts in `public/js/`.
 
+## History & Impact: subjects and the news beside them
+
+- **Subjects** come from `historySubjects` in `../config/taxonomy.json`. Each subject is a set of
+  sections, so a piece's `section` decides its subject; there is no second category to keep in step.
+- **The news beside a piece** ("Then and now", "In recent reporting", the timeline's "Now" entry)
+  is picked by `currentFor` and `nowForPiece` in `src/lib/data.ts`. They do **not** filter by date:
+  any story still retained (the archive keeps 14 days) can appear. The pages therefore say
+  "recent reporting", never "today's", and `check-dist` fails a History & Impact or library page
+  that says otherwise. If "today" wording is ever wanted, add a real same-day filter and a test for it.
+
+### Future editorial consideration (not changed in M1)
+
+The UK section maps entirely to **Politics & Government**. A UK history piece that is not about
+politics (the NHS, a flood, a sporting event, a cultural institution) would be filed there. This is
+acceptable for the synthetic preview, which has no UK pieces, but it should be refined before real
+historical material is published. Options for later: split `uk` by tag, let a reviewed piece name its
+subject explicitly, or add a UK-wide subject. Until then, an editor should check the subject of each
+real UK piece at review. The taxonomy is deliberately not redesigned in M1.
+
 ## Checks (run on every pull request by `.github/workflows/site.yml`)
 
 | Command | What it proves |
