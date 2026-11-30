@@ -130,7 +130,7 @@ What this shows:
 - **Precise because it almost never joins.** No false merges and no hard negative merged, but only word-for-word syndicated copy joins. Every one of the 80 multi-report events is split, and only 8 of 80 events that deserve a story page get one. With no false merges, every page it does produce is correct, so found and discovered are equal.
 - **Groups are reproducible, group ids are not.** Every scenario forms exactly the same groups, replay changes nothing, and no stored id ever changed. But ids are handed out in processing order, so one-shot and shuffled runs give the same groups different ids, and therefore different story URLs. PR 2 should process new items in publication-time then URL order.
 - **Headline revisions are dropped** (0 of 2 shown): a stored URL is skipped as a duplicate.
-- **Owner counts:** the state's per-group publisher count matched the reports for all 343 groups here. Reading the code, it can undercount a group that stays active for more than 48 hours, because only the last 48 hours are reloaded. The site recounts owners from the reports, so pages are unaffected. PR 2 adds a test.
+- **Owner counts:** the state's per-group publisher count matched the reports for all 343 groups here. Reading the code, the stored counts could also go stale after retention pruning: they were only refreshed for groups that received a new report. The site recounts owners from the reports, so pages are unaffected. Fixed by recounting every group from its retained reports after pruning (test/group-summaries.test.mjs).
 - **Cost:** 241 collections replaying five days, 12 SimHash comparisons, about 1 second.
 
 ## Limits
