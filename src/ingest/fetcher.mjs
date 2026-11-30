@@ -5,8 +5,16 @@
 //   restrictions; a 5xx, a network failure or a timeout means everything is
 //   disallowed. robots.txt itself may redirect (up to 5 hops).
 // * Redirects are followed manually (at most 5), http(s) only.
+// * Every request and every redirect hop, robots.txt included, must go to a
+//   public network destination (netguard.mjs): no loopback, private,
+//   link-local, metadata or other special-purpose addresses, checked on the URL
+//   and again on every DNS answer at connect time.
 // * One identified user agent; response size and time limits.
+import http from 'node:http';
+import https from 'node:https';
+import zlib from 'node:zlib';
 import { MAX_FEED_BYTES } from './xml.mjs';
+import { checkUrl, guardedLookup } from './netguard.mjs';
 
 export const USER_AGENT = 'ObservableNewsM0/0.1 (+https://github.com/ObservableDao/observable-news)';
 export const AGENT_TOKEN = 'ObservableNewsM0';
@@ -34,7 +42,26 @@ export function robotsAllows(txt, agentToken, path) {
   return !best || best.allow;
 }
 
-export function createFetcher({ fetchImpl = globalThis.fetch, userAgent = USER_AGENT, agentToken = AGENT_TOKEN, timeoutMs = 20_000, maxBytes = MAX_FEED_BYTES } = {}) {
+// The default transport: node:http(s) with the guarded DNS lookup, no automatic
+// redirects, no connection reuse, and decompression inside the size limit.
+// Returns the subset of the fetch Response the fetcher uses.
+export function guardedFetch(url, { headers = {}, signal, lookup = guardedLookup() } = {}) {
+  return new Promise((resolve, reject) => {
+    const why = checkUrl(url);
+    if (why) return reject(Object.assign(new Error(`unsafe destination: ${why}`), { code: 'EUNSAFEDEST' }));
+    const u = new URL(url);
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request(u, { method: 'GET', headers: { 'Accept-Encoding': 'gzip, deflate, br', ...headers }, agent: false, lookup, signal }, res => {
+      const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+      const body = enc === 'gzip' ? res.pipe(zlib.createGunzip()) : enc === 'deflate' ? res.pipe(zlib.createInflate()) : enc === 'br' ? res.pipe(zlib.createBrotliDecompress()) : res;
+      resolve({ status: res.statusCode, headers: { get: k => { const v = res.headers[k.toLowerCase()]; return v === undefined ? null : Array.isArray(v) ? v.join(', ') : String(v); } }, body });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+export function createFetcher({ fetchImpl = guardedFetch, userAgent = USER_AGENT, agentToken = AGENT_TOKEN, timeoutMs = 20_000, maxBytes = MAX_FEED_BYTES } = {}) {
   const robots = new Map(); // origin -> Promise<{ kind: 'rules'|'allow-all'|'disallow-all', txt?, reason }>
   const log = [];           // every request made, for tests and reports
 
@@ -47,7 +74,7 @@ export function createFetcher({ fetchImpl = globalThis.fetch, userAgent = USER_A
       const chunks = []; let size = 0;
       if (res.body) for await (const c of res.body) { size += c.length; if (size > maxBytes) { ctl.abort(); return { status: 'error', code: 'too-large', ms: Math.round(performance.now() - t0) }; } chunks.push(Buffer.from(c)); }
       return { status: res.status, location: res.headers.get('location'), etag: res.headers.get('etag'), lastModified: res.headers.get('last-modified'), contentType: res.headers.get('content-type'), body: Buffer.concat(chunks), ms: Math.round(performance.now() - t0) };
-    } catch (e) { return { status: 'error', code: e.name === 'AbortError' ? 'timeout' : (e.code || e.name || 'network'), ms: Math.round(performance.now() - t0) }; }
+    } catch (e) { return { status: 'error', code: e.name === 'AbortError' ? 'timeout' : (e.code || e.name || 'network'), message: e.code === 'EUNSAFEDEST' ? e.message : undefined, ms: Math.round(performance.now() - t0) }; }
     finally { clearTimeout(timer); }
   }
 
@@ -55,6 +82,8 @@ export function createFetcher({ fetchImpl = globalThis.fetch, userAgent = USER_A
     if (!robots.has(origin)) robots.set(origin, (async () => {
       let url = `${origin}/robots.txt`;
       for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        const unsafe = checkUrl(url);
+        if (unsafe) return { kind: 'disallow-all', reason: `robots.txt at an unsafe destination (${unsafe})` };
         const r = await raw(url, { Accept: 'text/plain' });
         if (typeof r.status === 'number' && r.status >= 300 && r.status < 400 && r.location) { url = new URL(r.location, url).toString(); continue; }
         if (typeof r.status === 'number' && r.status >= 200 && r.status < 300) return { kind: 'rules', txt: r.body.toString('utf8'), reason: 'robots.txt' };
@@ -80,9 +109,12 @@ export function createFetcher({ fetchImpl = globalThis.fetch, userAgent = USER_A
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       let u; try { u = new URL(current); } catch { return { status: 'error', code: 'bad-url', url: current }; }
       if (u.protocol !== 'https:' && u.protocol !== 'http:') return { status: 'error', code: 'bad-scheme', url: current };
+      const unsafe = checkUrl(current);   // before robots.txt, so nothing at all is sent to an unsafe host
+      if (unsafe) return { status: 'blocked', code: `unsafe destination: ${unsafe}`, url: current, redirects: hop };
       const a = await allowed(current);
       if (!a.ok) return { status: 'blocked', code: a.reason, url: current, redirects: hop };
       const r = await raw(current, headers);
+      if (r.status === 'error' && r.code === 'EUNSAFEDEST') return { status: 'blocked', code: r.message || 'unsafe destination', url: current, redirects: hop };
       if (typeof r.status === 'number' && r.status >= 300 && r.status < 400 && r.status !== 304 && r.location) { current = new URL(r.location, current).toString(); continue; }
       return { ...r, finalUrl: current, redirects: hop, robots: a.reason };
     }

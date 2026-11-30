@@ -69,6 +69,11 @@ test('only CI, the read-only benchmark and the read-only site build are active; 
       assert.match(a, /on:\s*\n\s*workflow_dispatch:\s*\n\s*\npermissions:/, 'archive-terms is manual only');
       assert.ok(!/secrets\./.test(a), 'archive-terms uses no secrets');
       assert.match(a, /if: github\.ref == 'refs\/heads\/main'/);
+      // Read-only: public code never runs with a token that can write to the private repository.
+      assert.ok(!/contents:\s*write|permissions:\s*write-all|git push|actions\/github-script/.test(a), 'archive-terms is read-only and pushes nothing');
+      assert.equal((a.match(/persist-credentials: false/g) || []).length, (a.match(/uses: actions\/checkout@/g) || []).length, 'no checkout keeps a credential');
+      assert.match(a, /PUBLIC_COMMIT: [0-9a-f]{40}\n/, 'public code is pinned to a reviewed commit');
+      assert.match(a, /ref: \$\{\{ env\.PUBLIC_COMMIT \}\}/);
     }
   }
   for (const d of wfDirs) {
