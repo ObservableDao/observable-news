@@ -27,7 +27,7 @@ const featuredNow = F ? nowForPiece(F) : null;
 <nav aria-label="Breadcrumb" class="kk hist-crumb"><a class="hl k-kh" href="/history-impact/">History &amp; Impact</a><span class="c-ink3" aria-hidden="true"> / </span><span class="c-ink3" aria-current="page">{h.name}</span></nav>
 <div class="grid g-name hist-np">
 <h1 class="h1p k-kh hist-title">{h.name}</h1>
-<div class="stack gap6"><p class="dek">{h.dek}</p><span class="meta">{pieces.length ? `${pieces.length} reviewed piece${pieces.length === 1 ? '' : 's'}${span ? ` · ${span}` : ''}` : 'No reviewed pieces yet'} · related news sections: {secNames.map((s, i) => <>{i ? ', ' : ''}<a class="hl c-ink2" href={`/${s!.id}/`}>{s!.name}</a></>)}</span></div>
+<div class="stack gap6"><p class="dek">{h.dek}</p><span class="meta">{pieces.length ? `${pieces.length} reviewed piece${pieces.length === 1 ? '' : 's'}${span ? ` · ${span}` : ''}` : 'No reviewed pieces yet'} · related news sections: {secNames.map((s, i) => <>{i ? ', ' : ''}<a class="ul c-ink2" href={`/${s!.id}/`}>{s!.name}</a></>)}</span></div>
 </div>
 {F && (
 <div class="grid hist-feature">
