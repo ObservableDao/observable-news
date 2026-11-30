@@ -1,39 +1,86 @@
-# Proposed first verification run (for Dream's approval; nothing has been run)
+# Proposed first verification run: the exact request plan (for Dream's approval; nothing has been run)
 
-Prepared 1 December 2026 (UTC). The tool is `scripts/verify-feeds.mjs`, in its own pull request, **not merged**. This document is the list it would use. The list is `config/verification-allowlist.json`, whose `approval` field is `null`, so **the tool refuses to make any request** until Dream records an approval there in a reviewed change.
+Updated 1 December 2026 (UTC) after Dream's review. The tool is `scripts/verify-feeds.mjs` in PR #19, **not merged**. **Nothing is authorised to run live.** This document is the list a run would use; the method is in `FEED-VERIFICATION.md`. The list is bound by an approval record (`config/verification-approval.json`), which is `null` today, so the tool refuses to make any request.
 
-## Tier 1: six feeds (fetch right confirmed and evidenced)
+## Approved in principle (30 Nov), subject to this exact list
 
-| Source | Organisation | Feed URL (one request, plus robots.txt) | Recorded now |
+The six registered feeds (Global Voices, Mongabay, Liberty Investigates, GOV.UK, ONS, NASA) and the six registered terms pages, plus four tier-2 pages Dream added: the National Archives Open Government Licence v3 page, the MOD copyright licensing information page, the MOD Crown Copyright News / Editorial Licence page, and the GOV.UK terms and conditions page. **Tier 3 remains prohibited.**
+
+**Correction to the earlier proposal.** It said four independent organisations are represented. There are **three**: Global Voices, Mongabay and Liberty Investigates. GOV.UK (HM Government), ONS (UK Statistics Authority) and NASA are official sources, not independent news organisations. Liberty Investigates' newest recorded item is from January 2020, so a successful run may leave **two** independent organisations active, not three; the readiness report's "active" count (currently 2 of 5) can move only on evidence.
+
+## The exact plan: 23 requests (7 robots.txt, 6 feeds, 10 pages)
+
+Sequential, in this order. Each origin's robots.txt is asked for once, before its first request. No redirect is followed (robots.txt included), no conditional header is sent, nothing is crawled.
+
+| # | Kind | Id | URL |
 | --- | --- | --- | --- |
-| global-voices | Global Voices | https://globalvoices.org/feed/ | active (legacy, undated) |
-| mongabay | Mongabay | https://news.mongabay.com/feed/ | active (legacy, undated) |
-| liberty-investigates | Liberty Investigates | https://libertyinvestigates.org.uk/feed/ | unverifiable |
-| gov-uk | HM Government | https://www.gov.uk/search/news-and-communications.atom | active (legacy, undated) |
-| ons | UK Statistics Authority | https://www.ons.gov.uk/releasecalendar?rss | active (legacy, undated) |
-| nasa | NASA | https://www.nasa.gov/news-release/feed/ | active (legacy, undated) |
+| 1 | robots |  | https://globalvoices.org/robots.txt |
+| 2 | feed | global-voices | https://globalvoices.org/feed/ |
+| 3 | robots |  | https://news.mongabay.com/robots.txt |
+| 4 | feed | mongabay | https://news.mongabay.com/feed/ |
+| 5 | robots |  | https://libertyinvestigates.org.uk/robots.txt |
+| 6 | feed | liberty-investigates | https://libertyinvestigates.org.uk/feed/ |
+| 7 | robots |  | https://www.gov.uk/robots.txt |
+| 8 | feed | gov-uk | https://www.gov.uk/search/news-and-communications.atom |
+| 9 | robots |  | https://www.ons.gov.uk/robots.txt |
+| 10 | feed | ons | https://www.ons.gov.uk/releasecalendar?rss |
+| 11 | robots |  | https://www.nasa.gov/robots.txt |
+| 12 | feed | nasa | https://www.nasa.gov/news-release/feed/ |
+| 13 | page | global-voices-terms | https://globalvoices.org/about/global-voices-attribution-policy/ |
+| 14 | page | mongabay-terms | https://news.mongabay.com/copyright/creative-commons/ |
+| 15 | page | liberty-investigates-terms | https://libertyinvestigates.org.uk/about-us/use-our-work/ |
+| 16 | page | gov-uk-terms | https://www.gov.uk/help/reuse-govuk-content |
+| 17 | page | ons-terms | https://www.ons.gov.uk/news/statementsandletters |
+| 18 | page | nasa-terms | https://www.nasa.gov/nasa-brand-center/images-and-media/ |
+| 19 | robots |  | https://www.nationalarchives.gov.uk/robots.txt |
+| 20 | page | national-archives-ogl-v3 | https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/ |
+| 21 | page | mod-copyright-licensing-info | https://www.gov.uk/government/publications/ministry-of-defence-copyright-and-merchandising-information-and-documents/ministry-of-defence-copyright-licensing-information |
+| 22 | page | mod-news-editorial-licence | https://www.gov.uk/government/publications/crown-copyright-mod-news-licence/mod-crown-copyright-news-editorial-licence |
+| 23 | page | gov-uk-terms-conditions | https://www.gov.uk/help/terms-conditions |
 
-Why these six: they are the only sources whose fetch right passes the same evidence test the pipeline and launch gate use. Four independent organisations are among them, so a successful run is what could move the readiness report's "active" count (currently 2 of 5).
+**Plan hash (SHA-256):** `3b798a60a4d1522cb3920e42e35b94e54e31c33ecd043683748edea4b5c303ab`
 
-## Tier 2: six terms pages (hash only, no feed)
+The hash covers the tool's policy, the ordered requests, each feed source's owner group and fetch-right state, and each page's id, source and marker phrases. `test/verify-feeds.test.mjs` (V25) pins it: any change to this list, the register facts it depends on, or a marker phrase fails the test until the list **and this document** are updated together and re-reviewed.
 
-The `termsUrl` of each tier-1 source, listed by id in the allow-list (`<source>-terms`). Each is fetched once; only its SHA-256, text SHA-256 and size are kept, to refresh the evidence hash. No text is stored.
+## Notes on specific pages
 
-Not proposed, because no URL is held in the repository and none is guessed here: the Open Government Licence and the MOD News / Editorial Licence pages. If Dream wants their hashes recorded, supply the URLs and they are added as pages.
-
-## Tier 3: not proposed, not authorised
-
-Every source whose fetch right is pending, absent or refused (for example The Conversation UK, Tech Policy Press, Undark) stays unchecked. The tool refuses them even if listed.
+- **National Archives OGL v3** returned **403** when Dream opened it by hand, and its accessibility is unverified. Under the tool's rules a 403 on its robots.txt (or the page) is reported `blocked` and not retried. It is on the list so the outcome is recorded, not assumed.
+- The three **MOD / GOV.UK pages** have no archived copy, so they get a hash-only check with no comparison. They are evidence for the GOV.UK and MOD decision (see `MOD-LICENCE-ANALYSIS.md`); a hash is not a permission.
+- Every page has marker phrases (listed in the allow-list). They were chosen from URLs and titles, not text, so a first run may report `content-not-as-expected` for a page. That is a safe outcome: it asks a person to look.
 
 ## What a run does and does not do
 
-- One request per feed and page, plus each origin's robots.txt; sequential; identified user agent; no redirects followed, no conditional requests, no crawling.
-- Keeps status, item counts, the newest item's calendar day and hashes. No title, link or text leaves the response.
-- Writes only the file named by `--out`, never into `config/`, and never edits the register. The output is proposed `operational` records.
-- The Liberty Investigates feed, if it fetches and parses, will be recorded `active` or `stale` on evidence; if not, it stays `unverifiable` or becomes `blocked` or `moved`. A failure is never reported as inactivity.
+- Keeps status, item counts, the newest dated item's calendar day, hashes, sizes and marker counts. No title, link or text leaves the response.
+- Writes one new file, named by the tool, into a dedicated directory (`verification-runs/` or outside the repository). Never edits the register or any config. The output is proposed `operational` records and hash-only checks.
+- A hash-only check is **not licensing evidence** and changes no permission.
+- A failed or incomplete check is never reported as inactivity.
 
-## To approve
+## To approve (all by Dream, in order)
 
-1. This list (or edits to it).
-2. Running it once, by hand, from a GitHub-hosted runner or Dream's computer.
-3. Merging the tool's PR first. The run is a separate step and is not authorised by this proposal.
+1. This exact list (or edits to it, which change the hash).
+2. Merging PR #19 first, after review of the implementation. Merging does not authorise a run.
+3. Recording an approval in `config/verification-approval.json` in a reviewed pull request, with a window of at most 7 days:
+
+```json
+{
+  "version": 1,
+  "approval": {
+    "id": "first-run-<date>",
+    "by": "Dream",
+    "at": "<YYYY-MM-DD>",
+    "validFrom": "<YYYY-MM-DD>",
+    "validUntil": "<within 7 days of validFrom>",
+    "planHash": "3b798a60a4d1522cb3920e42e35b94e54e31c33ecd043683748edea4b5c303ab",
+    "sourceIds": ["global-voices", "mongabay", "liberty-investigates", "gov-uk", "ons", "nasa"],
+    "pageIds": ["(the 10 page ids above, in order)"],
+    "feedUrls": ["(the 6 feed urls above, in order)"],
+    "pageUrls": ["(the 10 page urls above, in order)"],
+    "robotsUrls": ["(the 7 robots.txt urls above, in order)"]
+  }
+}
+```
+
+   The tool recomputes the plan and refuses unless every list and the hash match exactly; `node scripts/verify-feeds.mjs` (no flags) prints whether a run would be allowed and why not.
+4. Running it once, by hand. After the run, retire the approval in a reviewed pull request (see "Limits of the single-use rule" in `FEED-VERIFICATION.md`).
+
+Not authorised by this document: tier 3, any schedule, any credential, any change to a right or to the register.
