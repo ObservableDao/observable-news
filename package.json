@@ -4,7 +4,9 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --test \"test/*.test.mjs\"",
+    "test": "node --test \"test/*.test.mjs\" \"research/grouping/test/*.test.mjs\"",
+    "test:production": "node --test \"test/*.test.mjs\"",
+    "test:research": "node --test \"research/grouping/test/*.test.mjs\"",
     "sources:readiness": "node scripts/source-readiness.mjs",
     "check:forbidden": "node scripts/check-forbidden.mjs .",
     "check:workflows": "node scripts/check-workflows.mjs .github/workflows proposed-workflows"
