@@ -38,8 +38,10 @@ That makes any item auditable and deletable without guesswork.
 
 ## Withdrawal and lapse
 
-- A source's permission is withdrawn, expires, or its terms change: its text is deleted from the set at the next run and no later than 7 days after Dream is aware. Labels (which are ours) may remain, with the text gone, as record only.
-- Dataset versions that included the item are reissued without it. Recorded scores stay on record with a note that they included a source whose permission was later withdrawn.
+- A source's permission is withdrawn, expires, or its terms change: **use stops immediately** (the item is not read, scored or written from that moment). Its text is then physically deleted promptly, and no later than 7 days after Dream is aware or the right expires (the 7 days is a proposal for Dream to confirm). Labels (which are ours) may remain, with the text gone, as record only.
+- Deletion covers the evaluation store, **backups** of it (including any copy on Dream's computer, a synced folder or removable media), and **derived datasets** (any file built from the text, in tokenised, cached, sampled or joined form). What was deleted, and when, is recorded without recording the text.
+- No sealed acceptance material may be used for tuning (`ACCESS-ISOLATION.md`; `EVALUATE-RIGHT-PROPOSAL.md`, "Frozen-candidate testing and tuning").
+- Dataset versions that included the item (**affected benchmark versions**) are reissued without it and the earlier version is marked withdrawn in the ledger with its text deleted. The item is excluded from future versions. Recorded scores stay on record with a note that they included a source whose permission was later withdrawn.
 - A source asks to be removed: done, no questions, same timing.
 - No item is retained past its retention end date.
 

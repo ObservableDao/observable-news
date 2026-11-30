@@ -89,6 +89,7 @@ Isolation protects the labels. It does not stop someone from learning the labels
 5. **Coarse output.** Totals carry the approved metrics and their bounds only. No per-stratum figures for a failing run, no examples, no item ids, no case counts finer than the approved metrics.
 6. **Case-level relay burns the set.** If any case-level fact about a sealed version is shown or discussed, the version becomes development data and is marked so in the ledger (`DATASET-POLICY.md`).
 7. **The scorer enforces the budget.** It reads the ledger, refuses a run when the budget is used, and records every run, including refusals and aborted runs.
+8. **Testing a frozen candidate is not tuning.** No sealed acceptance material (items, labels, per-case or per-stratum results, aggregate scores, error counts, anything discussed from a run) may be used to change code, parameters, thresholds or the choice among candidates. Tuning uses development data only. Choosing among candidates by their sealed scores is tuning unless their number was fixed in advance and the multiplicity correction in item 4 applies. See `EVALUATE-RIGHT-PROPOSAL.md`.
 
 ## Residual risks (not removable by any option)
 
