@@ -1,0 +1,344 @@
+{
+ "pilot": "pilot-1",
+ "guideVersion": "v1-draft",
+ "fictional": true,
+ "note": "Every outlet, firm, place, person and figure is invented; real institutions appear only as stock phrases (RAF, the ministry). Not for publication on any site. The key is the designer's intended answer for checking the guide, not ground truth about real news.",
+ "reports": {
+  "P01": {
+   "event": "tern-scrub",
+   "family": "tern-2",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P02": {
+   "event": "roundup",
+   "family": null,
+   "tags": [
+    "roundup"
+   ],
+   "confidence": "excluded"
+  },
+  "P03": {
+   "event": "storm-verran",
+   "family": null,
+   "tags": [],
+   "confidence": "high"
+  },
+  "P04": {
+   "event": "tern-scrub",
+   "family": "tern-2",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P05": {
+   "event": "typhoon-1",
+   "family": "scramble",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P06": {
+   "event": "inflation",
+   "family": "releases",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P07": {
+   "event": "fire-marlowe",
+   "family": "warehouse-fire",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P08": {
+   "event": "typhoon-1",
+   "family": "scramble",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P09": {
+   "event": "inflation",
+   "family": "releases",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P10": {
+   "event": "storm-verran",
+   "family": null,
+   "tags": [],
+   "confidence": "high"
+  },
+  "P11": {
+   "event": "avonmere-fine",
+   "family": "avonmere",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P12": {
+   "event": "tern-scrub",
+   "family": "tern-2",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P13": {
+   "event": "calder-breach",
+   "family": null,
+   "tags": [
+    "conflicting-figures"
+   ],
+   "confidence": "high"
+  },
+  "P14": {
+   "event": "avonmere-fine",
+   "family": "avonmere",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P15": {
+   "event": "walker",
+   "family": "walker",
+   "tags": [
+    "developing"
+   ],
+   "confidence": "low"
+  },
+  "P16": {
+   "event": "gdp",
+   "family": "releases",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P17": {
+   "event": "battery",
+   "family": null,
+   "tags": [
+    "syndicated"
+   ],
+   "confidence": "high"
+  },
+  "P18": {
+   "event": "storm-verran",
+   "family": null,
+   "tags": [],
+   "confidence": "high"
+  },
+  "P19": {
+   "event": "gdp",
+   "family": "releases",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P20": {
+   "event": "fire-marlowe",
+   "family": "warehouse-fire",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P21": {
+   "event": "preview",
+   "family": "wanderers",
+   "tags": [
+    "preview"
+   ],
+   "confidence": "high"
+  },
+  "P22": {
+   "event": "calder-breach",
+   "family": null,
+   "tags": [
+    "conflicting-figures"
+   ],
+   "confidence": "high"
+  },
+  "P23": {
+   "event": "stabbing",
+   "family": "pennick-stabbing",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P24": {
+   "event": "inflation",
+   "family": "releases",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P25": {
+   "event": "aerodyne",
+   "family": null,
+   "tags": [],
+   "confidence": "high"
+  },
+  "P26": {
+   "event": "cycle-lane",
+   "family": null,
+   "tags": [],
+   "confidence": "high"
+  },
+  "P27": {
+   "event": "avonmere-fine",
+   "family": "avonmere",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P28": {
+   "event": "stabbing",
+   "family": "pennick-stabbing",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P29": {
+   "event": "battery",
+   "family": null,
+   "tags": [
+    "syndicated"
+   ],
+   "confidence": "high"
+  },
+  "P30": {
+   "event": "evergreen",
+   "family": null,
+   "tags": [
+    "evergreen"
+   ],
+   "confidence": "excluded"
+  },
+  "P31": {
+   "event": "aerodyne",
+   "family": null,
+   "tags": [],
+   "confidence": "high"
+  },
+  "P32": {
+   "event": "storm-verran",
+   "family": null,
+   "tags": [],
+   "confidence": "high"
+  },
+  "P33": {
+   "event": "red-panda",
+   "family": null,
+   "tags": [],
+   "confidence": "high"
+  },
+  "P34": {
+   "event": "avonmere-march",
+   "family": "avonmere",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P35": {
+   "event": "walker",
+   "family": "walker",
+   "tags": [
+    "developing"
+   ],
+   "confidence": "low"
+  },
+  "P36": {
+   "event": "fire-marlowe",
+   "family": "warehouse-fire",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P37": {
+   "event": "battery",
+   "family": null,
+   "tags": [
+    "syndicated"
+   ],
+   "confidence": "high"
+  },
+  "P38": {
+   "event": "avonmere-march",
+   "family": "avonmere",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P39": {
+   "event": "calder-breach",
+   "family": null,
+   "tags": [
+    "conflicting-figures"
+   ],
+   "confidence": "high"
+  },
+  "P40": {
+   "event": "chess",
+   "family": null,
+   "tags": [],
+   "confidence": "high"
+  },
+  "P41": {
+   "event": "fire-ashgrove",
+   "family": "warehouse-fire",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P42": {
+   "event": "result",
+   "family": "wanderers",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P43": {
+   "event": "result",
+   "family": "wanderers",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P44": {
+   "event": "walker",
+   "family": "walker",
+   "tags": [
+    "developing"
+   ],
+   "confidence": "low"
+  },
+  "P45": {
+   "event": "fire-ashgrove",
+   "family": "warehouse-fire",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P46": {
+   "event": "charge",
+   "family": "pennick-stabbing",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P47": {
+   "event": "typhoon-2",
+   "family": "scramble",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P48": {
+   "event": "charge",
+   "family": "pennick-stabbing",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P49": {
+   "event": "typhoon-2",
+   "family": "scramble",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P50": {
+   "event": "tern-launch",
+   "family": "tern-2",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P51": {
+   "event": "tern-launch",
+   "family": "tern-2",
+   "tags": [],
+   "confidence": "high"
+  },
+  "P52": {
+   "event": "tern-launch",
+   "family": "tern-2",
+   "tags": [],
+   "confidence": "high"
+  }
+ }
+}
