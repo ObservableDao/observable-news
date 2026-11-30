@@ -1,0 +1,51 @@
+{
+  "_comment": "PROPOSED first verification list (tiers 1 and 2 only). approval is null, so verify-feeds.mjs refuses to make any request until Dream records approval here in a reviewed change. Tier 3 sources (fetch right not confirmed) are refused by the tool even if listed.",
+  "version": 1,
+  "approval": null,
+  "sources": [
+    "global-voices",
+    "mongabay",
+    "liberty-investigates",
+    "gov-uk",
+    "ons",
+    "nasa"
+  ],
+  "pages": [
+    {
+      "id": "global-voices-terms",
+      "sourceId": "global-voices",
+      "url": "https://globalvoices.org/about/global-voices-attribution-policy/",
+      "purpose": "refresh the archived terms hash"
+    },
+    {
+      "id": "mongabay-terms",
+      "sourceId": "mongabay",
+      "url": "https://news.mongabay.com/copyright/creative-commons/",
+      "purpose": "refresh the archived terms hash"
+    },
+    {
+      "id": "liberty-investigates-terms",
+      "sourceId": "liberty-investigates",
+      "url": "https://libertyinvestigates.org.uk/about-us/use-our-work/",
+      "purpose": "refresh the archived terms hash"
+    },
+    {
+      "id": "gov-uk-terms",
+      "sourceId": "gov-uk",
+      "url": "https://www.gov.uk/help/reuse-govuk-content",
+      "purpose": "refresh the archived terms hash"
+    },
+    {
+      "id": "ons-terms",
+      "sourceId": "ons",
+      "url": "https://www.ons.gov.uk/news/statementsandletters",
+      "purpose": "refresh the archived terms hash"
+    },
+    {
+      "id": "nasa-terms",
+      "sourceId": "nasa",
+      "url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "purpose": "refresh the archived terms hash"
+    }
+  ]
+}

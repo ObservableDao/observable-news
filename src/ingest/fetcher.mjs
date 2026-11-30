@@ -104,7 +104,9 @@ export function createFetcher({ fetchImpl = guardedFetch, userAgent = USER_AGENT
     return { ok, reason: ok ? 'allowed by robots.txt' : 'disallowed by robots.txt' };
   }
 
-  async function get(url, headers = {}) {
+  // `follow: false` returns a redirect response as it is (after the robots.txt check of the URL asked for), so
+  // a caller that may contact only an approved list never reaches a host it did not name.
+  async function get(url, headers = {}, { follow = true } = {}) {
     let current = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       let u; try { u = new URL(current); } catch { return { status: 'error', code: 'bad-url', url: current }; }
@@ -115,7 +117,7 @@ export function createFetcher({ fetchImpl = guardedFetch, userAgent = USER_AGENT
       if (!a.ok) return { status: 'blocked', code: a.reason, url: current, redirects: hop };
       const r = await raw(current, headers);
       if (r.status === 'error' && r.code === 'EUNSAFEDEST') return { status: 'blocked', code: r.message || 'unsafe destination', url: current, redirects: hop };
-      if (typeof r.status === 'number' && r.status >= 300 && r.status < 400 && r.status !== 304 && r.location) { current = new URL(r.location, current).toString(); continue; }
+      if (typeof r.status === 'number' && r.status >= 300 && r.status < 400 && r.status !== 304 && r.location && follow) { current = new URL(r.location, current).toString(); continue; }
       return { ...r, finalUrl: current, redirects: hop, robots: a.reason };
     }
     return { status: 'error', code: 'too-many-redirects', url: current };
