@@ -1,0 +1,326 @@
+{
+ "corpus": {
+  "version": "grouping-corpus-1",
+  "events": 144,
+  "items": 353,
+  "publishers": 16,
+  "owners": 13,
+  "eventSizes": {
+   "1": 64,
+   "2": 31,
+   "3-5": 40,
+   "6-9": 5,
+   "10+": 4
+  },
+  "families": 29,
+  "eventsInFamilies": 60,
+  "reworded": 46,
+  "revisions": 2,
+  "dev": {
+   "events": 86,
+   "items": 213
+  },
+  "test": {
+   "events": 58,
+   "items": 140
+  }
+ },
+ "grouper": {
+  "name": "SimHash (main)",
+  "rules": "64-bit SimHash of headline words and word pairs, Hamming distance <= 3, 48-hour window, first match wins; headlines only"
+ },
+ "metrics": {
+  "test": {
+   "items": 140,
+   "events": 58,
+   "bcubed": {
+    "precision": 1,
+    "recall": 0.4219,
+    "f1": 0.5935
+   },
+   "pairwise": {
+    "tp": 3,
+    "fp": 0,
+    "fn": 209,
+    "precision": 1,
+    "recall": 0.0142
+   },
+   "falseMerges": {
+    "pairs": 0,
+    "groups": 0,
+    "groupsTotal": 137,
+    "pages": 0,
+    "pagesTotal": 2,
+    "pageRate": 0,
+    "hardNegativePairs": 0,
+    "hardNegativePairsTotal": 135,
+    "inflatedOwnerCounts": 0
+   },
+   "falseSplits": {
+    "events": 35,
+    "multiReportEvents": 35,
+    "rate": 1,
+    "meanFragments": 3.2571
+   },
+   "storyPages": {
+    "eligibleEvents": 35,
+    "found": 2,
+    "recall": 0.0571,
+    "discovered": 2,
+    "discoveryRecall": 0.0571
+   },
+   "recallByWording": {
+    "strong (0.1-0.2)": {
+     "items": 37,
+     "joined": 0,
+     "recall": 0
+    },
+    "heavy (<0.1)": {
+     "items": 15,
+     "joined": 0,
+     "recall": 0
+    },
+    "moderate (0.2-0.4)": {
+     "items": 55,
+     "joined": 0,
+     "recall": 0
+    },
+    "light (0.4+)": {
+     "items": 10,
+     "joined": 6,
+     "recall": 0.6
+    }
+   },
+   "recallByEventSize": {
+    "2": {
+     "items": 32,
+     "joined": 0,
+     "recall": 0
+    },
+    "3-5": {
+     "items": 52,
+     "joined": 2,
+     "recall": 0.0385
+    },
+    "6-9": {
+     "items": 22,
+     "joined": 2,
+     "recall": 0.0909
+    },
+    "10+": {
+     "items": 11,
+     "joined": 2,
+     "recall": 0.1818
+    }
+   }
+  },
+  "dev": {
+   "items": 213,
+   "events": 86,
+   "bcubed": {
+    "precision": 1,
+    "recall": 0.4127,
+    "f1": 0.5843
+   },
+   "pairwise": {
+    "tp": 8,
+    "fp": 0,
+    "fn": 407,
+    "precision": 1,
+    "recall": 0.0193
+   },
+   "falseMerges": {
+    "pairs": 0,
+    "groups": 0,
+    "groupsTotal": 206,
+    "pages": 0,
+    "pagesTotal": 6,
+    "pageRate": 0,
+    "hardNegativePairs": 0,
+    "hardNegativePairsTotal": 305,
+    "inflatedOwnerCounts": 0
+   },
+   "falseSplits": {
+    "events": 45,
+    "multiReportEvents": 45,
+    "rate": 1,
+    "meanFragments": 3.6667
+   },
+   "storyPages": {
+    "eligibleEvents": 45,
+    "found": 6,
+    "recall": 0.1333,
+    "discovered": 6,
+    "discoveryRecall": 0.1333
+   },
+   "recallByWording": {
+    "light (0.4+)": {
+     "items": 22,
+     "joined": 13,
+     "recall": 0.5909
+    },
+    "moderate (0.2-0.4)": {
+     "items": 59,
+     "joined": 0,
+     "recall": 0
+    },
+    "heavy (<0.1)": {
+     "items": 31,
+     "joined": 0,
+     "recall": 0
+    },
+    "strong (0.1-0.2)": {
+     "items": 60,
+     "joined": 0,
+     "recall": 0
+    }
+   },
+   "recallByEventSize": {
+    "2": {
+     "items": 30,
+     "joined": 0,
+     "recall": 0
+    },
+    "10+": {
+     "items": 39,
+     "joined": 7,
+     "recall": 0.1795
+    },
+    "3-5": {
+     "items": 89,
+     "joined": 2,
+     "recall": 0.0225
+    },
+    "6-9": {
+     "items": 14,
+     "joined": 4,
+     "recall": 0.2857
+    }
+   }
+  },
+  "all": {
+   "items": 353,
+   "events": 144,
+   "bcubed": {
+    "precision": 1,
+    "recall": 0.4164,
+    "f1": 0.588
+   },
+   "pairwise": {
+    "tp": 11,
+    "fp": 0,
+    "fn": 616,
+    "precision": 1,
+    "recall": 0.0175
+   },
+   "falseMerges": {
+    "pairs": 0,
+    "groups": 0,
+    "groupsTotal": 343,
+    "pages": 0,
+    "pagesTotal": 8,
+    "pageRate": 0,
+    "hardNegativePairs": 0,
+    "hardNegativePairsTotal": 440,
+    "inflatedOwnerCounts": 0
+   },
+   "falseSplits": {
+    "events": 80,
+    "multiReportEvents": 80,
+    "rate": 1,
+    "meanFragments": 3.4875
+   },
+   "storyPages": {
+    "eligibleEvents": 80,
+    "found": 8,
+    "recall": 0.1,
+    "discovered": 8,
+    "discoveryRecall": 0.1
+   },
+   "recallByWording": {
+    "light (0.4+)": {
+     "items": 32,
+     "joined": 19,
+     "recall": 0.5938
+    },
+    "moderate (0.2-0.4)": {
+     "items": 114,
+     "joined": 0,
+     "recall": 0
+    },
+    "heavy (<0.1)": {
+     "items": 46,
+     "joined": 0,
+     "recall": 0
+    },
+    "strong (0.1-0.2)": {
+     "items": 97,
+     "joined": 0,
+     "recall": 0
+    }
+   },
+   "recallByEventSize": {
+    "2": {
+     "items": 62,
+     "joined": 0,
+     "recall": 0
+    },
+    "10+": {
+     "items": 50,
+     "joined": 9,
+     "recall": 0.18
+    },
+    "3-5": {
+     "items": 141,
+     "joined": 4,
+     "recall": 0.0284
+    },
+    "6-9": {
+     "items": 36,
+     "joined": 6,
+     "recall": 0.1667
+    }
+   }
+  }
+ },
+ "stability": {
+  "idsChangedAfterAssignment": 0
+ },
+ "determinism": {
+  "in-memory": {
+   "samePartition": true,
+   "sameGroupIds": true
+  },
+  "one-shot": {
+   "samePartition": true,
+   "sameGroupIds": false
+  },
+  "shuffled-1": {
+   "samePartition": true,
+   "sameGroupIds": false
+  },
+  "shuffled-2": {
+   "samePartition": true,
+   "sameGroupIds": false
+  },
+  "shuffled-3": {
+   "samePartition": true,
+   "sameGroupIds": false
+  },
+  "replay": {
+   "stateUnchanged": true
+  }
+ },
+ "integrity": {
+  "headlineRevisions": 2,
+  "revisionsShown": 0,
+  "stateOwnerCountMismatches": 0,
+  "groupsInState": 343
+ },
+ "runs": {
+  "incremental": {
+   "collections": 241,
+   "comparisons": 12
+  }
+ }
+}

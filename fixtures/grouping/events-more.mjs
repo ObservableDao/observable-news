@@ -1,0 +1,163 @@
+// SYNTHETIC labelled events (second batch). Fictional reports; companies are
+// fictional; real public bodies and places appear only as settings; offices are
+// named by role, never by person. Format: see events-uk.mjs.
+export const events = [
+  ['autumn-budget', 'uk', 'budgets', 'The Chancellor\'s Autumn Budget (20 November): one occurrence reported from many angles', [
+    ['ew', '20 12:35', 'Chancellor freezes income tax thresholds until 2030 in Budget', 'The Budget also raised the state pension by 4.1% and cut fuel duty by 2p.'],
+    ['sg', '20 12:55', 'Chancellor freezes income tax thresholds until 2030 in Budget', 'The Budget also raised the state pension by 4.1% and cut fuel duty by 2p.'],
+    ['nd', '20 12:40', 'Budget live: income tax thresholds frozen, fuel duty cut by 2p', 'Follow the Chancellor\'s statement as it happens.'],
+    ['aw', '20 12:41', 'UK Budget: thresholds frozen, OBR sees 1.2% growth', 'Borrowing is forecast at £118bn this year.'],
+    ['ol', '20 12:50', 'Budget at a glance: the measures that matter for business', 'Employer National Insurance is unchanged.'],
+    ['ab', '20 13:00', 'Chancellor Raises £18bn In Stealth Taxes', 'Most of the money comes from frozen thresholds.'],
+    ['dd', '20 13:10', 'Pensioners get 4.1% rise but millions pulled into higher tax', 'About 900,000 more people will pay the 40p rate by 2030.'],
+    ['st', '20 13:15', 'A Budget Of Frozen Allowances', ''],
+    ['pp', '20 13:30', 'PUMP RELIEF: drivers win 2p fuel duty cut', 'A typical family car will cost £1 less to fill.'],
+    ['nd', '20 14:00', 'Budget 2026: what it means for your money', 'Our calculator shows how the changes affect you.'],
+    ['tt', '20 14:20', '"A Budget for working people": Chancellor defends tax freeze', 'Opposition parties said the freeze was a tax rise by another name.'],
+    ['ne', '20 17:30', 'How the Budget hits households in the North East', 'Councils get £300m for social care.'],
+    ['nd', '20 18:10', 'Six things you might have missed in the Budget', 'Duty on vapes will rise next year.'],
+    ['ph', '20 19:00', 'Will freezing thresholds really pay for public services?', ''],
+  ]],
+  ['scottish-draft-budget', 'uk', 'budgets', 'Two days earlier, a different budget: the Scottish Government\'s draft budget', [
+    ['ew', '18 14:30', 'Scottish Government sets out draft budget with new top tax band', 'A 48p rate will apply to incomes above £125,000.'],
+    ['sg', '18 15:40', 'Holyrood budget: council tax freeze ends and NHS gets £1bn more', 'Councils can raise bills by up to 6%.'],
+    ['tt', '18 17:00', 'Scotland unveils spending plans as ministers seek opposition support', 'The minority government needs another party\'s votes.'],
+  ]],
+  ['uk-labour-market', 'business', 'labour', 'One ONS labour-market release (17 November), reported as unemployment by some and as pay by others', [
+    ['ew', '17 07:00', 'UK unemployment rises to 5.0%, highest since 2021', 'The jobless rate rose from 4.8% in the three months to September, the ONS said.'],
+    ['aw', '17 07:01', 'UK jobless rate 5.0% vs 4.9% forecast; regular pay +4.6%', 'Payrolled employees fell by 32,000.'],
+    ['ol', '17 07:15', 'Wage growth slows to 4.6% as jobs market cools', 'Private-sector pay growth was the weakest in four years.'],
+    ['ab', '17 08:00', 'Pay Growth Slows, Adding To Case For Rate Cut', 'Vacancies fell for the 40th period in a row.'],
+    ['dd', '17 09:10', 'Jobless total climbs to 1.8 million as firms stop hiring', 'Young people have been hit hardest.'],
+  ]],
+  ['us-jobs-report', 'world', 'labour', 'A different release three days later: US employment figures', [
+    ['aw', '20 13:30', 'US unemployment falls to 4.1% as hiring beats forecasts', 'Employers added 210,000 jobs.'],
+    ['ol', '20 14:00', 'US jobs growth surprises, cooling hopes of Fed cut', 'Average hourly earnings rose 0.3%.'],
+  ]],
+  ['m6-coach-crash', 'uk', 'm6', 'A coach crash on the M6; reports differ on the number injured', [
+    ['ew', '18 06:20', 'More than 30 injured as coach overturns on M6 in Cheshire', 'The coach was carrying students to an airport.'],
+    ['sg', '18 07:00', 'M6 closed in both directions after coach crash near Knutsford', 'Diversions are in place between junctions 18 and 19.'],
+    ['nd', '18 08:30', 'Coach crash: 34 taken to hospital, two seriously hurt', 'Five air ambulances attended.'],
+    ['ne', '18 17:00', 'Driver arrested after M6 crash that injured dozens', 'He was held on suspicion of dangerous driving.'],
+  ]],
+  ['m6-lorry-fire', 'uk', 'm6', 'The next day, a separate incident on the same motorway: a lorry fire', [
+    ['sg', '19 05:40', 'Lorry fire closes M6 southbound in Staffordshire', 'Nobody was hurt.'],
+    ['ew', '19 07:10', 'Rush-hour delays after lorry blaze shuts M6', 'Queues stretched for eight miles.'],
+  ]],
+  ['vellum-director-jailed', 'business', 'vellum', 'A former director of Vellum Bank (fictional) is jailed for fraud', [
+    ['ew', '16 15:00', 'Former Vellum Bank director jailed for eight years over £60m fraud', 'He forged loan documents over six years.'],
+    ['tt', '16 16:30', 'Banker who hid £60m losses jailed', 'The judge called it a calculated deception.'],
+    ['ol', '16 17:10', 'Vellum fraud: ex-director sentenced at Southwark Crown Court', 'Confiscation proceedings will follow.'],
+  ]],
+  ['vellum-fca-fine', 'business', 'vellum', 'Two days later, a different decision: the FCA fines Vellum Bank itself', [
+    ['ol', '18 09:00', 'FCA fines Vellum Bank £14m over failed controls', 'The regulator said the bank ignored warnings for years.'],
+    ['ab', '18 10:20', 'Vellum Bank Fined £14m By City Watchdog', 'The bank accepted the findings.'],
+  ]],
+  ['saxavord-launch', 'science-space', 'saxavord', 'A weather satellite launches from the SaxaVord spaceport in Shetland', [
+    ['fr', '17 14:10', 'Skylark-3 weather satellite launched from SaxaVord', 'It is the first orbital launch from Shetland.'],
+    ['sg', '17 15:00', 'History made in Unst as first rocket reaches orbit', 'Hundreds watched from nearby hills.'],
+    ['pr', '17 16:30', 'UK vertical launch finally reaches orbit', 'The satellite will measure Arctic sea ice.'],
+  ]],
+  ['saxavord-licence', 'science-space', 'saxavord', 'The next day, a different decision: the spaceport is licensed for a second pad', [
+    ['go', '18 11:00', 'SaxaVord spaceport licensed for a second launch pad', 'The Civil Aviation Authority approved the licence.'],
+    ['fr', '18 12:20', 'CAA clears second pad at Shetland spaceport', 'Up to 30 launches a year are allowed.'],
+  ]],
+  ['london-measles', 'science-space', 'measles', 'Measles cases rise in London', [
+    ['go', '16 12:00', 'Measles cases rise in London as vaccination rates fall', 'There were 180 confirmed cases in October.'],
+    ['dd', '16 14:40', 'Parents urged to check MMR jabs after London measles rise', 'Uptake is below 75% in some boroughs.'],
+    ['nd', '16 18:00', 'London measles warning as cases double', 'Most cases are in children under ten.'],
+  ]],
+  ['birmingham-measles', 'science-space', 'measles', 'Two days later, a different place: a measles outbreak is declared in Birmingham', [
+    ['go', '18 12:00', 'Measles outbreak declared in Birmingham', 'Forty cases have been confirmed in three weeks.'],
+    ['sg', '18 13:30', 'Pop-up vaccine clinics open as Birmingham measles outbreak grows', 'Clinics will run at weekends.'],
+  ]],
+  ['chirp-fine', 'technology-ai', 'chirp', 'Ofcom fines social network Chirp (fictional)', [
+    ['ew', '17 10:00', 'Ofcom fines social network Chirp £8m under online safety law', 'It is the largest fine under the new rules.'],
+    ['sg', '17 11:30', 'Ofcom fines social network Chirp £8m under online safety law', 'It is the largest fine under the new rules.'],
+    ['mm', '17 10:40', 'Chirp hit with £8m Online Safety Act penalty', 'Ofcom said the platform failed to remove illegal content.'],
+    ['tt', '17 13:20', 'Social media firm fined over failure to protect children', 'Campaigners said the fine was too small.'],
+  ]],
+  ['chirp-under-16-ban', 'technology-ai', 'chirp', 'Two days later, a different announcement: Chirp bans under-16s', [
+    ['mm', '19 15:00', 'Chirp to ban under-16s and verify ages with face scans', 'The change applies in the UK from March.'],
+    ['dd', '19 16:30', 'Teenagers to be barred from Chirp after regulator pressure', 'Existing young users will lose access.'],
+    ['ph', '19 18:00', 'Will face scans keep children off social media?', ''],
+  ]],
+  ['paris-farmers', 'world', 'farmers', 'French farmers block roads around Paris', [
+    ['ew', '19 08:00', 'French farmers block motorways around Paris over trade deal', 'Tractors closed the A6 and A13.'],
+    ['aw', '19 08:30', 'France: farmers\' blockades ring Paris', 'Police did not intervene.'],
+    ['nd', '19 12:00', 'Tractors bring Paris traffic to a standstill', 'Protesters dumped manure outside a ministry.'],
+  ]],
+  ['brussels-farmers', 'world', 'farmers', 'The same day, a different protest: Belgian farmers in Brussels', [
+    ['ew', '19 10:30', 'Belgian farmers protest outside EU headquarters', 'About 500 tractors took part.'],
+    ['aw', '19 11:00', 'Brussels: farmers\' protest at EU summit', 'Ministers were meeting on farm subsidies.'],
+  ]],
+  ['eurostar-breakdown', 'world', null, 'A Eurostar train breaks down in the Channel Tunnel, stranding passengers', [
+    ['ew', '18 18:20', 'Eurostar passengers stranded in Channel Tunnel for four hours', 'About 750 people were on board.'],
+    ['nd', '18 19:10', 'Eurostar breakdown: passengers trapped without power under Channel', 'They were moved to another train through a service tunnel.'],
+    ['aw', '18 19:30', 'Eurostar: train failure halts services, evening trains cancelled', 'Services will resume on Thursday.'],
+    ['pp', '18 21:00', 'TUNNEL OF HELL: no food, no light, no news', 'Passengers described children crying in the dark.'],
+    ['dd', '19 07:00', 'Eurostar cancels morning trains after night of chaos', 'Engineers are inspecting the failed train.'],
+    ['st', '19 08:00', 'Questions For Eurostar After Tunnel Ordeal', ''],
+    ['tt', '19 09:30', 'Eurostar apologises and offers full refunds after tunnel breakdown', 'Compensation will be paid on top.'],
+  ]],
+  ['swiss-avalanche', 'world', 'avalanches', 'An avalanche in the Swiss Alps', [
+    ['ew', '19 14:00', 'Avalanche in Swiss Alps kills two skiers near Zermatt', 'The skiers were off piste.'],
+    ['aw', '19 14:20', 'Switzerland: Zermatt avalanche, 2 dead', 'Rescuers used helicopters.'],
+  ]],
+  ['austria-avalanche', 'world', 'avalanches', 'The next day, a different avalanche in Austria', [
+    ['ew', '20 11:00', 'Avalanche buries road in Austrian Tyrol', 'Two drivers were rescued.'],
+    ['aw', '20 11:30', 'Austria: Tyrol avalanche blocks road, no deaths', 'The road will stay shut for two days.'],
+  ]],
+  ['nato-norway-exercise', 'world', null, 'A NATO exercise begins in northern Norway', [
+    ['fr', '16 09:00', 'NATO cold-weather exercise begins in northern Norway', 'More than 20,000 troops are taking part.'],
+    ['ew', '16 11:00', 'Royal Marines join 20,000 troops for Arctic exercise', 'The exercise runs for three weeks.'],
+  ]],
+  ['poland-air-defence', 'world', null, 'The UK sends air-defence systems to Poland', [
+    ['go', '19 09:00', 'UK to deploy air defence systems to Poland', 'The deployment will last six months.'],
+    ['fr', '19 10:30', 'British Sky Sabre batteries heading to Poland', 'About 150 personnel will deploy.'],
+    ['tt', '19 13:00', 'Britain sends missiles to protect Polish airspace', 'Poland requested the support.'],
+  ]],
+  ['immigration-plan', 'uk', 'immigration', 'The Prime Minister sets out a plan to cut net migration', [
+    ['ew', '16 11:00', 'Prime Minister sets out plan to halve net migration by 2029', 'Visa rules for care workers will be tightened.'],
+    ['dd', '16 11:40', 'Care worker visas to be scrapped in migration crackdown', 'Employers warned of staff shortages.'],
+    ['tt', '16 14:00', '"We will take back control of our borders": PM unveils migration plan', 'Opposition parties said the targets would be missed.'],
+    ['pp', '16 15:30', 'DOORS SHUT: PM\'s plan to slash migration', 'Net migration was 430,000 last year.'],
+    ['st', '16 17:00', 'Migration Plan Puts Care Sector On Notice', ''],
+  ]],
+  ['asylum-hotels', 'uk', 'immigration', 'The next day, a different announcement: the Home Secretary closes asylum hotels', [
+    ['go', '17 10:00', 'Home Office to close 50 asylum hotels by March', 'People will be moved to former military sites.'],
+    ['dd', '17 11:20', 'Fifty asylum hotels to shut as Home Secretary sets deadline', 'Councils want more notice.'],
+    ['ne', '17 18:00', 'Two hotels in region among those to stop housing asylum seekers', 'Both are in Sunderland.'],
+  ]],
+  ['orbis-phone-launch', 'technology-ai', 'orbis', 'Phone maker Orbis (fictional) unveils a foldable phone', [
+    ['mm', '16 18:00', 'Orbis unveils Fold 2 with thinner hinge and bigger battery', 'It goes on sale on 4 December.'],
+    ['ew', '16 18:30', 'Orbis launches second foldable phone at £1,599', 'Pre-orders open today.'],
+    ['nd', '17 07:30', 'Hands on with the Orbis Fold 2', 'The crease is barely visible.'],
+    ['ph', '17 12:00', 'Does anyone actually want a £1,600 folding phone?', ''],
+  ]],
+  ['orbis-charger-recall', 'technology-ai', 'orbis', 'Two days later, a different event: Orbis recalls chargers', [
+    ['mm', '18 16:00', 'Orbis recalls 300,000 fast chargers over fire risk', 'Owners should stop using them.'],
+    ['dd', '18 17:20', 'Phone charger recall after reports of overheating', 'Orbis will send free replacements.'],
+  ]],
+  // Single-source events
+  ['ferry-fares', 'uk', null, 'Single report: ferry fares', [['sg', '16 07:30', 'Isle of Wight ferry fares to rise 8% in January', 'Islanders get a discount.']]],
+  ['river-swimming', 'uk', null, 'Single report: bathing water', [['dd', '16 13:20', 'Three river stretches granted bathing water status', 'Water quality will be tested weekly.']]],
+  ['museum-reopens', 'uk', null, 'Single report: a museum reopens', [['ne', '17 10:30', 'Sunderland museum reopens after £20m refit', 'Entry remains free.']]],
+  ['speed-cameras', 'uk', null, 'Single report: road safety', [['sg', '17 18:00', 'Average speed cameras to cover A9 in full', 'The road has a high crash rate.']]],
+  ['student-loans', 'uk', null, 'Single report: student finance', [['tt', '18 11:30', 'Student loan interest rate cut to 6.2%', 'The change applies from December.']]],
+  ['nhs-dentists', 'uk', null, 'Single report: dentistry', [['nd', '18 15:00', 'One in four adults cannot find an NHS dentist, survey finds', 'Waits are longest in Cornwall.']]],
+  ['council-tax-reform', 'uk', null, 'Single report: local government', [['go', '19 13:00', 'Councils in England to get three-year funding settlements', 'The change starts in April.']]],
+  ['airline-routes', 'business', null, 'Single report: airline routes', [['fr', '16 12:30', 'Budget airline adds 12 routes from Southend', 'Flights start in April.']]],
+  ['supermarket-prices', 'business', null, 'Single report: grocery prices', [['ol', '19 08:20', 'Grocery price inflation eases to 3.9%', 'Butter and chocolate are still rising fastest.']]],
+  ['crypto-exchange', 'business', null, 'Single report: a regulator warning', [['ab', '20 15:00', 'FCA Warns Over Unregistered Crypto Exchange', 'It is not authorised in the UK.']]],
+  ['wind-farm', 'business', null, 'Single report: energy project', [['ol', '20 16:30', 'Dogger Bank wind farm reaches full power', 'It can supply six million homes.']]],
+  ['ai-tutors', 'technology-ai', null, 'Single report: AI in schools', [['mm', '18 08:40', 'Schools trial AI tutors for maths homework', 'Fifty schools are taking part.']]],
+  ['satellite-broadband', 'technology-ai', null, 'Single report: satellite broadband', [['fr', '19 12:40', 'Satellite broadband reaches remote Scottish islands', 'Speeds reach 200Mbps.']]],
+  ['coral-bleaching', 'science-space', null, 'Single report: coral reefs', [['pr', '18 15:10', 'Fourth global coral bleaching event confirmed', 'Reefs in 80 countries are affected.']]],
+  ['ancient-dna', 'science-space', null, 'Single report: archaeology', [['pr', '19 17:00', 'Ancient DNA reveals Bronze Age migration to Britain', 'Samples came from 400 burials.']]],
+  ['moon-water', 'science-space', null, 'Single report: lunar science', [['ew', '20 13:00', 'Water ice found in more lunar craters than thought', 'The study used orbiter data.']]],
+  ['mexico-election', 'world', null, 'Single report: an election abroad', [['aw', '17 02:00', 'Mexico City votes in mayoral by-election', 'Turnout was low.']]],
+  ['spain-train', 'world', null, 'Single report: rail', [['ew', '18 12:00', 'Spain opens high-speed line to Murcia', 'Madrid to Murcia takes two and a half hours.']]],
+  ['australia-fires', 'world', null, 'Single report: bushfires', [['nd', '19 23:00', 'Bushfire threatens homes near Perth', 'An emergency warning is in place.']]],
+  ['korea-chips', 'world', null, 'Single report: trade', [['aw', '20 02:30', 'South Korea chip exports hit record', 'Shipments rose 30%.']]],
+];

@@ -100,3 +100,8 @@ Design changes from these runs:
 * Section fronts cover the last 7 days, at most 120 stories.
 * Older stories keep their story pages and stay in search.
 * Page budgets apply to compressed size (80 kB), the size readers download.
+
+## Grouping accuracy (M2)
+
+Story-grouping accuracy is measured separately, on a labelled synthetic corpus: see
+[GROUPING-BENCHMARK.md](GROUPING-BENCHMARK.md) and `docs/grouping/baseline.json`.

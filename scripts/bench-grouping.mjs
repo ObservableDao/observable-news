@@ -1,0 +1,165 @@
+// Grouping benchmark (M2 PR 1): runs the labelled synthetic corpus through the
+// real collection pipeline (src/ingest/collect.mjs) and scores the groups it
+// forms. No network: feeds are recorded RSS built from the corpus.
+//
+//   node scripts/bench-grouping.mjs            print the report
+//   node scripts/bench-grouping.mjs --write    also write docs/grouping/baseline.json
+//
+// Scenarios (each replays 16 to 21 November 2026):
+//   incremental       a collection every 30 minutes; state saved to JSON and
+//                     reloaded between runs (a restart every run). Scored.
+//   in-memory         the same runs without the JSON round trip
+//   one-shot          a single collection at the end, with full feed history
+//   shuffled-1..3     incremental, with source order and feed item order shuffled
+//   replay            the final feeds collected three more times
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { collect, emptyState } from '../src/ingest/collect.mjs';
+import { urlHash, canonicalUrl } from '../src/ingest/normalise.mjs';
+import { MAX_DISTANCE, WINDOW_MS } from '../src/ingest/group.mjs';
+import { scoreGrouping } from '../src/eval/grouping-metrics.mjs';
+import { buildCorpus, describe, register, START, END, CORPUS_VERSION } from '../fixtures/grouping/corpus.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const STEP = 30 * 60_000, FEED_SPAN = 48 * 3_600_000;
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function mulberry32(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const shuffle = (list, rnd) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// The headline a feed shows at time t: the latest revision already made.
+const titleAt = (it, t) => it.revisions.filter(r => Date.parse(r.at) <= t).reduce((h, r) => r.title, it.title);
+function rss(source, items, t) {
+  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${esc(source.name)} (synthetic)</title><link>${source.homepage}</link>` +
+    items.map(it => `<item><title>${esc(titleAt(it, t))}</title><link>${esc(it.url)}</link><guid isPermaLink="true">${esc(it.url)}</guid><pubDate>${new Date(it.published).toUTCString()}</pubDate>${it.summary ? `<description>${esc(it.summary)}</description>` : ''}</item>`).join('') +
+    '</channel></rss>';
+}
+
+function feeds(corpus, { span = FEED_SPAN, rnd = null } = {}) {
+  const bySource = new Map();
+  for (const it of corpus.items) (bySource.get(it.source) || bySource.set(it.source, []).get(it.source)).push(it);
+  for (const l of bySource.values()) l.sort((a, b) => (a.published < b.published ? 1 : -1));   // newest first, as publishers do
+  return async (s, t) => {
+    let list = (bySource.get(s.id) || []).filter(it => Date.parse(it.published) <= t && t - Date.parse(it.published) <= span);
+    if (rnd) list = shuffle(list, rnd);
+    return { status: 200, body: Buffer.from(rss(s, list, t)) };
+  };
+}
+
+async function run(corpus, { name, oneShot = false, roundTrip = true, seed = null }) {
+  const rnd = seed === null ? null : mulberry32(seed);
+  const fetchAt = feeds(corpus, { span: oneShot ? Infinity : FEED_SPAN, rnd });
+  const reg = rnd ? { ...register, sources: shuffle(register.sources, rnd) } : register;
+  let state = emptyState(), comparisons = 0, runs = 0;
+  const firstGroup = new Map();   // item id -> group id when first stored
+  const t0 = performance.now();
+  const times = oneShot ? [Date.parse(END)] : Array.from({ length: (Date.parse(END) - Date.parse(START)) / STEP + 1 }, (_, i) => Date.parse(START) + i * STEP);
+  for (const t of times) {
+    const r = await collect({ register: reg, state, fetchSource: s => fetchAt(s, t), now: t });
+    state = roundTrip ? JSON.parse(JSON.stringify(r.state)) : r.state;
+    comparisons += r.stats.comparisons; runs++;
+    for (const [id, it] of Object.entries(state.items)) if (!firstGroup.has(id)) firstGroup.set(id, it.groupId);
+  }
+  const ms = performance.now() - t0;
+  const changedIds = [...firstGroup].filter(([id, g]) => state.items[id] && state.items[id].groupId !== g).length;
+  return { name, state, comparisons, runs, ms, changedIds, fetchAt };
+}
+
+const idOf = it => urlHash(canonicalUrl(it.url));
+function prediction(corpus, state) {
+  const m = new Map();
+  for (const it of corpus.items) {
+    const rec = state.items[idOf(it)];
+    if (!rec) throw new Error(`${it.id} was never collected`);
+    m.set(it.id, rec.groupId);
+  }
+  return m;
+}
+// Canonical partition (ignores group ids) and the id-sensitive form.
+const partition = (corpus, groupOf) => {
+  const g = new Map(); for (const it of corpus.items) (g.get(groupOf.get(it.id)) || g.set(groupOf.get(it.id), []).get(groupOf.get(it.id))).push(it.id);
+  return [...g.values()].map(l => l.sort().join(',')).sort().join('|');
+};
+const withIds = (corpus, groupOf) => corpus.items.map(it => `${it.id}=${groupOf.get(it.id)}`).join(',');
+
+export async function benchmark({ seeds = [1, 2, 3] } = {}) {
+  const corpus = buildCorpus();
+  const main = await run(corpus, { name: 'incremental' });
+  const groupOf = prediction(corpus, main.state);
+  const others = [
+    await run(corpus, { name: 'in-memory', roundTrip: false }),
+    await run(corpus, { name: 'one-shot', oneShot: true }),
+    ...await Promise.all(seeds.map(seed => run(corpus, { name: `shuffled-${seed}`, seed }))),
+  ];
+  // Replay: the final feeds collected three more times must change nothing.
+  let replayState = JSON.parse(JSON.stringify(main.state));
+  const before = JSON.stringify(replayState);
+  for (let i = 0; i < 3; i++) replayState = JSON.parse(JSON.stringify((await collect({ register, state: replayState, fetchSource: s => main.fetchAt(s, Date.parse(END)), now: Date.parse(END) })).state));
+  const replayChanged = JSON.stringify({ ...replayState, sources: null }) !== JSON.stringify({ ...JSON.parse(before), sources: null });
+
+  const basePart = partition(corpus, groupOf), baseIds = withIds(corpus, groupOf);
+  const determinism = {};
+  for (const o of others) {
+    const g = prediction(corpus, o.state);
+    const mates = gm => it => corpus.items.filter(o => o !== it && gm.get(o.id) === gm.get(it.id)).map(o => o.id).sort().join(',');
+    const a = mates(groupOf), b = mates(g);
+    const differ = corpus.items.filter(it => a(it) !== b(it)).map(it => it.id);
+    determinism[o.name] = { samePartition: partition(corpus, g) === basePart, sameGroupIds: withIds(corpus, g) === baseIds, ...(differ.length ? { itemsGroupedDifferently: differ } : {}) };
+  }
+  determinism.replay = { stateUnchanged: !replayChanged };
+
+  // Integrity checks on the stored state.
+  const revised = corpus.items.filter(it => it.revisions.length);
+  const revisionsKept = revised.filter(it => main.state.items[idOf(it)].title === it.revisions[it.revisions.length - 1].title).length;
+  const ownersByGroup = new Map();
+  for (const it of corpus.items) (ownersByGroup.get(groupOf.get(it.id)) || ownersByGroup.set(groupOf.get(it.id), new Set()).get(groupOf.get(it.id))).add(it.owner);
+  const ownerCountMismatches = Object.values(main.state.groups).filter(g => ownersByGroup.has(g.id) && g.publishers !== ownersByGroup.get(g.id).size).length;
+
+  const score = subset => scoreGrouping(corpus.items, groupOf, { subset });
+  return {
+    corpus: { version: CORPUS_VERSION, ...describe(corpus) },
+    grouper: { name: 'SimHash (main)', rules: `64-bit SimHash of headline words and word pairs, Hamming distance <= ${MAX_DISTANCE}, ${WINDOW_MS / 3_600_000}-hour window, first match wins; headlines only` },
+    runs: { incremental: { collections: main.runs, comparisons: main.comparisons, ms: Math.round(main.ms) } },
+    metrics: { test: score(it => it.split === 'test'), dev: score(it => it.split === 'dev'), all: score(() => true) },
+    stability: { idsChangedAfterAssignment: main.changedIds + others.reduce((a, o) => a + o.changedIds, 0) },
+    determinism,
+    integrity: { headlineRevisions: revised.length, revisionsShown: revisionsKept, stateOwnerCountMismatches: ownerCountMismatches, groupsInState: Object.keys(main.state.groups).length },
+  };
+}
+
+function report(r) {
+  const m = r.metrics, pct = x => (x === null ? 'n/a' : `${(x * 100).toFixed(1)}%`);
+  const row = (label, f) => `| ${label} | ${f(m.test)} | ${f(m.dev)} | ${f(m.all)} |`;
+  const lines = [
+    `Corpus ${r.corpus.version}: ${r.corpus.items} items, ${r.corpus.events} events, ${r.corpus.families} look-alike families; held-out test ${r.corpus.test.items} items in ${r.corpus.test.events} events`,
+    `Grouper: ${r.grouper.name}: ${r.grouper.rules}`,
+    '', '| Measure | Test | Dev | All |', '| --- | --- | --- | --- |',
+    row('B-cubed precision', x => pct(x.bcubed.precision)), row('B-cubed recall', x => pct(x.bcubed.recall)),
+    row('Pairwise precision', x => x.pairwise.precision === null ? 'n/a (no pairs joined)' : pct(x.pairwise.precision)), row('Pairwise recall', x => pct(x.pairwise.recall)),
+    row('False-merge pairs', x => x.falseMerges.pairs), row('False-merge story pages', x => `${x.falseMerges.pages} of ${x.falseMerges.pagesTotal}`),
+    row('Hard-negative pairs merged', x => `${x.falseMerges.hardNegativePairs} of ${x.falseMerges.hardNegativePairsTotal}`),
+    row('Events split (2+ reports)', x => `${x.falseSplits.events} of ${x.falseSplits.multiReportEvents} (${pct(x.falseSplits.rate)})`),
+    row('Eligible story pages found (pure)', x => `${x.storyPages.found} of ${x.storyPages.eligibleEvents} (${pct(x.storyPages.recall)})`),
+    row('Eligible story pages discovered (any)', x => `${x.storyPages.discovered} of ${x.storyPages.eligibleEvents} (${pct(x.storyPages.discoveryRecall)})`),
+    ...Object.keys(m.all.recallByWording).sort().map(k => row(`Recall, ${k} rewording`, x => x.recallByWording[k] ? `${pct(x.recallByWording[k].recall)} (${x.recallByWording[k].items})` : 'n/a')),
+    ...['2', '3-5', '6-9', '10+'].map(k => row(`Recall, events of ${k}`, x => x.recallByEventSize[k] ? `${pct(x.recallByEventSize[k].recall)} (${x.recallByEventSize[k].items})` : 'n/a')),
+    '', `Determinism: ${Object.entries(r.determinism).map(([k, v]) => `${k} ${Object.values(v).every(Boolean) ? 'same' : 'DIFFERENT ' + JSON.stringify(v)}`).join('; ')}`,
+    `Stability: ${r.stability.idsChangedAfterAssignment} group ids changed after assignment`,
+    `Integrity: headline revisions shown ${r.integrity.revisionsShown} of ${r.integrity.headlineRevisions}; state owner counts wrong for ${r.integrity.stateOwnerCountMismatches} of ${r.integrity.groupsInState} groups`,
+    `Cost: ${r.runs.incremental.collections} collections, ${r.runs.incremental.comparisons} comparisons, ${r.runs.incremental.ms} ms`,
+  ];
+  return lines.join('\n');
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const r = await benchmark();
+  console.log(report(r));
+  if (process.argv.includes('--write')) {
+    const out = join(root, 'docs/grouping/baseline.json');
+    mkdirSync(dirname(out), { recursive: true });
+    const { runs, ...stable } = r;   // timings vary by machine; everything else is deterministic
+    writeFileSync(out, JSON.stringify({ ...stable, runs: { incremental: { collections: runs.incremental.collections, comparisons: runs.incremental.comparisons } } }, null, 1) + '\n');
+    console.log(`wrote ${out}`);
+  }
+}
