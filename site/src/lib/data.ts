@@ -62,3 +62,23 @@ export const sectionHref = (secId: string) => `/${secId}/`;
 export const editionHref = (date: string) => (latestEdition && date === latestEdition.date ? '/briefing/' : `/briefing/${date}/`);
 export const libraryHref = (x: Lib) => `/library/${x.id}/`;
 export const typeWord: Record<string, string> = { 'independent-news': 'Independent news', government: 'Government', institution: 'Institution', company: 'Company' };
+
+// History & Impact subjects (from the taxonomy: each subject is a set of sections).
+export type HistorySubject = { id: string; name: string; short: string; sections: string[]; dek: string; pieces: string[]; featured: string | null };
+export const historySubjects: HistorySubject[] = S.historySubjects || [];
+export const subjectById = new Map<string, HistorySubject>(historySubjects.map(h => [h.id, h]));
+export const subjectForSection = (secId: string | null) => historySubjects.find(h => !!secId && h.sections.includes(secId)) || null;
+export const subjectHref = (h: HistorySubject) => `/history-impact/${h.id}/`;
+export const piecesOf = (h: HistorySubject) => h.pieces.map(id => library.get(id)!).filter(Boolean);
+// Year span of a subject's timelines, for "1859 to 2003".
+export function yearSpan(h: HistorySubject): string | null {
+  const ys = piecesOf(h).flatMap(x => (x.timeline || []).map((t: any) => +t.year)).filter(Boolean).sort((a, b) => a - b);
+  return ys.length ? (ys[0] === ys[ys.length - 1] ? String(ys[0]) : `${ys[0]} to ${ys[ys.length - 1]}`) : null;
+}
+// Current reporting in a subject's sections: groups with pages, most relevant first.
+export const currentFor = (h: HistorySubject, n = 4) => [...groups.values()].filter(g => g.page && !!g.section && h.sections.includes(g.section)).sort((a, b) => b.score - a.score).slice(0, n);
+// The current story a piece speaks to: shared topic tag first, then same subject.
+export function nowForPiece(x: Lib): Group | null {
+  const all = [...groups.values()].filter(g => g.page);
+  return all.filter(g => g.tags.some(t => (x.tags || []).includes(t))).sort((a, b) => b.score - a.score)[0] || null;
+}

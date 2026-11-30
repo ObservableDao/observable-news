@@ -13,7 +13,7 @@ import Time from '../../components/Time.astro';
 import Headline from '../../components/Headline.astro';
 import BiggerPicture from '../../components/BiggerPicture.astro';
 import Evidence from '../../components/Evidence.astro';
-import { snap, groups, item, source, library, sectionsById, othersLine, sourcesWord, typeWord, storyHref, type Group, type Item } from '../../lib/data';
+import { snap, groups, item, source, library, sectionsById, othersLine, sourcesWord, typeWord, storyHref, subjectById, subjectHref, type Group, type Item } from '../../lib/data';
 import { hm, zone, dayMonth, londonDay } from '../../lib/format';
 export function getStaticPaths() {
   return [...groups.values()].filter(g => g.page).map(g => ({ params: { id: g.id }, props: { g } }));
@@ -123,7 +123,7 @@ const verb = (it: Item, k: number) => {
 <p class="meta">From the Observable library. Each piece was reviewed by an editor; it explains the concept or the history and says nothing new about this story. It is linked here because its topic matches.</p>
 {defs.map((x: any) => <div class="attach"><span class="lib-label">Definition · reviewed {x.reviewedAt}</span><p class="body"><b class="c-ink w7">{x.term}:</b> {x.body.replace(/^Sample definition: /, 'Sample definition: ')}</p><span class="meta-s">Source: <a class="hl c-blu" href={x.reference.url} rel="noopener">{x.reference.title}</a>, {x.reference.publisher}</span></div>)}
 {bg && <div class="attach"><span class="lib-label">Explainer · reviewed {bg.reviewedAt}</span><a class="hl hD" href={`/library/${bg.id}/`}>{bg.title}</a><span class="meta-s">{bg.standfirst}</span></div>}
-{ctx && <div class="attach"><span class="lib-label k-kh">History &amp; Impact · reviewed {ctx.reviewedAt}</span><a class="hl hD" href={`/library/${ctx.id}/`}>{ctx.title}</a></div>}
+{ctx && <div class="attach"><span class="lib-label k-kh">History &amp; Impact · reviewed {ctx.reviewedAt}</span><a class="hl hD" href={`/library/${ctx.id}/`}>{ctx.title}</a>{ctx.subject && subjectById.get(ctx.subject) && <a class="meta-s hl k-kh w6" href={subjectHref(subjectById.get(ctx.subject)!)}>More {subjectById.get(ctx.subject)!.name} history</a>}</div>}
 </section>
 )}
 

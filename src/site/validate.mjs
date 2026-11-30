@@ -67,5 +67,25 @@ export function validateSnapshot(snap) {
     if (x.nextReviewAt && x.nextReviewAt < today) E(`library ${x.id}: past its re-review date`);
     if (snap.synthetic && /^(exp|hist)-/.test(x.id) && !/^Sample: /.test(x.title || '')) E(`library ${x.id}: synthetic title without "Sample:"`);
   }
+  // History & Impact: every piece is reviewed, referenced, dated and in exactly one subject;
+  // subjects list only real pieces, and an empty subject stays empty.
+  const lib = new Map(snap.library.map(x => [x.id, x]));
+  const inSubject = new Map();
+  for (const sub of snap.historySubjects || []) {
+    for (const id of sub.pieces) {
+      const x = lib.get(id);
+      if (!x || x.kind !== 'history') E(`history subject ${sub.id}: unknown piece ${id}`);
+      if (inSubject.has(id)) E(`history piece ${id} is in two subjects`);
+      inSubject.set(id, sub.id);
+    }
+    if (sub.featured && !sub.pieces.includes(sub.featured)) E(`history subject ${sub.id}: featured piece is not one of its pieces`);
+    if (!sub.pieces.length && sub.featured) E(`history subject ${sub.id}: featured piece in an empty subject`);
+  }
+  for (const x of snap.library.filter(x => x.kind === 'history')) {
+    if (!inSubject.has(x.id)) E(`history piece ${x.id}: in no subject`);
+    if (!Array.isArray(x.references) || !x.references.length) E(`history piece ${x.id}: no references`);
+    if (!Array.isArray(x.timeline) || x.timeline.some(t => !/^\d{3,4}$/.test(String(t.year)) || !t.text)) E(`history piece ${x.id}: malformed timeline`);
+    if (!x.year || !x.standfirst || !Array.isArray(x.body) || !x.body.length) E(`history piece ${x.id}: missing year, standfirst or body`);
+  }
   return errs;
 }

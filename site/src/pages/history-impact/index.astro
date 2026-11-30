@@ -6,7 +6,8 @@ import Base from '../../layouts/Base.astro';
 import Icon from '../../components/Icon.astro';
 import Headline from '../../components/Headline.astro';
 import Time from '../../components/Time.astro';
-import { snap, groups, item, sourcesWord } from '../../lib/data';
+import SubjectCard from '../../components/SubjectCard.astro';
+import { snap, groups, item, sourcesWord, historySubjects, subjectById, subjectHref } from '../../lib/data';
 const pieces = snap.library.filter(x => x.kind === 'history');
 const lead = snap.home.lead ? groups.get(snap.home.lead) : null;
 pieces.sort((a, b) => Number(!!lead && b.tags.some((t: string) => lead.tags.includes(t))) - Number(!!lead && a.tags.some((t: string) => lead.tags.includes(t))));
@@ -25,7 +26,7 @@ const nowFor = (x: any) => [...groups.values()].filter(g => g.page && g.tags.som
 <div class="grid hist-feature">
 <div class="giant k-kh hist-giant" aria-hidden="true">{F.year}</div>
 <article class="stack gap10">
-<span class="kk c-ink3">{lead && F.tags.some((t: string) => lead.tags.includes(t)) ? 'Long read · linked to today’s lead story' : `Long read · ${F.label}`}</span>
+<span class="kk c-ink3">{lead && F.tags.some((t: string) => lead.tags.includes(t)) ? 'Long read · linked to today’s lead story' : `Long read · ${F.label}`}{F.subject && subjectById.get(F.subject) ? <> · <a class="hl k-kh" href={subjectHref(subjectById.get(F.subject)!)}>{subjectById.get(F.subject)!.name}</a></> : null}</span>
 <h2 class="hA"><a class="hl" href={`/library/${F.id}/`}>{F.title}</a></h2>
 <p class="dek-s">{F.standfirst}</p>
 <span class="meta">Reviewed {F.reviewedAt} · {F.references.length} references</span>
@@ -36,14 +37,19 @@ const nowFor = (x: any) => [...groups.values()].filter(g => g.page && g.tags.som
 </div>
 </div>
 <main id="main" class="wrap page-pad stack gapsp">
+<section aria-labelledby="sb-h" class="stack">
+<div class="rule-hk"></div>
+<div class="sec-head pt10 pb6"><div><h2 id="sb-h" class="sech">Explore by subject</h2><span class="sub">Each subject holds only pieces an editor has written from references and reviewed. Some are still empty.</span></div></div>
+<ul class="subj-grid">{historySubjects.map(h => <SubjectCard h={h} />)}</ul>
+</section>
 <section aria-labelledby="tn-h" class="stack">
 <div class="rule-hk"></div>
 <div class="sec-head pt10 pb6"><div><h2 id="tn-h" class="sech">Then and now</h2><span class="sub">Each piece, paired with today’s coverage on the same topic.</span></div></div>
 <ul class="thennow">{pieces.map(x => { const g = nowFor(x); const t = x.timeline?.[0]; return (
 <li>
 <span class="y ser k-kh">{t?.year || x.year}</span>
-<div class="stack gap4"><span class="kk-s k-kh">Then</span><span class="body-s c-ink">{t?.text}</span><a class="hl w6 body-s" href={`/library/${x.id}/`}>{x.title}</a></div>
-<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in today’s news on this topic.</span>}</div>
+<div class="stack gap4"><span class="kk-s k-kh">Then · historical record</span><span class="body-s c-ink">{t?.text}</span><a class="hl w6 body-s" href={`/library/${x.id}/`}>{x.title}</a></div>
+<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now · current reporting</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in today’s news on this topic.</span>}</div>
 </li>
 ); })}</ul>
 </section>

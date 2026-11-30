@@ -306,6 +306,151 @@
       "reviewer": "Sample reviewer"
     },
     {
+      "id": "hist-carrington",
+      "kind": "history",
+      "section": "space",
+      "label": "Space · 1859",
+      "year": "1859",
+      "title": "Sample: The Carrington Event, and why forecasters still talk about it",
+      "standfirst": "Sample standfirst: the largest solar storm on record struck a world with telegraphs, not satellites. What would the same storm do now?",
+      "tags": [
+        "space-weather"
+      ],
+      "timeline": [
+        {
+          "year": "1859",
+          "text": "A solar storm disrupts telegraph systems across Europe and North America."
+        },
+        {
+          "year": "1989",
+          "text": "A geomagnetic storm causes a nine-hour blackout across Quebec."
+        },
+        {
+          "year": "2003",
+          "text": "The ‘Halloween storms’ disturb satellites and reroute flights."
+        }
+      ],
+      "body": [
+        "Sample text: in September 1859, astronomers saw a bright flare on the Sun. Within a day, telegraph lines sparked and some operators sent messages with their batteries disconnected.",
+        "Sample text: in March 1989, a smaller storm tripped protective equipment on the Quebec grid, and millions of people lost power for about nine hours.",
+        "Observable analysis (sample): the risk grows with what we put in its way. Each new satellite and long power line makes early warning more valuable, which is why missions that watch the solar wind keep getting funded."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: historical solar storms",
+          "publisher": "Fictional Space Agency",
+          "url": "https://fictional-space-agency.example/storms"
+        },
+        {
+          "title": "Sample reference: the 1989 grid failure",
+          "publisher": "Open Ledger",
+          "url": "https://open-ledger.example/1989"
+        }
+      ],
+      "reviewedAt": "2026-11-24",
+      "nextReviewAt": "2027-11-24",
+      "reviewer": "Sample reviewer",
+      "featured": true
+    },
+    {
+      "id": "hist-dartmouth",
+      "kind": "history",
+      "section": "ai",
+      "label": "AI · 1956",
+      "year": "1956",
+      "title": "Sample: The summer workshop that gave artificial intelligence its name",
+      "standfirst": "Sample standfirst: ten researchers, one proposal and a name that stuck. What they expected, and what took seventy years.",
+      "tags": [
+        "ai-models"
+      ],
+      "timeline": [
+        {
+          "year": "1950",
+          "text": "Alan Turing asks whether machines can think, and proposes a test."
+        },
+        {
+          "year": "1956",
+          "text": "The Dartmouth summer workshop gives the field its name."
+        },
+        {
+          "year": "1966",
+          "text": "ELIZA, an early chatbot, is published."
+        }
+      ],
+      "body": [
+        "Sample text: the proposal for the 1956 workshop at Dartmouth College used the phrase ‘artificial intelligence’ and predicted real progress within a summer.",
+        "Sample text: early programs proved theorems and played draughts. Talking to a computer in plain language arrived in a very limited form with ELIZA in 1966.",
+        "Observable analysis (sample): the field’s founding confidence set a pattern of bold forecasts followed by slower progress, which is worth remembering when reading claims about today’s models."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: the 1955 workshop proposal",
+          "publisher": "Prototype Press",
+          "url": "https://prototype-press.example/dartmouth"
+        },
+        {
+          "title": "Sample reference: Turing’s 1950 paper, explained",
+          "publisher": "Open Ledger",
+          "url": "https://open-ledger.example/turing"
+        }
+      ],
+      "reviewedAt": "2026-11-18",
+      "nextReviewAt": "2027-11-18",
+      "reviewer": "Sample reviewer",
+      "featured": true
+    },
+    {
+      "id": "hist-ai-winters",
+      "kind": "history",
+      "section": "ai",
+      "label": "AI · 1973 to 1997",
+      "year": "1973",
+      "title": "Sample: Two AI winters, and what they say about today’s spending",
+      "standfirst": "Sample standfirst: funding for AI has collapsed twice. The reasons were different each time.",
+      "tags": [
+        "ai-models",
+        "ai-rules"
+      ],
+      "timeline": [
+        {
+          "year": "1973",
+          "text": "The Lighthill report leads the UK to cut most AI research funding."
+        },
+        {
+          "year": "1987",
+          "text": "The market for specialised AI computers collapses."
+        },
+        {
+          "year": "1997",
+          "text": "Deep Blue beats the world chess champion, Garry Kasparov."
+        },
+        {
+          "year": "2012",
+          "text": "A neural network wins the ImageNet image-recognition contest by a wide margin."
+        }
+      ],
+      "body": [
+        "Sample text: in 1973 a report for the UK government concluded that AI had not met its promises, and most public funding stopped.",
+        "Sample text: a second slump followed in the late 1980s, when the market for specialised AI hardware collapsed.",
+        "Observable analysis (sample): both winters followed promises that ran ahead of results. Today’s spending is on a far larger scale, so the useful question is which claims are demonstrated, which is what the AI desk’s evidence ratings track."
+      ],
+      "references": [
+        {
+          "title": "Sample reference: the Lighthill report",
+          "publisher": "Open Ledger",
+          "url": "https://open-ledger.example/lighthill"
+        },
+        {
+          "title": "Sample reference: a history of AI funding",
+          "publisher": "Prototype Press",
+          "url": "https://prototype-press.example/ai-funding"
+        }
+      ],
+      "reviewedAt": "2026-11-20",
+      "nextReviewAt": "2027-11-20",
+      "reviewer": "Sample reviewer"
+    },
+    {
       "id": "bp-observatory",
       "kind": "bigger-picture",
       "forUrl": "https://example-wire.example/news/2026/11/the-deep-space-observatory-built-to-warn-of-solar-storms-is",

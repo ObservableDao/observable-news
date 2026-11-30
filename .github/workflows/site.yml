@@ -6,6 +6,9 @@ name: site
 # no schedule. Pull requests and manual runs only.
 on:
   pull_request:
+    # "labeled" lets a maintainer add the log-screenshots label to print the History &
+    # Impact screenshots in the log for one run; without the label nothing is printed.
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'site/**'
       - 'src/**'
@@ -49,7 +52,14 @@ jobs:
       - name: Check the built site
         run: node scripts/check-dist.mjs dist --json dist-report.json
       - name: Browser checks and screenshots
-        run: node scripts/browser-checks.mjs --shots shots --log-shots
+        env:
+          LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'history' || '' }}
+        run: |
+          if [ -n "$LOG_SHOTS" ]; then
+            node scripts/browser-checks.mjs --shots shots --log-shots "$LOG_SHOTS"
+          else
+            node scripts/browser-checks.mjs --shots shots
+          fi
       - name: Keep the preview, screenshots and reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

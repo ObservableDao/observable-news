@@ -117,3 +117,34 @@ test('M10 library: only reviewed items inside their review dates are used; edito
   assert.equal(bp.id, snap.home.lead, 'The Bigger Picture attaches to the lead story group');
   assert.equal(snap.items.filter(i => i.evidence).length, 2);
 });
+
+test('M11 History & Impact subjects come from the taxonomy: every reviewed piece in exactly one subject, empty subjects stay empty', () => {
+  const ids = snap.historySubjects.map(h => h.id);
+  assert.deepEqual(ids, ['space', 'ai', 'politics-government', 'economy-business', 'science-technology', 'defence-aerospace', 'world-affairs']);
+  const hist = snap.library.filter(x => x.kind === 'history');
+  assert.equal(snap.historySubjects.flatMap(h => h.pieces).length, hist.length);
+  for (const x of hist) {
+    const sub = snap.historySubjects.find(h => h.pieces.includes(x.id));
+    assert.ok(sub && sub.sections.includes(x.section), `${x.id} sits in the subject holding its section`);
+  }
+  for (const h of snap.historySubjects.filter(h => !h.pieces.length)) assert.equal(h.featured, null, `${h.id} has no invented featured piece`);
+  assert.equal(snap.historySubjects.find(h => h.id === 'space').featured, 'hist-carrington', 'an editor-marked piece is featured');
+  const tax = JSON.parse(readFileSync(new URL('../config/taxonomy.json', import.meta.url)));
+  tax.historySubjects.list[1].sections.push('space');
+  assert.throws(() => loadTaxonomy(tax), /in two history subjects/);
+});
+
+test('M12 the validator rejects unreferenced, unreviewed or invented history content', () => {
+  const bad = f => { const s = structuredClone(snap); f(s); return validateSnapshot(s); };
+  assert.ok(bad(s => { s.library.find(x => x.kind === 'history').references = []; }).some(e => /no references/.test(e)));
+  assert.ok(bad(s => { s.historySubjects.find(h => h.id === 'defence-aerospace').pieces.push('hist-invented'); }).some(e => /unknown piece hist-invented/.test(e)));
+  assert.ok(bad(s => { s.historySubjects.find(h => h.id === 'defence-aerospace').featured = 'hist-launches'; }).some(e => /featured/.test(e)));
+  assert.ok(bad(s => { s.library.find(x => x.kind === 'history').timeline.push({ year: 'soon', text: '' }); }).some(e => /malformed timeline/.test(e)));
+});
+
+test('M13 a piece past its re-review date leaves its subject instead of being shown', async () => {
+  const lib = JSON.parse(readFileSync(new URL('../fixtures/site/library.json', import.meta.url)));
+  const x = lib.items.find(i => i.id === 'hist-bretton-woods'); x.nextReviewAt = '2026-01-01';
+  const kept = usableLibrary(lib, Date.parse(W.NOW));
+  assert.ok(!kept.some(i => i.id === 'hist-bretton-woods'));
+});

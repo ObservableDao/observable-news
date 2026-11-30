@@ -1,0 +1,110 @@
+---
+// A History & Impact subject (shared R4 layout for every subject): featured
+// piece, a timeline drawn from reviewed pieces, the pieces themselves, Then and
+// now, and current reporting in the subject's sections. A subject without
+// reviewed pieces says so; it is never filled with generated text.
+import Base from '../../../layouts/Base.astro';
+import Icon from '../../../components/Icon.astro';
+import Headline from '../../../components/Headline.astro';
+import Time from '../../../components/Time.astro';
+import HistoryTimeline from '../../../components/HistoryTimeline.astro';
+import SubjectCard from '../../../components/SubjectCard.astro';
+import { snap, item, library, historySubjects, piecesOf, yearSpan, currentFor, nowForPiece, sectionsById, sourcesWord, type HistorySubject } from '../../../lib/data';
+export function getStaticPaths() { return historySubjects.map(h => ({ params: { subject: h.id }, props: { h } })); }
+const { h } = Astro.props as { h: HistorySubject };
+const pieces = piecesOf(h);
+const F = h.featured ? library.get(h.featured)! : null;
+const span = yearSpan(h);
+const current = currentFor(h, 4);
+const others = historySubjects.filter(x => x.id !== h.id);
+const secNames = h.sections.map(id => sectionsById.get(id)).filter(Boolean);
+const featuredNow = F ? nowForPiece(F) : null;
+---
+<Base title={`${h.name} · History & Impact`} section="history-impact" description={`History & Impact: ${h.dek}`}>
+<div class="nameplate np-hist">
+<div class="wrap band-hist-in">
+<div class="rule-hk"></div>
+<nav aria-label="Breadcrumb" class="kk hist-crumb"><a class="hl k-kh" href="/history-impact/">History &amp; Impact</a><span class="c-ink3" aria-hidden="true"> / </span><span class="c-ink3" aria-current="page">{h.name}</span></nav>
+<div class="grid g-name hist-np">
+<h1 class="h1p k-kh hist-title">{h.name}</h1>
+<div class="stack gap6"><p class="dek">{h.dek}</p><span class="meta">{pieces.length ? `${pieces.length} reviewed piece${pieces.length === 1 ? '' : 's'}${span ? ` · ${span}` : ''}` : 'No reviewed pieces yet'} · related news sections: {secNames.map((s, i) => <>{i ? ', ' : ''}<a class="hl c-ink2" href={`/${s!.id}/`}>{s!.name}</a></>)}</span></div>
+</div>
+{F && (
+<div class="grid hist-feature">
+<div class="giant k-kh hist-giant" aria-hidden="true">{F.year}</div>
+<article class="stack gap10">
+<span class="kk c-ink3">Featured · {F.label}</span>
+<h2 class="hA"><a class="hl" href={`/library/${F.id}/`}>{F.title}</a></h2>
+<p class="dek-s">{F.standfirst}</p>
+<span class="meta">Reviewed {F.reviewedAt} · {F.references.length} references{snap.synthetic ? ' · sample piece' : ''}</span>
+<a class="lnk" href={`/library/${F.id}/`}><span class="hl">Read the long read</span><Icon name="arrow" size={16} /></a>
+</article>
+</div>
+)}
+</div>
+</div>
+
+<main id="main" class="wrap page-pad stack gapsp" data-pagefind-body>
+{pieces.length > 0 ? (
+<div class="grid g-84">
+<div class="stack gapsp min0">
+<HistoryTimeline pieces={pieces} now={featuredNow} />
+<section aria-labelledby="pc-h" class="stack">
+<div class="rule-hk"></div>
+<div class="sec-head pt10 pb6"><div><h2 id="pc-h" class="sech">Reviewed pieces</h2><span class="sub">Written by an editor from the references listed in each piece, then reviewed.</span></div></div>
+<ul class="hpieces">{pieces.map(x => (
+<li><span class="y ser k-kh">{x.year}</span><div class="stack gap4"><span class="kk-s k-kh">{x.label}</span><a class="hl hC" href={`/library/${x.id}/`}>{x.title}</a><p class="body-s">{x.standfirst}</p><span class="meta-s">Reviewed {x.reviewedAt} · {x.references.length} reference{x.references.length === 1 ? '' : 's'}{snap.synthetic ? ' · sample piece' : ''}</span></div></li>
+))}</ul>
+</section>
+<section aria-labelledby="tn-h" class="stack">
+<div class="rule-hk"></div>
+<div class="sec-head pt10 pb6"><div><h2 id="tn-h" class="sech">Then and now</h2><span class="sub">Each piece beside today’s reporting on the same topic. The “now” side is the publishers’ reporting, not ours.</span></div></div>
+<ul class="thennow">{pieces.map(x => { const g = nowForPiece(x); const t = x.timeline?.[0]; return (
+<li><span class="y ser k-kh">{t?.year || x.year}</span>
+<div class="stack gap4"><span class="kk-s k-kh">Then · historical record</span><span class="body-s c-ink">{t?.text}</span><a class="hl w6 body-s" href={`/library/${x.id}/`}>{x.title}</a></div>
+<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now · current reporting</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in today’s news on this topic.</span>}</div>
+</li>); })}</ul>
+</section>
+</div>
+<aside class="cr aside" aria-label={`${h.name}: current reporting and other subjects`}>
+<section class="stack" aria-labelledby="cn-h">
+<h2 id="cn-h" class="kk c-ink3 mb4">In the news now</h2>
+<p class="meta-s mb6">Current reporting in {secNames.map(s => s!.name).join(' and ')}. These are publishers’ headlines; History &amp; Impact adds background, not news.</p>
+{current.length ? <ul class="rel">{current.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></li>)}</ul> : <p class="body-s">Nothing current in these sections.</p>}
+</section>
+<nav class="stack" aria-labelledby="os-h"><h2 id="os-h" class="kk c-ink3 mb4">Other subjects</h2><ul class="subj-list">{others.map(o => <SubjectCard h={o} />)}</ul></nav>
+</aside>
+</div>
+) : (
+<div class="grid g-84">
+<section aria-labelledby="em-h" class="stack gap14 min0 hist-empty">
+<div class="rule-hk"></div>
+<span class="kk c-ink3 pt4">Not yet published</span>
+<h2 id="em-h" class="sech">No {h.name} pieces have been reviewed yet</h2>
+<p class="body">A History &amp; Impact piece is published only after an editor has written it from referenced sources and reviewed it. None on {h.name} has passed review, so this page stays empty instead of being filled with generated text.</p>
+<p class="body">When the first piece is reviewed, it will appear here with its timeline, its references and links to today’s reporting.</p>
+<ol class="tl tl-hub tl-empty" aria-label="Timeline, empty"><li><span class="y">—</span><span class="body-s c-ink3">No entries yet. Entries come only from reviewed pieces.</span></li></ol>
+<a class="lnk k-kh" href="/history-impact/"><span class="hl">Back to all subjects</span><Icon name="arrow" size={16} /></a>
+</section>
+<aside class="cr aside" aria-label={`${h.name}: current reporting and other subjects`}>
+<section class="stack" aria-labelledby="cn-h">
+<h2 id="cn-h" class="kk c-ink3 mb4">Meanwhile, in the news</h2>
+<p class="meta-s mb6">Current reporting in {secNames.map(s => s!.name).join(' and ')}: publishers’ headlines.</p>
+{current.length ? <ul class="rel">{current.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></li>)}</ul> : <p class="body-s">Nothing current in these sections.</p>}
+<div class="row gap16 mt8">{secNames.map(s => <a class="lnk c-blu" href={`/${s!.id}/`}><span class="hl">{s!.name}</span><Icon name="arrow" size={14} /></a>)}</div>
+</section>
+<nav class="stack" aria-labelledby="os-h"><h2 id="os-h" class="kk c-ink3 mb4">Subjects with pieces</h2><ul class="subj-list">{others.filter(o => o.pieces.length).map(o => <SubjectCard h={o} />)}</ul></nav>
+</aside>
+</div>
+)}
+<section aria-labelledby="hw-h" class="prose">
+<h2 id="hw-h">How to read History &amp; Impact</h2>
+<ul>
+<li><strong>Historical record</strong>: the timelines and the main text of each piece. Every statement rests on the references listed at the end of the piece.</li>
+<li><strong>Observable analysis</strong>: interpretation, always labelled as such inside a piece.</li>
+<li><strong>Current reporting</strong>: today’s headlines in the “Now” column, in the publishers’ own words and linked to them.</li>
+</ul>
+{snap.synthetic && <p>This preview uses sample pieces written to show the format. Their references are placeholders, so they have not been through real editorial review.</p>}
+</section>
+</main>
+</Base>

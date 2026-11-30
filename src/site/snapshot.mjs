@@ -54,7 +54,16 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
   const groupsById = new Map(groups.map(g => [g.id, g]));
 
   // 3. Reviewed library and editorial attachments.
-  const lib = usableLibrary(library, now);
+  const lib = usableLibrary(library, now).map(x => ({ ...x }));
+  // History & Impact: each reviewed piece belongs to the subject that holds its section.
+  for (const x of lib) if (x.kind === 'history') x.subject = T.subjectOfSection.get(x.section) ?? null;
+  const yearOf = x => parseInt(x.year, 10) || 0;
+  const historySubjects = T.subjects.map(sub => {
+    const pieces = lib.filter(x => x.kind === 'history' && x.subject === sub.id).sort((a, b) => yearOf(a) - yearOf(b) || a.id.localeCompare(b.id));
+    // Featured: the piece an editor marked, otherwise the most recently reviewed. Never generated.
+    const featured = pieces.find(x => x.featured) || [...pieces].sort((a, b) => (b.reviewedAt < a.reviewedAt ? -1 : b.reviewedAt > a.reviewedAt ? 1 : a.id.localeCompare(b.id)))[0] || null;
+    return { id: sub.id, name: sub.name, short: sub.short || sub.name, sections: sub.sections, dek: sub.dek, pieces: pieces.map(x => x.id), featured: featured ? featured.id : null };
+  });
   const libById = new Map(lib.map(x => [x.id, x]));
   const byUrl = new Map(items.map(i => [i.url, i]));
   for (const x of lib) {
@@ -119,7 +128,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     launchSections: T.launchSections,
     tags: T.tags.map(t => ({ id: t.id, label: t.label })),
     sources: register.sources.filter(s => ok(s, 'headline')).map(s => ({ id: s.id, name: s.name, ownerGroup: s.ownerGroup, sourceType: s.sourceType, typeLabel: s.typeLabel || null, homepage: s.homepage, excerpt: ok(s, 'excerpt'), images: ok(s, 'images'), licence: s.licence || null })),
-    items, groups, home, latest, sectionIndex, editions, library: lib, health,
+    items, groups, home, latest, sectionIndex, editions, library: lib, historySubjects, health,
     counts: { items: items.length, groups: groups.length, pages: groups.filter(g => g.page).length, hidden },
   };
 }

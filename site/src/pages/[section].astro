@@ -11,7 +11,7 @@ import Evidence from '../components/Evidence.astro';
 import SaveButton from '../components/SaveButton.astro';
 import Time from '../components/Time.astro';
 import Icon from '../components/Icon.astro';
-import { newsSections, inSection, snap, item, group, library, storyHref, othersLine, sourcesWord, source, NOW } from '../lib/data';
+import { newsSections, inSection, snap, item, group, library, storyHref, othersLine, sourcesWord, source, NOW, subjectForSection, subjectHref, piecesOf } from '../lib/data';
 import { hm } from '../lib/format';
 export function getStaticPaths() {
   return newsSections.map(s => ({ params: { section: s.id }, props: { s } }));
@@ -31,6 +31,8 @@ const terms = isAI ? snap.library.filter(x => x.kind === 'definition' && /ai|mod
 const explainers = snap.library.filter(x => x.kind === 'explainer' && x.section === s.id);
 const launch = s.launch ? snap.launchSections[s.launch] : null;
 const last = idx.groups.length ? group(idx.groups[0]).lastSeen : null;
+const hsub = subjectForSection(s.id);
+const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedAt ? 1 : -1)).slice(0, 2) : [];
 ---
 <Base title={s.name} section={s.id} description={`${s.name}: ${s.dek}`}>
 {isAI ? (
@@ -87,6 +89,18 @@ const last = idx.groups.length ? group(idx.groups[0]).lastSeen : null;
 </div>
 <div class="stack gap26 min0">
 <FeedAside section={s.id} />
+{hsub && (
+<aside class="cr aside hist-ctx" aria-labelledby="hc-h">
+<section class="stack gap6 bc-kh">
+<div class="rule-k"></div>
+<h2 id="hc-h" class="kk k-kh pt4">From History &amp; Impact</h2>
+{hpieces.length ? (
+<ul class="rel">{hpieces.map(x => <li><span class="kk-s c-ink3">{x.label}</span><a class="hl hD" href={`/library/${x.id}/`}>{x.title}</a><span class="meta-s">Reviewed {x.reviewedAt}</span></li>)}</ul>
+) : <p class="body-s">No reviewed {hsub.name} pieces yet.</p>}
+<a class="lnk k-kh" href={subjectHref(hsub)}><span class="hl">{hsub.name} history{hpieces.length ? ': timeline and all pieces' : ''}</span><Icon name="arrow" size={16} /></a>
+</section>
+</aside>
+)}
 {(explainers.length > 0 || terms.length > 0) && (
 <aside class="cr aside" aria-label="Background">
 {explainers.length > 0 && <section class="stack" aria-labelledby="bg-h"><h2 id="bg-h" class="kk c-ink3 mb4">Background</h2><ul class="rel">{explainers.map(x => <li><span class="lib-label">From the Observable library · reviewed {x.reviewedAt}</span><a class="hl hD" href={`/library/${x.id}/`}>{x.title}</a></li>)}</ul></section>}

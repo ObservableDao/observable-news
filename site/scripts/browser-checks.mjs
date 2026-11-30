@@ -5,7 +5,9 @@
 //  * no sideways scrolling at any width (R4: "No sideways scrolling anywhere")
 //  * behaviour: Menu dialog focus handling, Save, Follow with "My topics", theme, search
 //  * page weight and timings, and screenshots for visual review
-// Usage: node scripts/browser-checks.mjs [--shots dir] [--log-shots] [--quick]
+// Usage: node scripts/browser-checks.mjs [--shots dir] [--log-shots <name filter>] [--quick]
+//   Screenshots go to --shots (uploaded as a workflow artifact). --log-shots also prints the
+//   screenshots whose name contains the filter as base64; it is off unless asked for.
 // Uses the Chrome already installed on the machine (GitHub runners have it).
 import { chromium } from 'playwright-core';
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
@@ -14,7 +16,8 @@ import { serve } from './serve.mjs';
 
 const args = process.argv.slice(2);
 const shotsDir = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
-const logShots = args.includes('--log-shots');
+const logShots = args.includes('--log-shots') ? (args[args.indexOf('--log-shots') + 1] || '') : null;
+const shouldLog = f => logShots !== null && f.includes(logShots);
 const quick = args.includes('--quick');
 const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -23,7 +26,7 @@ const snap = JSON.parse(readFileSync('src/data/snapshot.json', 'utf8'));
 const leadStory = `/story/${snap.home.lead}/`;
 const olderEdition = snap.editions.map(e => e.date).sort().reverse()[1];
 const PAGES = ['/', '/latest/', '/uk/', '/world/', '/business/', '/technology/', '/ai/', '/science/', '/space/', leadStory, '/briefing/', olderEdition ? `/briefing/${olderEdition}/` : null,
-  '/explore/', '/search/?q=observatory', '/library/hist-launches/', '/history-impact/', '/about/', '/about/sources/', '/status/', '/no-such-page/'].filter(Boolean);
+  '/explore/', '/search/?q=observatory', '/library/hist-launches/', '/history-impact/', '/history-impact/space/', '/history-impact/ai/', '/history-impact/defence-aerospace/', '/about/', '/about/sources/', '/status/', '/no-such-page/'].filter(Boolean);
 const VIEWS = { desktop: { width: 1440, height: 900 }, tablet: { width: 1024, height: 800 }, phone: { width: 390, height: 844 } };
 const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
 
@@ -153,10 +156,10 @@ await check('Pages work without JavaScript', async () => {
 // ---------- screenshots ----------
 if (shotsDir) {
   mkdirSync(shotsDir, { recursive: true });
-  const SHOTS = [['home', '/'], ['latest', '/latest/'], ['story', leadStory], ['briefing', '/briefing/'], ['section-uk', '/uk/'], ['ai', '/ai/'], ['history', '/history-impact/'], ['explore', '/explore/'], ['library', '/library/hist-launches/'], ['sources', '/about/sources/']];
+  const SHOTS = [['home', '/'], ['latest', '/latest/'], ['story', leadStory], ['briefing', '/briefing/'], ['section-uk', '/uk/'], ['ai', '/ai/'], ['history', '/history-impact/'], ['history-space', '/history-impact/space/'], ['history-ai', '/history-impact/ai/'], ['history-empty', '/history-impact/defence-aerospace/'], ['history-piece', '/library/hist-carrington/'], ['explore', '/explore/'], ['library', '/library/hist-launches/'], ['sources', '/about/sources/']];
   const combos = [['desktop', 'light'], ['phone', 'light'], ['desktop', 'dark'], ['phone', 'dark'], ['tablet', 'light']];
   for (const [name, path] of SHOTS) for (const [view, theme] of combos) {
-    if ((theme === 'dark' || view === 'tablet') && !['home', 'story', 'briefing', 'latest'].includes(name)) continue;
+    if ((theme === 'dark' || view === 'tablet') && !['home', 'story', 'briefing', 'latest', 'history', 'history-space'].includes(name)) continue;
     const { ctx, page } = await open(path, view, theme, { bypassCSP: true });   // screenshots only: un-stick bars for full-page captures
     await page.addStyleTag({ content: '.tabbar{position:static!important}.secbar,.mhead{position:static!important}' });
     // Capture every image in full-page shots: switch lazy images to eager, scroll once so
@@ -175,14 +178,14 @@ if (shotsDir) {
     const file = `${shotsDir}/${name}-${view}-${theme}.jpg`;
     await page.screenshot({ path: file, fullPage: true, type: 'jpeg', quality: 72 });
     results.shots.push(file);
-    if (logShots) console.log(`SHOT ${file.split('/').pop()} ${readFileSync(file).toString('base64')}`);
+    if (shouldLog(file.split('/').pop())) console.log(`SHOT ${file.split('/').pop()} ${readFileSync(file).toString('base64')}`);
     if (name === 'home' && view !== 'tablet') {
       await page.click(view === 'desktop' ? '#rail-menu' : '#top-menu');
       await page.waitForSelector('#menu:not([hidden])');
       const mf = `${shotsDir}/menu-${view}-${theme}.jpg`;
       await page.screenshot({ path: mf, type: 'jpeg', quality: 72 });
       results.shots.push(mf);
-      if (logShots) console.log(`SHOT ${mf.split('/').pop()} ${readFileSync(mf).toString('base64')}`);
+      if (shouldLog(mf.split('/').pop())) console.log(`SHOT ${mf.split('/').pop()} ${readFileSync(mf).toString('base64')}`);
     }
     await ctx.close();
   }

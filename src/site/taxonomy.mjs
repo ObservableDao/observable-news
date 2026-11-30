@@ -6,7 +6,15 @@ export function loadTaxonomy(tax) {
   const byId = new Map(sections.map(s => [s.id, s]));
   const byCategory = new Map();
   for (const s of sections) for (const c of s.categories || []) byCategory.set(c.toLowerCase(), s.id);
-  return { ...tax, sections, byId, byCategory };
+  // History & Impact subjects are sets of sections, so a piece's section decides its subject.
+  const subjects = (tax.historySubjects && tax.historySubjects.list) || [];
+  const subjectOfSection = new Map();
+  for (const sub of subjects) for (const sec of sub.sections) {
+    if (!byId.has(sec)) throw new Error(`history subject ${sub.id} names unknown section ${sec}`);
+    if (subjectOfSection.has(sec)) throw new Error(`section ${sec} is in two history subjects`);
+    subjectOfSection.set(sec, sub.id);
+  }
+  return { ...tax, sections, byId, byCategory, subjects, subjectOfSection };
 }
 
 const norm = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' -]+/g, ' ').replace(/-/g, ' ').replace(/\s+/g, ' ').trim();

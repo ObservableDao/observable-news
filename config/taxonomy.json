@@ -323,6 +323,82 @@
         "waiting time",
         "waiting list"
       ]
+    },
+    {
+      "id": "ai-models",
+      "label": "AI models",
+      "patterns": [
+        "open model",
+        "ai model",
+        "language model",
+        "data centre"
+      ]
     }
-  ]
+  ],
+  "historySubjects": {
+    "_comment": "History & Impact subjects. Each one is a set of the sections above, so a reviewed piece's existing 'section' decides its subject and no second category is kept. A section belongs to at most one subject.",
+    "list": [
+      {
+        "id": "space",
+        "name": "Space",
+        "sections": [
+          "space"
+        ],
+        "dek": "Launches, missions and the science of the sky, and how each one changed life on the ground."
+      },
+      {
+        "id": "ai",
+        "name": "Artificial Intelligence",
+        "short": "AI",
+        "sections": [
+          "ai"
+        ],
+        "dek": "From the first thinking-machine papers to today’s models: the booms, the winters and the rules."
+      },
+      {
+        "id": "politics-government",
+        "name": "Politics & Government",
+        "sections": [
+          "politics",
+          "uk"
+        ],
+        "dek": "Parliaments, elections and reforms, and the decisions that still shape how the country is run."
+      },
+      {
+        "id": "economy-business",
+        "name": "Economy & Business",
+        "sections": [
+          "economy",
+          "business"
+        ],
+        "dek": "Prices, crashes, industries and trade, and the habits each crisis left behind."
+      },
+      {
+        "id": "science-technology",
+        "name": "Science & Technology",
+        "sections": [
+          "science",
+          "technology"
+        ],
+        "dek": "Discoveries, inventions and networks, and how long they took to reach everyday life."
+      },
+      {
+        "id": "defence-aerospace",
+        "name": "Defence & Aerospace",
+        "sections": [
+          "defence",
+          "aerospace"
+        ],
+        "dek": "Wars, alliances, aircraft and engines, and the programmes behind today’s procurement decisions."
+      },
+      {
+        "id": "world-affairs",
+        "name": "World Affairs",
+        "sections": [
+          "world"
+        ],
+        "dek": "Treaties, institutions and turning points that set the rules today’s diplomacy argues about."
+      }
+    ]
+  }
 }
