@@ -20,4 +20,4 @@ const line = (c) => {
 console.log('By published licence or terms:'); line(byLicence);
 console.log('\nWith archived evidence (strict M0 gate):'); line(withEvidence);
 console.log('\nWith archived evidence and an active feed (usefulness check):'); line(active);
-console.log(`\nPending headline rights (outreach): ${byLicence.pending.join(', ')}`);
+console.log(`\nPending headline rights: ${byLicence.pending.join(', ')}`);

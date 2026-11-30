@@ -64,7 +64,7 @@ Full evidence is in `config/source-candidates.json`. Summary by section:
 | Defence and aerospace | EASA | Reproduction authorised with source acknowledgement, "except where otherwise stated"; RSS feeds exist | terms found, needs archive |
 | | NATO | RSS page invites site use with attribution; a second NATO page speaks of "Fair Use"; Disclaimer unread | needs clarification |
 | | US DoD news | US-government works generally not copyrightable, but evidence is from sibling sites and domains are changing | needs clarification |
-| | MOD news (GOV.UK) | MOD has a separate News / Editorial Licence alongside the OGL | needs clarification (**affects the registered gov-uk entry**) |
+| | MOD news (GOV.UK) | MOD has a separate, editorial-only News / Editorial Licence; its text is only said "may be" under the OGL | needs clarification (**affects the registered gov-uk entry**; see `MOD-LICENCE-ANALYSIS.md`) |
 | | Dstl | OGL v3.0 for cleared material, via GOV.UK | terms found, needs archive |
 | | CAA | CAA owns copyright; other use needs its approval | restrictive, permission needed |
 | | UK Defence Journal | No reuse terms found; appears to publish regularly | no terms found, permission needed |
@@ -75,17 +75,24 @@ Full evidence is in `config/source-candidates.json`. Summary by section:
 | | Public Health Scotland | OGL v3.0 for public-task information | terms found, needs archive |
 | | EachOther | Invites sharing "under Creative Commons"; licence variant unseen | terms found, needs archive |
 | | The Ferret, Bristol Cable | No licence page surfaced | no terms found |
+| Science / space | ESO | CC BY 4.0 for press-release text, images and captions; other text excluded | terms found, needs archive |
+| Aviation | AAIB (GOV.UK) | Crown copyright notice and the general GOV.UK OGL statement; no AAIB-specific line read; same owner as `gov-uk` | needs clarification |
+| UK / defence | Declassified UK | Independent UK foreign and military policy reporting; no licence page surfaced | no terms found, permission needed |
+| UK | CREST (security research) | CC BY-NC-SA 4.0, but systematic republication needs a request | needs clarification |
+| World | Meduza (English) | 2022 announcement of CC licensing for war-in-Ukraine coverage; variant and currency unseen | needs clarification |
 | World / UK | Wikinews | CC BY (English edition moved to 4.0 in December 2024 per its RfC) | terms found, needs archive |
 | | Creative Commons Open Newswire | Consolidated feed of republishable articles; each keeps its own licence | needs clarification |
 | | BBC News RSS | Only old or secondary sources found | terms unverified |
 
+Searched with nothing usable surfaced (no candidate added, no inference drawn): Bellingcat's reuse terms (results were another organisation's), and Byline Times' republishing policy. That is a gap in the search, not evidence that either has no terms.
+
 ### Two things to act on
 
-1. **The registered `gov-uk` entry may over-claim for MOD items.** It rests on the OGL applying to all GOV.UK news "except where otherwise
-   stated". MOD publishes a separate News / Editorial Licence for journalistic material it originates. If MOD items in the GOV.UK Atom feed
-   carry that licence rather than the OGL, the register's basis does not cover them. I did not change the entry: the editorial licence's terms
-   were not read in full, and the fix (an exclusion rule for MOD-originated items, or a pending flag) belongs in the attribution and
-   integrity PR, which already handles per-item licence differences.
+1. **The registered `gov-uk` entry may over-claim for MOD items, beyond headline and link.** The evidence for the OGL on MOD news text is general (the
+   GOV.UK footer and terms), and MOD's own licensing page says only that its text "may be available" under the OGL. MOD's separate News / Editorial Licence
+   is editorial-only, forbids alteration and is silent on automated use, so it supports none of Observable's uses. Full analysis and a fail-closed
+   recommendation (headline and link only for MOD items, with unknown organisation failing closed) are in `MOD-LICENCE-ANALYSIS.md`. The register entry is
+   unchanged pending approval; the item-level profile belongs in the attribution and integrity PR.
 2. **The unregistered section has the least open-licence supply.** Defence news that is both useful and UK-specific comes mainly from commercial
    outlets (UK Defence Journal, Forces News) with no published reuse terms, so it needs written permission. Open-licence material is
    institutional (EASA, NATO, US DoD, Dstl) and covers announcements, not independent reporting. That is fine for a briefing, but it should
@@ -111,6 +118,6 @@ Full evidence is in `config/source-candidates.json`. Summary by section:
 ## Next steps (all need Dream's approval; none taken)
 
 1. Run the audit workflow against the candidates marked "terms found, needs archive" to archive pages and verify feeds. Free tier, read-only.
-2. Resolve the MOD / gov-uk question in the attribution PR.
-3. Decide whether to approve the revised outreach drafts (`OUTREACH-DRAFTS.md`) for sending, in the previously approved order. They are unsent.
+2. Approve or amend the MOD interim restriction in `MOD-LICENCE-ANALYSIS.md`; build the item-level profile in the attribution and integrity PR.
+3. Decide whether to approve the revised outreach drafts for sending, in the previously approved order. They are unsent and held in the private desk repository (PR 4), not here; the generic template is `PERMISSION-REQUEST-TEMPLATE.md`.
 4. Approve the `evaluate` right proposal (PR #15) so that evaluation permission can be recorded at all.

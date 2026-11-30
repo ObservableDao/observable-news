@@ -48,12 +48,19 @@ test('S13 the strict gate counts only sources with archived terms', () => {
 });
 
 test('S14 the M0 verdict from the committed register (after the live check and the Tech Policy Press review)', () => {
-  const legal = coverage(REAL), strict = coverage(REAL, { strict: true }), active = coverage(REAL, { strict: true, operational: true });
+  const asOf = '2026-11-30';
+  const legal = coverage(REAL), strict = coverage(REAL, { strict: true }), active = coverage(REAL, { strict: true, operational: true, asOf });
   assert.equal(legal.independent.organisations, 3, 'Global Voices, Mongabay, Liberty Investigates');
   assert.equal(legal.independent.meets, false, 'two short of the 5 required');
   assert.deepEqual(legal.sectionsMeeting, ['uk', 'world', 'science-space']);
   assert.equal(strict.independent.organisations, 3);
-  assert.equal(active.independent.organisations, 2, 'Liberty Investigates has not published to its feed since 2020');
+  // Activity needs a recent check AND a newest-item date inside the 30-day window. Two independent sources carry both
+  // (newest items transcribed from the 2026-11-28 live check); Liberty Investigates is stale and Tech Policy Press has no
+  // confirmed headline right. Nothing is counted on a recorded status alone.
+  assert.equal(active.independent.organisations, 2, 'Global Voices and Mongabay');
+  assert.equal(active.asOf, asOf);
+  // The same record ten days later: the verification is older than the 7-day limit, so it is historical, not active.
+  assert.equal(coverage(REAL, { strict: true, operational: true, asOf: '2026-12-10' }).independent.organisations, 0, 'a stale check does not establish readiness');
   for (const c of [legal, strict, active]) assert.equal(c.gate, 'not-met');
 });
 

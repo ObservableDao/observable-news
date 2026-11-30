@@ -94,7 +94,8 @@
       "operational": {
         "status": "active",
         "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27"
+        "note": "registered feed; newest item 2026-11-27",
+        "newestItemAt": "2026-11-27"
       }
     },
     {
@@ -179,7 +180,8 @@
       "operational": {
         "status": "active",
         "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27"
+        "note": "registered feed; newest item 2026-11-27",
+        "newestItemAt": "2026-11-27"
       }
     },
     {
@@ -1545,7 +1547,8 @@
       "operational": {
         "status": "active",
         "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27"
+        "note": "registered feed; newest item 2026-11-27",
+        "newestItemAt": "2026-11-27"
       }
     },
     {
@@ -1629,7 +1632,8 @@
       "operational": {
         "status": "active",
         "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27"
+        "note": "registered feed; newest item 2026-11-27",
+        "newestItemAt": "2026-11-27"
       }
     },
     {

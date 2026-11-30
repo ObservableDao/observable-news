@@ -1,7 +1,7 @@
-// Desk-research candidates must never carry rights, collide with the register, or record outreach as sent.
+// Desk-research candidates must never carry rights, collide with the register, or record any outreach.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 
 const read = p => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const C = read('../config/source-candidates.json'), REG = read('../config/sources.json'), TAX = read('../config/taxonomy.json');
@@ -34,8 +34,9 @@ test('C4 a candidate stage never sets a rights-confirmed or permitted flag', () 
   }
 });
 
-test('C5 outreach is never recorded as sent', () => {
-  for (const c of C.candidates) assert.ok(['none', 'draft-unsent'].includes(c.outreach), `${c.id}: ${c.outreach}`);
+test('C5 the public candidates file records no outreach at all', () => {
+  for (const c of C.candidates) assert.ok(!('outreach' in c), `${c.id} carries an outreach field`);
+  assert.ok(!/outreach/i.test(Object.keys(C.statusVocabulary).join(' ')));
 });
 
 test('C6 every candidate cites at least one https evidence URL with a finding', () => {
@@ -62,8 +63,20 @@ test('C10 each candidate states a blocker or next step so none looks ready by om
   for (const c of C.candidates) { assert.ok(Array.isArray(c.blockers) && c.blockers.length >= 1, c.id); assert.ok(c.next && c.next.length > 10, c.id); }
 });
 
-test('C11 the outreach drafts carry an unsent banner and no recipient address', () => {
-  const t = readFileSync(new URL('../docs/sources/OUTREACH-DRAFTS.md', import.meta.url), 'utf8');
-  assert.match(t.slice(0, 400), /NOT SENT\. DO NOT SEND/);
-  assert.ok(!/[\w.+-]+@[\w-]+\.[\w.]+/.test(t), 'no email addresses in the drafts');
+test('C11 the public repo holds only the generic permission template: no publisher names, no addresses, an unsent banner', () => {
+  assert.ok(!existsSync(new URL('../docs/sources/OUTREACH-DRAFTS.md', import.meta.url)), 'publisher-specific drafts belong in the private desk repo');
+  const t = readFileSync(new URL('../docs/sources/PERMISSION-REQUEST-TEMPLATE.md', import.meta.url), 'utf8');
+  assert.match(t.slice(0, 400), /TEMPLATE ONLY\. Nothing has been sent/);
+  assert.ok(!/[\w.+-]+@[\w-]+\.[\w.]+/.test(t), 'no email addresses');
+  const names = [...C.candidates.map(c => c.name), ...REG.sources.map(s => s.name)].filter(Boolean);
+  for (const n of names) assert.ok(!t.includes(n), `the template names ${n}`);
+});
+
+test('C12 no register right rests on the MOD News / Editorial Licence, and the MOD analysis exists', () => {
+  for (const s of REG.sources) for (const [k, r] of Object.entries(s.rights)) assert.ok(!/news\s*\/\s*editorial/i.test(r.clause || ''), `${s.id}.${k}`);
+  const t = readFileSync(new URL('../docs/sources/MOD-LICENCE-ANALYSIS.md', import.meta.url), 'utf8');
+  assert.match(t, /Attribution is a licence condition, not a licence/);
+  assert.match(t, /fails? closed/i);
+  const mod = C.candidates.find(c => c.id === 'mod-news');
+  assert.equal(mod.ownerGroup, 'hm-government', 'same owner as gov-uk, never a second organisation');
 });
