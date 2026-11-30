@@ -1,0 +1,87 @@
+// Shared attribution rules (M2A step A1). The one authoritative place that says
+// what "a distinct publisher" means when Observable counts or credits reports.
+//
+// Rules:
+//  1. A publisher is a PUBLISHING ORGANISATION, identified only by the register's
+//     `ownerGroup`. Several feeds, sections or articles from one organisation
+//     are one publisher.
+//  2. Ownership is never inferred. A shared homepage domain, a similar name or a
+//     shared feed host does NOT merge two ownerGroups. `sharedHomepageAudit`
+//     only REPORTS such cases so that a person can look for evidence and, if the
+//     evidence supports it, change the register.
+//  3. A source with no ownerGroup, or an unknown source id, is an error, not a
+//     guess. Nothing here falls back to the source id or a domain.
+//  4. A count of distinct organisations says nothing about independence of
+//     evidence, common upstream sources, syndication or accuracy.
+//
+// A1 adds this module only. The site and the pipeline do not call it yet, so no
+// public count changes in this step.
+export const OWNER_RULE_VERSION = 'owner-1';
+
+export function ownerOf(source) {
+  const o = source && typeof source.ownerGroup === 'string' ? source.ownerGroup.trim() : '';
+  if (!o) throw new TypeError(`source ${source && source.id} has no ownerGroup`);
+  return o;
+}
+
+// items: [{ src (or sourceId), id? }]; sourceOf: id -> register source (a Map or a function).
+const lookup = sourceOf => typeof sourceOf === 'function' ? sourceOf : id => sourceOf.get(id);
+const srcId = it => it.src ?? it.sourceId;
+
+// Map owner -> { owner, sourceIds (sorted), itemIds (input order), items }.
+// The returned Map iterates in sorted owner order, so output never depends on input order.
+export function byOwner(items, sourceOf) {
+  const get = lookup(sourceOf), acc = new Map();
+  for (const it of items) {
+    const s = get(srcId(it));
+    if (!s) throw new TypeError(`unknown source ${srcId(it)}`);
+    const o = ownerOf(s);
+    let e = acc.get(o);
+    if (!e) acc.set(o, e = { owner: o, sourceIds: new Set(), itemIds: [], items: 0 });
+    e.sourceIds.add(s.id); e.items++;
+    if (it.id !== undefined) e.itemIds.push(it.id);
+  }
+  return new Map([...acc.keys()].sort().map(k => { const e = acc.get(k); return [k, { ...e, sourceIds: [...e.sourceIds].sort() }]; }));
+}
+
+export const countOwners = (items, sourceOf) => byOwner(items, sourceOf).size;
+
+export function countIndependentOwners(items, sourceOf) {
+  const get = lookup(sourceOf), owners = new Set();
+  for (const it of items) { const s = get(srcId(it)); if (s && s.sourceType === 'independent-news') owners.add(ownerOf(s)); }
+  return owners.size;
+}
+
+// The number the interface should call "publishers": distinct organisations.
+// `feeds` is the number of distinct register sources, kept only so a caller can
+// show the difference; it is not a publisher count.
+export function describeAttribution(items, sourceOf) {
+  const owners = byOwner(items, sourceOf);
+  return {
+    publishers: owners.size,
+    feeds: new Set(items.map(srcId)).size,
+    independent: countIndependentOwners(items, sourceOf),
+    owners: [...owners.keys()],
+    byOwner: owners,
+  };
+}
+
+const hostOf = url => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
+
+// Reports register sources whose homepages share a host but whose ownerGroups
+// differ. It never merges anything and never proposes a merge: sharing a domain
+// is a reason to look for evidence (for example a parent organisation's statement),
+// not evidence of common ownership.
+export function sharedHomepageAudit(sources) {
+  const byHost = new Map();
+  for (const s of sources) {
+    const h = hostOf(s.homepage);
+    if (!h) continue;
+    const e = byHost.get(h) || new Map();
+    const o = ownerOf(s);
+    e.set(o, [...(e.get(o) || []), s.id]);
+    byHost.set(h, e);
+  }
+  return [...byHost.entries()].filter(([, e]) => e.size > 1).map(([host, e]) => ({ host, owners: [...e.keys()].sort(), sourceIds: [...e.values()].flat().sort() }))
+    .sort((a, b) => a.host < b.host ? -1 : 1);
+}
