@@ -1,5 +1,7 @@
 # MOD and GOV.UK: what the official licence evidence supports
 
+> **Decision recorded (30 Nov 2026):** items whose applicable permissions remain unresolved are **excluded**, not headline-only; this is not a blanket or permanent MOD ban, and uses are reviewed individually. See `GOVUK-MOD-DECISION.md`. Where this analysis recommends `headline-only` as the default (rule 3 and "Decisions remaining" below), the decision record supersedes it. The evidence and use-by-use table remain accurate.
+
 Revised 30 November 2026 for PR #16, after Dream's review. Desk research from the official pages named below. Nothing was contacted, nothing was archived or hashed, and nothing here is legal advice.
 
 **How the texts were read.** The desk can only read a page through a fetch tool that returns a structured summary of the page, not its raw text. Every licence below was read that way, in full and clause by clause, but not verbatim. The National Archives' own OGL page could not be fetched at all (the request failed), so the OGL text was read from the SPDX reproduction of OGL v3.0. Conclusions that rest on a clause are marked; conclusions that rest on **silence** (a licence not mentioning automation) are marked as such, because a summary cannot prove an absence. The audit workflow should archive the raw text with a hash before any right is recorded from it.
