@@ -10,6 +10,14 @@
 //   link-local, metadata or other special-purpose addresses, checked on the URL
 //   and again on every DNS answer at connect time.
 // * One identified user agent; response size and time limits.
+// Two opt-in controls exist for tools that may contact ONLY an approved list (feed verification). Neither is on by
+// default, so production collection behaves exactly as above:
+//  * requestGate(url): called before EVERY request, robots.txt included; a false answer means the request is not made.
+//  * robotsMode 'verification': robots.txt redirects are not followed (a redirect could lead to a host nobody
+//    approved) and only 404 and 410 mean "no robots.txt". Any other 4xx (401, 403, 429 included) means everything is
+//    disallowed. Reasoning: RFC 9309 lets a crawler treat "unavailable" 4xx answers as no restrictions, but a 401 or
+//    403 on robots.txt usually means a bot-blocking layer and 429 means we are being rate-limited; neither is a
+//    statement that the site welcomes us, and a verification run can afford to stop and ask a person.
 import http from 'node:http';
 import https from 'node:https';
 import zlib from 'node:zlib';
@@ -61,11 +69,14 @@ export function guardedFetch(url, { headers = {}, signal, lookup = guardedLookup
   });
 }
 
-export function createFetcher({ fetchImpl = guardedFetch, userAgent = USER_AGENT, agentToken = AGENT_TOKEN, timeoutMs = 20_000, maxBytes = MAX_FEED_BYTES } = {}) {
+export function createFetcher({ fetchImpl = guardedFetch, userAgent = USER_AGENT, agentToken = AGENT_TOKEN, timeoutMs = 20_000, maxBytes = MAX_FEED_BYTES, requestGate = null, robotsMode = 'standard' } = {}) {
+  if (robotsMode !== 'standard' && robotsMode !== 'verification') throw new RangeError(`unknown robotsMode ${robotsMode}`);
   const robots = new Map(); // origin -> Promise<{ kind: 'rules'|'allow-all'|'disallow-all', txt?, reason }>
   const log = [];           // every request made, for tests and reports
 
+  const refusedByGate = [];  // URLs the gate stopped, for tests and reports
   async function raw(url, headers = {}) {
+    if (requestGate && !requestGate(url)) { refusedByGate.push(url); return { status: 'error', code: 'not-approved', ms: 0 }; }
     log.push(url);
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs);
     const t0 = performance.now();
@@ -85,8 +96,12 @@ export function createFetcher({ fetchImpl = guardedFetch, userAgent = USER_AGENT
         const unsafe = checkUrl(url);
         if (unsafe) return { kind: 'disallow-all', reason: `robots.txt at an unsafe destination (${unsafe})` };
         const r = await raw(url, { Accept: 'text/plain' });
-        if (typeof r.status === 'number' && r.status >= 300 && r.status < 400 && r.location) { url = new URL(r.location, url).toString(); continue; }
+        if (typeof r.status === 'number' && r.status >= 300 && r.status < 400) {
+          if (robotsMode === 'verification') return { kind: 'disallow-all', reason: `robots.txt redirected (${r.status}); not followed in verification mode` };
+          if (r.location) { url = new URL(r.location, url).toString(); continue; }
+        }
         if (typeof r.status === 'number' && r.status >= 200 && r.status < 300) return { kind: 'rules', txt: r.body.toString('utf8'), reason: 'robots.txt' };
+        if (robotsMode === 'verification' && typeof r.status === 'number' && r.status >= 400 && r.status < 500 && r.status !== 404 && r.status !== 410) return { kind: 'disallow-all', reason: `robots.txt ${r.status}; verification mode treats this as disallowed` };
         if (typeof r.status === 'number' && r.status >= 400 && r.status < 500) return { kind: 'allow-all', reason: `robots.txt ${r.status}` };
         return { kind: 'disallow-all', reason: `robots.txt unreachable (${r.status === 'error' ? r.code : r.status})` };
       }
@@ -123,7 +138,7 @@ export function createFetcher({ fetchImpl = guardedFetch, userAgent = USER_AGENT
     return { status: 'error', code: 'too-many-redirects', url: current };
   }
 
-  return { get, allowed, robotsFor, log };
+  return { get, allowed, robotsFor, log, refusedByGate };
 }
 
 // Adapter to collect()'s fetchSource interface.

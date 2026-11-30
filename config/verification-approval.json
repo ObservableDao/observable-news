@@ -1,0 +1,5 @@
+{
+  "_comment": "Records Dream's approval of ONE exact verification run. null means nothing is approved and verify-feeds.mjs will not run. See docs/sources/FEED-VERIFICATION.md for the fields and for what an approval does and does not enforce.",
+  "version": 1,
+  "approval": null
+}
