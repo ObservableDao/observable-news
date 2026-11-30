@@ -37,7 +37,7 @@ any result that uses it.
 
 ## Tooling
 
-The pilot needs no tool: a spreadsheet or the supplied CSV is enough (`pilot/labels-template.csv`
+The pilot needs no tool: a spreadsheet or the supplied CSV is enough (`pilot/labeller-pack/labelling-sheet.csv`
 has one row per report to fill in). Whether a purpose-built page is worth building is a question
 for the pilot to answer. If one is built, it should be a single offline page run from the
 labeller's computer, with no server and no network, that loads a local file of the day's items,

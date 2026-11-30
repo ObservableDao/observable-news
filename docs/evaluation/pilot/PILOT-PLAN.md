@@ -18,22 +18,23 @@ To find out, cheaply and before anyone commits, how much work the labelling real
 
 ## Material
 
-All in `docs/evaluation/pilot/`. Every outlet, firm, place, person and figure is invented; real institutions appear only as stock phrases. It is not for publication on any site.
+All under `docs/evaluation/pilot/`. Every outlet, firm, place, person and figure is invented; real institutions appear only as stock phrases. It is not for publication on any site.
 
-| File | What it is |
-| --- | --- |
-| `items.csv` | 52 reports in time order, interleaved across 8 invented outlets: id, time, outlet, headline, one-line summary |
-| `labels-template.csv` | One blank row per report: `event`, `confidence` (`high` or `low`), `note` |
-| `key.json` | The designer's intended answer. **Keep it from the labeller until they finish.** It records the intended event, family and case tags |
+| Path | What it is | Who sees it |
+| --- | --- | --- |
+| `labeller-pack/labelling-sheet.csv` | 52 reports in time order, interleaved across 8 invented outlets: id, time, outlet, headline, one-line summary, then blank `event`, `confidence` and `note` columns | The labeller |
+| `labeller-pack/README-FOR-LABELLER.md`, `LABELLING-GUIDE.md` | One-page instructions for Excel, and a copy of the guide | The labeller |
+| `answer-key/key.json` | The designer's intended answer: intended event, family and case tags | **Only the scorer. Never in the pack; kept from the labeller until they finish** |
+| `WINDOWS-WORKFLOW.md` | The step-by-step workflow for Windows and a spreadsheet, and how to read the output | Dream |
 
 The set covers the guide's cases: same-event follow-ups; related-but-different pairs in six families (a fine and a protest, two warehouse fires, two scheduled data releases, a launch scrub and the second attempt, two interceptions, a death and a later charge); a syndicated copy; a developing story marked as a designed ambiguity; reports with conflicting figures; a match preview and its result; one roundup and one evergreen piece to be excluded; and three reports that match nothing.
 
 ## Method
 
-1. The labeller reads the labelling guide, v1-draft (`../LABELLING-GUIDE.md`) once, then labels `items.csv` without any aid except sorting and keyword search. They write an event name for each report in `labels-template.csv`, set confidence, and write at most one line when unsure. They use no grouper, search ranking or similarity tool.
+1. The labeller is given the `labeller-pack` folder only. They read the labelling guide, v1-draft, once, then fill in the event, confidence and note columns of `labelling-sheet.csv` without any aid except sorting and keyword search, and save it as CSV UTF-8. They use no grouper, search ranking or similarity tool.
 2. They time themselves: start and finish, and any breaks, written down. They also note each time they had to reread the guide.
 3. A second person, if one exists, labels independently from a fresh copy and does not see the first labeller's file.
-4. Each file is scored offline: `node scripts/eval-pilot-score.mjs docs/evaluation/pilot/key.json labels-A.csv [labels-B.csv] --minutes N`. It prints agreement with the key and, for two files, between the labellers, using the measures defined in `../READINESS-CRITERIA.md`, the share marked low confidence, any unlabelled reports and minutes per report. It reads local files only.
+4. Each file is scored offline with `node scripts/eval-pilot-score.mjs docs/evaluation/pilot/answer-key/key.json <labels-file> [<second labels-file>] [--minutes N ...]` (see `WINDOWS-WORKFLOW.md`). The tool rejects a malformed file, duplicate or unknown ids, invalid labels and invalid times, and reports an unfinished sheet as incomplete instead of scoring part of it. It prints agreement with the key (strict, and tolerant of low-confidence cases) and, for two files, between the labellers, using the measures in `../READINESS-CRITERIA.md`; the share of events marked low confidence; reports each side excluded; and minutes per report. It reads local files only.
 5. The labeller answers four questions in a few lines: which rule was unclear, which case had no rule, whether the spreadsheet was workable, and what they would change.
 
 ## What is recorded
