@@ -138,3 +138,24 @@ What this shows:
 - The corpus is written by Claude, not taken from real feeds. Headline styles imitate real conventions, but real wording varies more. Real permitted items will be measured privately as sources are approved.
 - At 140 held-out reports, one false-merge pair moves pairwise precision by up to a few points. The held-out result is a check, not a fine-grained estimate.
 - The heavily reworded band includes headlines that share almost no words, such as "BLOWN AWAY: Ilsa rips roofs off". Where a publisher's evidence does not permit summaries, a headline-only grouper has little to go on. PR 2's recall on this band is expected to stay low for those publishers.
+
+## group-2 outcome (M2 PR 2, 30 November 2026)
+
+group-2 was evaluated against the targets above and **did not meet them**: on
+the held-out half, pairwise precision was 86.4% (87.2% with summaries read
+where evidenced), 6 hard-negative pairs were merged (5 evidenced), pairwise
+recall was 17.9% (16.0%) and 18 of 35 story pages were found (17). It was not
+adopted; production keeps SimHash. The experiment, its exact commit,
+configuration, recorded results, failure analysis and a corrected reading of the
+summary comparison are preserved in `research/grouping/`, with no production
+import. See `research/grouping/RECORD.md`.
+
+Two consequences for this protocol:
+
+- The `grouping-corpus-1` held-out half is **spent** for tuning: its failures
+  have been seen. A new grouper needs a new, independently labelled evaluation
+  set first.
+- The benchmark does not show that summary-based grouping is better or worse. In
+  this implementation, reading summaries moved held-out precision up slightly and
+  recall down slightly, within noise for a single pair or page.
+
