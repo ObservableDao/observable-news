@@ -28,8 +28,10 @@ export function ownerOf(source) {
 const lookup = sourceOf => typeof sourceOf === 'function' ? sourceOf : id => sourceOf.get(id);
 const srcId = it => it.src ?? it.sourceId;
 
-// Map owner -> { owner, sourceIds (sorted), itemIds (input order), items }.
-// The returned Map iterates in sorted owner order, so output never depends on input order.
+// Map owner -> { owner, sourceIds, itemIds, items }.
+// DETERMINISM: the Map iterates in sorted owner order and `sourceIds` are sorted, so the owner list and the
+// counts never depend on the order the items arrive in. `itemIds` keep INPUT order: they are not sorted here,
+// and a caller that shows articles must apply its own documented ordering (A2 does, by time then id).
 export function byOwner(items, sourceOf) {
   const get = lookup(sourceOf), acc = new Map();
   for (const it of items) {
@@ -48,7 +50,12 @@ export const countOwners = (items, sourceOf) => byOwner(items, sourceOf).size;
 
 export function countIndependentOwners(items, sourceOf) {
   const get = lookup(sourceOf), owners = new Set();
-  for (const it of items) { const s = get(srcId(it)); if (s && s.sourceType === 'independent-news') owners.add(ownerOf(s)); }
+  for (const it of items) {
+    const s = get(srcId(it));
+    if (!s) throw new TypeError(`unknown source ${srcId(it)}`);   // same contract as byOwner: never skip silently
+    const o = ownerOf(s);
+    if (s.sourceType === 'independent-news') owners.add(o);
+  }
   return owners.size;
 }
 
@@ -69,9 +76,10 @@ export function describeAttribution(items, sourceOf) {
 const hostOf = url => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
 
 // Reports register sources whose homepages share a host but whose ownerGroups
-// differ. It never merges anything and never proposes a merge: sharing a domain
+// differ. It never merges anything and never proposes a merge: sharing a host
 // is a reason to look for evidence (for example a parent organisation's statement),
-// not evidence of common ownership.
+// not evidence of common ownership, and it does not make separately owned
+// organisations on one host (a platform, a university site) illegitimate.
 export function sharedHomepageAudit(sources) {
   const byHost = new Map();
   for (const s of sources) {
@@ -84,4 +92,14 @@ export function sharedHomepageAudit(sources) {
   }
   return [...byHost.entries()].filter(([, e]) => e.size > 1).map(([host, e]) => ({ host, owners: [...e.keys()].sort(), sourceIds: [...e.values()].flat().sort() }))
     .sort((a, b) => a.host < b.host ? -1 : 1);
+}
+
+// Findings that no one has looked at yet. A review record documents that a person checked the evidence for a
+// host and what they concluded; it NEVER changes a count, because ownership is only ever the register's
+// ownerGroup. If a review concludes the organisations are one, the fix is a register change that cites it.
+// reviews: [{ host, owners: [..], reviewedAt: 'YYYY-MM-DD', conclusion: 'separately-owned' | 'common-ownership-register-change-needed', evidence }]
+export function unreviewedSharedHosts(sources, reviews = []) {
+  const key = (h, o) => `${h}|${[...o].sort().join(',')}`;
+  const done = new Set(reviews.filter(r => r && r.host && Array.isArray(r.owners) && r.reviewedAt && r.conclusion && r.evidence).map(r => key(r.host, r.owners)));
+  return sharedHomepageAudit(sources).filter(f => !done.has(key(f.host, f.owners)));
 }

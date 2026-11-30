@@ -21,4 +21,9 @@ When the owning step fixes a defect, the pin fails on purpose. The fix then repl
 
 ## Ownership is never inferred
 
-Two register sources that share a homepage host but have different `ownerGroup`s are **not** merged. `sharedHomepageAudit` lists them so a person can look for evidence; a merge needs a register change that cites it.
+Two register sources that share a homepage host but have different `ownerGroup`s are **not** merged, and are not treated as wrong either: separately owned organisations can legitimately share a host. `sharedHomepageAudit` lists them as an **evidence audit**. A person looks for evidence and records the review in `config/shared-host-reviews.json` (host, owners, date, conclusion, evidence). A review documents; it never changes a count. If the evidence shows common ownership, the fix is a register change to `ownerGroup` that cites it.
+
+## Behaviour notes
+
+- Two sources returning the same canonical URL produce one item. The first source in register order keeps it, with its own owner and permissions; the second source's attribution and rights are not transferred, and a missing right on the first source is not upgraded by the second (test A1-10).
+- `byOwner` returns owners in sorted order and counts independent of input order; article ids inside an owner keep input order and are not a reader-facing ordering.

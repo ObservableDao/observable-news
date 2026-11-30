@@ -5,13 +5,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { byOwner, countOwners, countIndependentOwners, describeAttribution, sharedHomepageAudit, ownerOf, OWNER_RULE_VERSION } from '../src/site/attribution.mjs';
+import { byOwner, countOwners, countIndependentOwners, describeAttribution, sharedHomepageAudit, unreviewedSharedHosts, ownerOf, OWNER_RULE_VERSION } from '../src/site/attribution.mjs';
 import { describeGroup } from '../src/site/rank.mjs';
 import { collect, emptyState } from '../src/ingest/collect.mjs';
 import { fixtureSnapshot } from '../scripts/build-site-data.mjs';
 import * as W from '../fixtures/site/world.mjs';
 
 const REGISTER = JSON.parse(readFileSync(new URL('../config/sources.json', import.meta.url), 'utf8'));
+const REVIEWS = JSON.parse(readFileSync(new URL('../config/shared-host-reviews.json', import.meta.url), 'utf8')).reviews;
 const DEFECTS_DOC = readFileSync(new URL('../docs/attribution/KNOWN-DEFECTS.md', import.meta.url), 'utf8');
 const mk = (id, owner, extra = {}) => ({ id, ownerGroup: owner, sourceType: 'independent-news', homepage: `https://${id}.example/`, ...extra });
 const SOURCES = new Map([
@@ -42,11 +43,13 @@ test('A1-2 distinct organisations are counted separately; independence counts on
   assert.equal(countIndependentOwners(items, SOURCES), 2, 'government is an owner but not independent news');
 });
 
-test('A1-3 the result never depends on item order', () => {
+test('A1-3 owners and counts never depend on item order; article ids keep input order (they are not sorted here)', () => {
   const items = [it('1', 'b-news'), it('2', 'a-news'), it('3', 'c-gov'), it('4', 'a-politics')];
   const fwd = describeAttribution(items, SOURCES), rev = describeAttribution([...items].reverse(), SOURCES);
   assert.deepEqual([fwd.publishers, fwd.owners], [rev.publishers, rev.owners]);
-  assert.deepEqual([...byOwner(items, SOURCES).keys()], ['org-a', 'org-b', 'org-c']);
+  assert.deepEqual([...byOwner(items, SOURCES).keys()], ['org-a', 'org-b', 'org-c'], 'owners are sorted');
+  assert.deepEqual(byOwner(items, SOURCES).get('org-a').itemIds, ['2', '4'], 'itemIds follow the input order');
+  assert.deepEqual(byOwner([...items].reverse(), SOURCES).get('org-a').itemIds, ['4', '2'], 'and so are NOT a sorted, reader-facing order');
 });
 
 test('A1-4 a shared homepage host does not merge organisations; it is reported for evidence', () => {
@@ -57,17 +60,30 @@ test('A1-4 a shared homepage host does not merge organisations; it is reported f
   assert.deepEqual(sharedHomepageAudit(same), [], 'one owner on one host is not a finding');
 });
 
+test('A1-4b a reviewed shared host is documented without changing any count; an unreviewed one stays listed', () => {
+  const all = [...SOURCES.values()];
+  assert.equal(unreviewedSharedHosts(all, []).length, 1);
+  const review = { host: 'shared.example', owners: ['org-e', 'org-d'], reviewedAt: '2026-12-01', conclusion: 'separately-owned', evidence: 'imprint pages name different companies' };
+  assert.deepEqual(unreviewedSharedHosts(all, [review]), []);
+  assert.equal(unreviewedSharedHosts(all, [{ ...review, evidence: '' }]).length, 1, 'a review without evidence does not count');
+  assert.equal(unreviewedSharedHosts(all, [{ ...review, owners: ['org-d'] }]).length, 1, 'a review of different owners does not cover it');
+  assert.equal(countOwners([it('1', 'd-times'), it('2', 'e-post')], SOURCES), 2, 'review or not, ownership is only the ownerGroup');
+});
+
 test('A1-5 missing owner or unknown source is an error, never a guess', () => {
   assert.throws(() => ownerOf({ id: 'z' }), /no ownerGroup/);
   assert.throws(() => ownerOf({ id: 'z', ownerGroup: '  ' }), /no ownerGroup/);
   assert.throws(() => byOwner([it('1', 'nope')], SOURCES), /unknown source nope/);
+  assert.throws(() => countIndependentOwners([it('1', 'a-news'), it('2', 'nope')], SOURCES), /unknown source nope/, 'countIndependentOwners shares the contract');
+  assert.throws(() => countOwners([it('1', 'nope')], SOURCES), /unknown source nope/);
+  assert.throws(() => describeAttribution([it('1', 'nope')], SOURCES), /unknown source nope/);
   assert.equal(OWNER_RULE_VERSION, 'owner-1');
 });
 
-test('A1-6 the real register: every source has an owner, and no two organisations share a homepage host without being listed', () => {
+test('A1-6 the real register: every source has an owner, and every shared homepage host has a documented review', () => {
   for (const s of REGISTER.sources) assert.ok(ownerOf(s), s.id);
-  const audit = sharedHomepageAudit(REGISTER.sources);
-  assert.deepEqual(audit, [], `sources of different owners share a homepage host (look for evidence, do not merge): ${JSON.stringify(audit)}`);
+  const open = unreviewedSharedHosts(REGISTER.sources, REVIEWS);
+  assert.deepEqual(open, [], `sources of different owners share a homepage host. Look for evidence, then add a record to config/shared-host-reviews.json (this documents the review; it never merges anything): ${JSON.stringify(open)}`);
 });
 
 // ---------- Part 2: what the code does today ----------
@@ -134,12 +150,39 @@ test('KNOWN DEFECT D-ATTR-3: a changed headline on the same URL is ignored (do n
   });
 });
 
-test('A1-8 unchanged titles and a second source with the same URL stay duplicates (behaviour kept)', async () => {
+test('A1-8 an unchanged title from the same source on a later run stays a duplicate (behaviour kept)', async () => {
   const s = SRC('feed-one', 'org-x', 'https://one.example/');
   const fetchSource = async () => ({ status: 200, body: rss(TITLE, 'https://one.example/story', 'Fri, 27 Nov 2026 09:00:00 GMT') });
   const a = await collect({ register: { sources: [s] }, state: emptyState(), fetchSource, now: NOW });
   const b = await collect({ register: { sources: [s] }, state: a.state, fetchSource, now: NOW });
   assert.deepEqual([a.stats.newItems, b.stats.newItems, b.stats.duplicates], [1, 0, 1]);
+});
+
+test('A1-10 two sources returning the same URL: one item, first source keeps it, no attribution or permission is transferred', async () => {
+  const mkSrc = (id, owner, home, rights = {}, extra = {}) => ({ ...SRC(id, owner, home), ...extra, rights: { ...SRC(id, owner, home).rights, ...rights } });
+  const url = 'https://a.example/story?utm_source=rss';
+  const body = rss(TITLE, url, 'Fri, 27 Nov 2026 09:00:00 GMT');
+  const fetchSource = async () => ({ status: 200, body });
+  const run = register => collect({ register, state: emptyState(), fetchSource, now: NOW });
+
+  // Both may display and group. The second source is allowed to link to a.example (linkHosts), so its item is not quarantined.
+  const a = mkSrc('feed-a', 'org-a', 'https://a.example/'), b = mkSrc('feed-b', 'org-b', 'https://b.example/', {}, { linkHosts: ['a.example'] });
+  const r1 = await run({ sources: [a, b] });
+  const items = Object.values(r1.state.items);
+  assert.equal(items.length, 1, 'canonical URL deduplication still applies across sources');
+  assert.deepEqual([items[0].sourceId, items[0].ownerGroup], ['feed-a', 'org-a'], 'the first source in register order keeps the item');
+  assert.equal(r1.stats.duplicates, 1);
+  assert.equal(Object.values(r1.state.groups)[0].publishers, 1, 'the second source does not add a publisher');
+  const flipped = Object.values((await run({ sources: [b, a] })).state.items);
+  assert.deepEqual([flipped[0].sourceId, flipped[0].ownerGroup], ['feed-b', 'org-b'], 'which source wins depends on register order only (documented behaviour, not a design goal)');
+
+  // Permissions are not transferred: if the first source has no headline or group right, the stored record carries no
+  // title, and the second source's rights do not upgrade it.
+  const noRights = mkSrc('feed-a', 'org-a', 'https://a.example/', { headline: { status: 'pending' }, group: { status: 'pending' } });
+  const r2 = await run({ sources: [noRights, b] });
+  const kept = Object.values(r2.state.items)[0];
+  assert.equal(kept.sourceId, 'feed-a');
+  assert.ok(!('title' in kept), 'no title is stored under the first source, and the second source does not supply one');
 });
 
 test('A1-9 every defect named in a pin is documented with its fixing step', () => {
