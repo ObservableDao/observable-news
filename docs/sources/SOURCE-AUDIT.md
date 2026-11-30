@@ -82,3 +82,9 @@ The M0 source gate is **not met**. Audited: 23 of the 40 sources M0 asks for.
 
 Undark is recorded as not permitted (no open licence; wholesale republishing barred).
 Draft permission requests are in the private desk repository for you to send.
+
+## Update, 30 November 2026
+
+Re-audits of Climate Feedback and Liberty Investigates, new candidates (including defence and aerospace), the readiness report and revised
+unsent outreach drafts are in `SOURCE-RESEARCH-2026-11-30.md` and `OUTREACH-DRAFTS.md`. The Climate Feedback note above that said its licence page
+returns 404 was wrong: the old page still loads. It conflicts with the current site's licence, so its rights stay pending.
