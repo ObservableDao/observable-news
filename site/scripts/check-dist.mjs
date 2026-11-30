@@ -6,11 +6,16 @@
 //  * synthetic preview: every page carries the sample label and noindex
 //  * wording: History & Impact and library pages never claim their (undated) news
 //    selections are "today's"; they say "recent reporting"
+//  * counts wording (D2): Observable's own copy never uses the retired count phrases; publisher-owned text
+//    (elements marked data-pub) is exempt. Unbalanced data-pub markup fails the check.
+//  * story pages (D3): the comparison table has exactly one owner heading per publisher counted, and the count
+//    in the page header agrees with it
 //  * size: file count under the architecture's 15,000 CI limit; page and asset budgets
 // Usage: node scripts/check-dist.mjs [dist] [--json report.json]
 import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { join, relative, extname, dirname } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { findRetiredPhrases } from '../../src/site/wording.mjs';
 
 const dir = process.argv[2] || 'dist';
 const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
@@ -73,6 +78,16 @@ for (const f of html) {
     if (!exists.has(p) && !exists.has(p + '/index.html')) errs.push(`${r}: broken link ${href}`);
   }
   for (const m of s.matchAll(/\b(?:src|href)="(\/[^"]*\.(?:css|js|webp|svg|woff2|xml|json))(?:\?[^"]*)?"/g)) if (!exists.has(m[1])) errs.push(`${r}: missing asset ${m[1]}`);
+  if (!r.startsWith('/pagefind/')) {
+    try { for (const h of findRetiredPhrases(s)) errs.push(`${r}: retired wording "${h.phrase}" (${h.why})`); }
+    catch (e) { errs.push(`${r}: ${e.message}`); }
+  }
+  if (/^\/story\/[^/]+\/index\.html$/.test(r)) {
+    const heads = (s.match(/<tr class="ogh">/g) || []).length;
+    const said = (s.match(/Reports from (\d+) publishers/) || [])[1];
+    if (heads < 2) errs.push(`${r}: a story page needs at least two publisher headings, found ${heads}`);
+    if (said && +said !== heads) errs.push(`${r}: says ${said} publishers but the table has ${heads} publisher headings`);
+  }
   if (/^\/(?:history-impact|library)\//.test(r)) { const m = s.match(NOT_TODAY); if (m) errs.push(`${r}: says "${m[0]}" but its news is recent, not filtered to today`); }
   if (synthetic) {
     if (!/name="robots" content="noindex, nofollow"/.test(s)) errs.push(`${r}: synthetic page without noindex`);

@@ -105,13 +105,13 @@ test('A1-7 same-organisation behaviour that is already correct: gates and penalt
   }
 });
 
-test('KNOWN DEFECT D-ATTR-1: the snapshot counts feeds as publishers (do not treat as desired)', () => {
+test('A2 (was D-ATTR-1, fixed) the snapshot counts publishing organisations, not feeds', () => {
   const reg = new Map(W.register.sources.map(s => [s.id, s]));
   const items = [{ id: 'p', src: 'specimen-times', at: '2026-11-25T08:00:00Z' }, { id: 'q', src: 'placeholder-post', at: '2026-11-25T09:00:00Z' }];
   const g = describeGroup('g1', items, reg);
-  const corrected = describeAttribution(items, reg).publishers;
-  pinDefect('D-ATTR-1', { observed: g.publishers, defective: 2, corrected });
-  assert.equal(corrected, 1, 'the shared rule gives one organisation');
+  assert.deepEqual([g.publishers, g.owners, g.feeds, g.articles, g.independent], [1, 1, 2, 2, 1]);
+  assert.equal(g.publishers, describeAttribution(items, reg).publishers, 'one rule, from the shared module');
+  assert.equal(g.coverage, '2 articles from one publisher', 'two feeds of one organisation never read as "2 sources" or "2 publishers"');
 });
 
 const SRC = (id, owner, url) => ({ id, name: id, homepage: url, sourceType: 'independent-news', ownerGroup: owner, sections: ['uk'],
@@ -120,7 +120,7 @@ const NOW = Date.parse('2026-11-28T12:00:00Z');
 const rss = (title, link, pub) => Buffer.from(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><item><title>${title}</title><link>${link}</link><pubDate>${pub}</pubDate></item></channel></rss>`);
 const TITLE = 'Government announces new rail fare freeze for commuters across England';
 
-test('KNOWN DEFECT D-ATTR-2: stored state and snapshot disagree on the publisher count (do not treat as desired)', async () => {
+test('A2 (was D-ATTR-2, fixed) stored state and snapshot give the same publisher count', async () => {
   const a = SRC('feed-one', 'org-x', 'https://one.example/'), b = SRC('feed-two', 'org-x', 'https://one.example/politics');
   const fetchSource = async s => ({ status: 200, body: rss(TITLE, `https://one.example/${s.id}/story`, 'Fri, 27 Nov 2026 09:00:00 GMT') });
   const { state } = await collect({ register: { sources: [a, b] }, state: emptyState(), fetchSource, now: NOW });
@@ -128,10 +128,9 @@ test('KNOWN DEFECT D-ATTR-2: stored state and snapshot disagree on the publisher
   assert.equal(groups.length, 1, 'the two same-title reports form one group');
   const reg = new Map([a, b].map(s => [s.id, s]));
   const items = Object.values(state.items).map(i => ({ id: i.id, src: i.sourceId, at: i.publishedAt }));
-  const snapshotCount = describeGroup(groups[0].id, items, reg).publishers;
-  const corrected = describeAttribution(items, reg).publishers;
-  assert.equal(groups[0].publishers, corrected, 'the stored state already uses the corrected rule (one organisation)');
-  pinDefect('D-ATTR-2', { observed: [groups[0].publishers, snapshotCount], defective: [1, 2], corrected: [1, 1] });
+  const g = describeGroup(groups[0].id, items, reg);
+  assert.deepEqual([groups[0].publishers, g.publishers], [1, 1], 'state field and snapshot field mean the same thing');
+  assert.equal(groups[0].publishers, describeAttribution(items, reg).publishers);
 });
 
 test('KNOWN DEFECT D-ATTR-3: a changed headline on the same URL is ignored (do not treat as desired)', async () => {
@@ -185,6 +184,7 @@ test('A1-10 two sources returning the same URL: one item, first source keeps it,
   assert.ok(!('title' in kept), 'no title is stored under the first source, and the second source does not supply one');
 });
 
-test('A1-9 every defect named in a pin is documented with its fixing step', () => {
-  for (const id of ['D-ATTR-1', 'D-ATTR-2', 'D-ATTR-3']) assert.match(DEFECTS_DOC, new RegExp(`\\| ${id} \\|[^\\n]*\\| (A2|A3, after A4) \\|`), id);
+test('A1-9 the open defect is documented with its fixing step and the fixed ones are recorded as fixed', () => {
+  assert.match(DEFECTS_DOC, /\| D-ATTR-3 \|[^\n]*\| A3, after A4 \|/, 'D-ATTR-3 stays open until A3');
+  for (const id of ['D-ATTR-1', 'D-ATTR-2']) assert.match(DEFECTS_DOC, new RegExp(`\\| ${id} \\|[^\\n]*\\| \\*\\*Fixed in A2\\*\\* \\|`), `${id} is recorded as fixed`);
 });

@@ -4,9 +4,49 @@
 // verification"). Returns a list of problems; an empty list means it passed.
 import { SNAPSHOT_SCHEMA } from './snapshot.mjs';
 import { CAP } from './edition.mjs';
+import { coverageLabel } from './wording.mjs';
 
 const KINDS = new Set(['definition', 'explainer', 'history', 'bigger-picture', 'ai-evidence', 'context']);
 const host = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
+
+// V1, V2, V5 (M2A A2). Counts are of distinct publishing organisations (ownerGroup); a story page needs two of them;
+// each publisher appears once, with its own articles; the "updated" state needs a later article.
+function checkAttribution(g, items, sources, E) {
+  const its = g.items.map(id => items.get(id)).filter(Boolean);
+  const own = it => (sources.get(it.src) || {}).ownerGroup;
+  const owners = new Set(its.map(own));
+  if (owners.has(undefined) || owners.has('')) E(`group ${g.id}: a report has no publisher`);
+  const feeds = new Set(its.map(i => i.src));
+  const indep = new Set(its.filter(i => (sources.get(i.src) || {}).sourceType === 'independent-news').map(own));
+  if (g.publishers !== owners.size) E(`group ${g.id}: shows ${g.publishers} publishers but its reports come from ${owners.size}`);
+  if (g.owners !== owners.size) E(`group ${g.id}: owners ${g.owners} is not its ${owners.size} distinct publishers`);
+  if (g.articles !== its.length) E(`group ${g.id}: articles ${g.articles} is not its ${its.length} reports`);
+  if (g.feeds !== feeds.size) E(`group ${g.id}: feeds ${g.feeds} is not ${feeds.size}`);
+  if (g.independent !== indep.size) E(`group ${g.id}: independent ${g.independent} is not ${indep.size}`);
+  if (g.publishers > g.articles || g.publishers > g.feeds) E(`group ${g.id}: more publishers than reports or feeds`);
+  let want = null;
+  const single = owners.size === 1 && feeds.size === 1 ? (sources.get(its[0].src) || {}).name || null : null;
+  try { want = coverageLabel({ articles: its.length, publishers: owners.size, publisherName: single }); } catch (e) { E(`group ${g.id}: ${e.message}`); }
+  if (want !== null && g.coverage !== want) E(`group ${g.id}: label "${g.coverage}" does not match its counts ("${want}")`);
+  // One entry per publisher, every report exactly once, in the documented order.
+  const rows = g.byOwner || [];
+  if (rows.length !== owners.size) E(`group ${g.id}: ${rows.length} publisher headings for ${owners.size} publishers`);
+  if (new Set(rows.map(r => r.owner)).size !== rows.length) E(`group ${g.id}: a publisher appears twice`);
+  const listed = rows.flatMap(r => r.items);
+  if (listed.length !== its.length || new Set(listed).size !== its.length || !its.every(i => listed.includes(i.id))) E(`group ${g.id}: publisher headings do not list each report exactly once`);
+  for (const r of rows) {
+    const ts = r.items.map(id => items.get(id)).filter(Boolean);
+    if (ts.some(i => own(i) !== r.owner)) E(`group ${g.id}: a report sits under the wrong publisher (${r.owner})`);
+    if (ts.some((x, k) => k && (x.at < ts[k - 1].at || (x.at === ts[k - 1].at && x.id < ts[k - 1].id)))) E(`group ${g.id}: ${r.owner}'s reports are not in time order`);
+  }
+  for (let k = 1; k < rows.length; k++) {
+    const a = items.get(rows[k - 1].items[0]), b = items.get(rows[k].items[0]);
+    if (a && b && (a.at > b.at || (a.at === b.at && rows[k - 1].owner > rows[k].owner))) E(`group ${g.id}: publishers are not ordered by their first report`);
+  }
+  // Updated means a LATER report exists (V5): a single report is never "updated".
+  if (g.updated && !(its.length > 1 && its[its.length - 1].at > its[0].at)) E(`group ${g.id}: marked updated without a later report`);
+  if (g.page && owners.size < 2) E(`group ${g.id}: a story page needs two publishers; a second article from one publisher does not qualify`);
+}
 
 export function validateSnapshot(snap) {
   const errs = [];
@@ -48,6 +88,7 @@ export function validateSnapshot(snap) {
     for (const id of g.items) if (!items.has(id)) E(`group ${g.id}: unknown item ${id}`);
     if (!g.items.includes(g.lead)) E(`group ${g.id}: lead is not one of its items`);
     if (g.page && g.owners < 2) E(`group ${g.id}: page for fewer than two owners`);
+    checkAttribution(g, items, sources, E);
   }
   const groups = new Map(snap.groups.map(g => [g.id, g]));
   for (const ed of snap.editions) {

@@ -6,7 +6,7 @@
 import Icon from './Icon.astro';
 import Headline from './Headline.astro';
 import SaveButton from './SaveButton.astro';
-import { snap, editions, item, group, source, library, sectionsById, sourcesWord, othersLine, storyHref, editionHref, type Edition } from '../lib/data';
+import { snap, editions, item, group, source, library, sectionsById, othersLine, storyHref, editionHref, type Edition } from '../lib/data';
 import { hm, zone, dateLong, weekday, dayMonth } from '../lib/format';
 interface Props { ed: Edition; isLatest: boolean }
 const { ed, isLatest } = Astro.props;
@@ -44,7 +44,7 @@ const dateIso = `${ed.date}T12:00:00Z`;
 {i.excerpt && <p class="body">{i.excerpt}</p>}
 <div class="meta row gap-m">
 <span>From <b class="c-ink2 w6">{source(i.src).name}</b> at {hm(i.at)}{also(e) ? ` · ${also(e)}` : ''}</span>
-{g.page && <a class="compare t44" href={`/story/${g.id}/#compare`}><span class="hl">Compare {sourcesWord(g.publishers)}</span></a>}
+{g.page && <a class="compare t44" href={`/story/${g.id}/#compare`}><span class="hl">Compare coverage</span></a>}
 <SaveButton id={g.id} title={i.title} href={storyHref(g, i).href} section={g.section} meta={othersLine(g)} variant="text" />
 </div>
 {a && (

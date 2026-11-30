@@ -1,12 +1,12 @@
 ---
 // Feed item (R4): time and age · section label · headline · licensed excerpt ·
-// "First reported by" · Compare n sources or "Single source so far" · Save.
+// "First reported by" · Compare coverage, or the plain count of reports so far · Save.
 // One row per story group, at the time it was first reported.
 import Kicker from './Kicker.astro';
 import Headline from './Headline.astro';
 import SaveButton from './SaveButton.astro';
 import Time from './Time.astro';
-import { item as getItem, source, storyHref, sourcesWord, othersLine, type Group } from '../lib/data';
+import { item as getItem, source, storyHref, othersLine, coverageInline, type Group } from '../lib/data';
 import { hm } from '../lib/format';
 interface Props { group: Group; showSection?: boolean; 'data-extra'?: string }
 const { group: g, showSection = true, 'data-extra': extra } = Astro.props;
@@ -17,12 +17,12 @@ const href = storyHref(g, first).href;
 <li class="fi" data-extra={extra} data-item data-sec={g.section ?? ''} data-srcs={g.publishers} data-at={g.firstSeen}>
 <div class="fi-t tnum"><Time iso={g.firstSeen} fmt="hm" class="t" freshClass /><Time iso={g.firstSeen} class="a" /></div>
 <div class="fi-b">
-<Kicker section={showSection ? g.section : null} extra={g.updated ? `Updated ${hm(g.lastSeen)}` : null} size="s" fresh={g.updated} />
+<Kicker section={showSection ? g.section : null} extra={g.updated ? `New reports ${hm(g.lastSeen)}` : null} size="s" fresh={g.updated} />
 <Headline item={first} group={g} class="hC" />
-{shown.excerpt && <p class="body comfy-only">{shown.excerpt}{shown !== first && <span class="meta"> ({source(shown.src).name})</span>}</p>}
+{shown.excerpt && <p class="body comfy-only" data-pub>{shown.excerpt}{shown !== first && <span class="meta"> ({source(shown.src).name})</span>}</p>}
 <div class="meta row gap-m">
 <span>First reported by <b class="c-ink2 w6">{source(first.src).name}</b> at <Time iso={first.at} fmt="hm" /></span>
-{g.page ? <a class="compare t44" href={`/story/${g.id}/#compare`}><span class="hl">Compare {sourcesWord(g.publishers)}</span></a> : g.publishers > 1 ? <span>{sourcesWord(g.publishers)} · one owner</span> : <span>Single source so far</span>}
+{g.page ? <a class="compare t44" href={`/story/${g.id}/#compare`}><span class="hl">Compare coverage</span></a> : <span>{g.coverage}</span>}
 </div>
 </div>
 <SaveButton id={g.id} title={first.title} href={href} section={g.section} meta={othersLine(g)} />
