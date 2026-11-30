@@ -25,7 +25,7 @@ jobs:
           node-version: '22'
           package-manager-cache: false
       - name: Unit and security tests
-        run: node --test "test/*.test.mjs"
+        run: node --test "test/*.test.mjs" "research/grouping/test/*.test.mjs"
       - name: Forbidden-dependency scan (metered Cloudflare products)
         run: node scripts/check-forbidden.mjs .
       - name: Workflow security lint (strict, pinned SHAs from config/pinned-actions.json)
