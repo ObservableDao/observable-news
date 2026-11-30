@@ -30,7 +30,7 @@ changed four entries:
   pending: ask Knowable, and find an official Parliament feed or data API.
 * **Climate Feedback** has moved to science.feedback.org; the licence page cited in the audit now returns 404,
   and its feed links to the new domain. It is pending until re-audited.
-* **Liberty Investigates** keeps its rights, but its own feed's newest item is from January 2020.
+* **Liberty Investigates** keeps its rights, but its own feed's newest item is from January 2020. Its feed could not be re-checked from here, so it is recorded as `unverifiable` (30 November), not as inactive.
 * **Tech Policy Press** (review, 28 November): its licence permits headlines, but its additional requests ask
   users to select individual articles rather than systematically republish all of them, and it publishes a
   text-and-data-mining reservation. Automated headline aggregation is systematic use of every item, so, as with
@@ -82,3 +82,11 @@ The M0 source gate is **not met**. Audited: 23 of the 40 sources M0 asks for.
 
 Undark is recorded as not permitted (no open licence; wholesale republishing barred).
 Draft permission requests are in the private desk repository for you to send.
+
+## Update, 30 November 2026
+
+Re-audits of Climate Feedback and Liberty Investigates, new candidates (including defence and aerospace), the readiness report and revised
+research notes are in `SOURCE-RESEARCH-2026-11-30.md`; the generic request template is `PERMISSION-REQUEST-TEMPLATE.md` and the publisher-specific unsent drafts are in the private desk repository. The Climate Feedback note above that said its licence page
+returns 404 was wrong: the old page still loads. It conflicts with the current site's licence, so its rights stay pending.
+
+GOV.UK excerpts were put on hold on 30 November 2026 (an interim restriction approved by Dream) while the GOV.UK / MOD licence boundary is unresolved; see `MOD-LICENCE-ANALYSIS.md`. The coverage figures now count a source only if it is eligible for display by the same rule the readiness report uses (fetch and headline confirmed, each with its evidence).

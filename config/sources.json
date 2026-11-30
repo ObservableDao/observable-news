@@ -94,7 +94,8 @@
       "operational": {
         "status": "active",
         "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27"
+        "note": "registered feed; newest item 2026-11-27",
+        "newestItemAt": "2026-11-27"
       }
     },
     {
@@ -179,7 +180,8 @@
       "operational": {
         "status": "active",
         "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27"
+        "note": "registered feed; newest item 2026-11-27",
+        "newestItemAt": "2026-11-27"
       }
     },
     {
@@ -290,27 +292,27 @@
         "fetch": {
           "status": "pending",
           "basis": "none",
-          "clause": "The site has moved to science.feedback.org and the licence page cited in the audit now returns 404; re-audit the current licence."
+          "clause": "Re-audited 2026-11-30: old page says CC BY 4.0, science.feedback.org footer says CC BY-NC-SA 4.0. Conflict unresolved; neither covers automated use. See SOURCE-RESEARCH."
         },
         "analyse": {
           "status": "pending",
           "basis": "none",
-          "clause": "The site has moved to science.feedback.org and the licence page cited in the audit now returns 404; re-audit the current licence."
+          "clause": "Re-audited 2026-11-30: old page says CC BY 4.0, science.feedback.org footer says CC BY-NC-SA 4.0. Conflict unresolved; neither covers automated use. See SOURCE-RESEARCH."
         },
         "group": {
           "status": "pending",
           "basis": "none",
-          "clause": "The site has moved to science.feedback.org and the licence page cited in the audit now returns 404; re-audit the current licence."
+          "clause": "Re-audited 2026-11-30: old page says CC BY 4.0, science.feedback.org footer says CC BY-NC-SA 4.0. Conflict unresolved; neither covers automated use. See SOURCE-RESEARCH."
         },
         "headline": {
           "status": "pending",
           "basis": "none",
-          "clause": "The site has moved to science.feedback.org and the licence page cited in the audit now returns 404; re-audit the current licence."
+          "clause": "Re-audited 2026-11-30: old page says CC BY 4.0, science.feedback.org footer says CC BY-NC-SA 4.0. Conflict unresolved; neither covers automated use. See SOURCE-RESEARCH."
         },
         "excerpt": {
           "status": "pending",
           "basis": "none",
-          "clause": "The site has moved to science.feedback.org and the licence page cited in the audit now returns 404; re-audit the current licence."
+          "clause": "Re-audited 2026-11-30: old page says CC BY 4.0, science.feedback.org footer says CC BY-NC-SA 4.0. Conflict unresolved; neither covers automated use. See SOURCE-RESEARCH."
         },
         "images": {
           "status": "not-permitted",
@@ -324,7 +326,8 @@
         }
       },
       "conditions": [
-        "Credit Climate Feedback and link to the original URL."
+        "Credit Climate Feedback and link to the original URL.",
+        "Licence conflict: CC BY 4.0 (old climatefeedback.org page) versus CC BY-NC-SA 4.0 (science.feedback.org footer). Treat as NC-SA, with share-alike, until clarified."
       ],
       "evidence": {
         "termsArchive": {
@@ -334,14 +337,14 @@
           "status": "not-requested"
         }
       },
-      "summary": "Fact-checking organisation; re-audit after its move to science.feedback.org.",
+      "summary": "Fact-checking organisation, now at science.feedback.org and publishing (newest review seen 2026-11-20). Licence conflict between old and new pages; no feed link found. Pending until archived or clarified.",
       "reviewedBy": "claude-m0-audit",
-      "reviewedAt": "2026-11-28",
+      "reviewedAt": "2026-11-30",
       "nextReviewAt": "2027-05-28",
       "operational": {
         "status": "moved",
-        "checkedAt": "2026-11-28",
-        "note": "items link to science.feedback.org (quarantined as off-domain); licence page returns 404"
+        "checkedAt": "2026-11-30",
+        "note": "content now at science.feedback.org/climate-feedback/ (active; newest item 2026-11-20); the old licence page still loads at climatefeedback.org/?p=7217, so the earlier 404 note was wrong; no RSS link seen; feed URL not verified"
       }
     },
     {
@@ -484,7 +487,8 @@
       },
       "conditions": [
         "Non-commercial use only.",
-        "Credit the journalist and Liberty Investigates."
+        "Credit the journalist and Liberty Investigates.",
+        "No-derivatives: summaries or rewrites need Liberty's consent; the licence page does not address automated or machine use."
       ],
       "evidence": {
         "termsArchive": {
@@ -498,14 +502,14 @@
           "status": "not-requested"
         }
       },
-      "summary": "UK investigative unit; publishes infrequently, so it adds little daily volume.",
+      "summary": "UK investigative unit; publishes infrequently (about one story a month in 2026; newest listed 2026-09-29), so it adds little daily volume. Registered feed has not been verified live; site is active.",
       "reviewedBy": "claude-m0-audit",
-      "reviewedAt": "2026-11-28",
+      "reviewedAt": "2026-11-30",
       "nextReviewAt": "2027-05-28",
       "operational": {
-        "status": "stale",
-        "checkedAt": "2026-11-28",
-        "note": "registered feed newest item 2020-01-21"
+        "status": "unverifiable",
+        "checkedAt": "2026-11-30",
+        "note": "Not verified: the registered /feed/ (newest item seen: 2020-01-21) could not be re-fetched from the desk. Separately, the site's articles page lists nothing after 2026-09-29. Feed liveness is unverified, not disproved; this is not evidence of inactivity."
       }
     },
     {
@@ -1341,10 +1345,9 @@
           "clause": "OGL v3.0 unless stated otherwise."
         },
         "excerpt": {
-          "status": "confirmed",
-          "basis": "open-licence",
-          "clause": "OGL v3.0.",
-          "maxChars": 400
+          "status": "pending",
+          "basis": "none",
+          "clause": "Interim restriction (Dream, 30 Nov 2026): excerpts are held while the GOV.UK / MOD licence boundary is unresolved. Previously confirmed at 400 characters on the OGL. See docs/sources/MOD-LICENCE-ANALYSIS.md."
         },
         "images": {
           "status": "pending",
@@ -1543,7 +1546,8 @@
       "operational": {
         "status": "active",
         "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27"
+        "note": "registered feed; newest item 2026-11-27",
+        "newestItemAt": "2026-11-27"
       }
     },
     {
@@ -1627,7 +1631,8 @@
       "operational": {
         "status": "active",
         "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27"
+        "note": "registered feed; newest item 2026-11-27",
+        "newestItemAt": "2026-11-27"
       }
     },
     {
