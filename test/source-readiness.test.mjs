@@ -108,11 +108,13 @@ test('R8 summarisation, training and redistribution are reported as not recorded
 
 test('R9 the independent-organisation gate figures equal coverage(), at the same date', () => {
   const r = rd(structuredClone(REAL));
-  const strict = coverage(REAL, { strict: true }), liveCov = coverage(REAL, { strict: true, operational: true, asOf: AS_OF });
-  assert.equal(r.independent.headlineConfirmed, strict.independent.organisations);
-  assert.equal(r.independent.headlineConfirmedAndActive, liveCov.independent.organisations);
-  assert.equal(r.gate.headline, strict.gate);
-  assert.equal(r.gate.headlineAndActive, liveCov.gate);
+  const gate = coverage(REAL), liveCov = coverage(REAL, { operational: true, asOf: AS_OF }), recorded = coverage(REAL, { recordedOnly: true });
+  assert.equal(r.independent.displayEligible, gate.independent.organisations);
+  assert.equal(r.independent.displayEligibleAndActive, liveCov.independent.organisations);
+  assert.equal(r.independent.headlineConfirmed, recorded.independent.organisations, 'the recorded-status count is reported separately');
+  assert.equal(r.gate.displayEligible, gate.gate);
+  assert.equal(r.gate.displayEligibleAndActive, liveCov.gate);
+  assert.equal(recorded.gate, null, 'the recorded-status count has no gate verdict');
 });
 
 test('R10 a taxonomy launch section with no registered source reports zero, not absence', () => {
@@ -155,7 +157,7 @@ test('R14 the active-organisation target is the approved five, from the shared p
   assert.equal(r.independent.activeNeeded, 5, 'not the old 2');
   assert.equal(r.independent.needed, COVERAGE_POLICY.independentOrganisations);
   assert.equal(r.policy.activityWindowDays, 30);
-  assert.equal(r.gate.headlineAndActive, 'not-met', 'two active organisations is not five');
+  assert.equal(r.gate.displayEligibleAndActive, 'not-met', 'two active organisations is not five');
 });
 
 test('R15 the five-active threshold can only be met by five distinct owners with rights AND recent activity', () => {
@@ -168,26 +170,30 @@ test('R15 the five-active threshold can only be met by five distinct owners with
     live(s, op('active', '2026-11-29', '2026-11-28'));
     return s;
   });
-  const meets = () => coverage(reg, { strict: true, operational: true, asOf: AS_OF }).independent.meets;
-  assert.equal(rd(reg).independent.headlineConfirmedAndActive, 5);
+  const meets = () => coverage(reg, { operational: true, asOf: AS_OF }).independent.meets;
+  assert.equal(rd(reg).independent.displayEligibleAndActive, 5);
   assert.equal(meets(), true, 'five distinct owners, rights and recent activity (the section-depth part of the gate is separate)');
   reg.sources[4].ownerGroup = reg.sources[0].ownerGroup;
-  assert.equal(rd(reg).independent.headlineConfirmedAndActive, 4, 'a shared owner is one organisation');
+  assert.equal(rd(reg).independent.displayEligibleAndActive, 4, 'a shared owner is one organisation');
   assert.equal(meets(), false);
   live(reg.sources[3], op('active', '2026-11-29', '2026-09-01'));
-  assert.equal(rd(reg).independent.headlineConfirmedAndActive, 3, 'an item older than 30 days is not activity');
+  assert.equal(rd(reg).independent.displayEligibleAndActive, 3, 'an item older than 30 days is not activity');
 });
 
 // ---- operational freshness ----
 
-test('R16 the five activity states are distinguished, and only recently-verified-active is active', () => {
+test('R16 the activity states are distinguished, and only recently-verified-active is active', () => {
   const mk = (o, status = 'active') => activityState({ operational: o ? { status, checkedAt: o[0], note: 'x', ...(o[1] ? { newestItemAt: o[1] } : {}) } : undefined }, AS_OF);
   assert.equal(mk(null).state, 'unchecked');
   assert.equal(mk(['2026-11-29']).state, 'active-undated');
   assert.equal(mk(['2026-11-29', '2026-11-25']).state, 'recently-verified-active');
   assert.equal(mk(['2026-11-15', '2026-11-14']).state, 'historical-active', 'verified 15 days ago, past the 7-day limit');
   assert.equal(mk(['2026-11-29', '2026-10-01']).state, 'verified-inactive', 'newest item already older than 30 days at the check');
-  assert.equal(mk(['2026-11-29'], 'blocked').state, 'verified-inactive');
+  assert.equal(mk(['2026-11-29'], 'stale').state, 'verified-inactive', 'a check that worked and found the feed stale');
+  assert.equal(mk(['2026-11-29'], 'blocked').state, 'blocked', 'a refused check is not evidence of inactivity');
+  for (const st of ['moved', 'not-found', 'unreachable', 'unverifiable']) assert.equal(mk(['2026-11-29'], st).state, 'unreachable', `${st}: a failed check is not evidence of inactivity`);
+  assert.equal(mk(['2026/11/29', '2026-11-25']).state, 'unchecked', 'a malformed date is never active');
+  assert.equal(mk(['2026-11-29', 'yesterday']).state, 'unchecked');
   assert.equal(mk(['2026-12-05', '2026-12-04']).state, 'unchecked', 'a check dated after the as-of date is not evidence');
   for (const st of ['unchecked', 'active-undated', 'historical-active', 'verified-inactive']) assert.equal(mk(st === 'unchecked' ? null : st === 'active-undated' ? ['2026-11-29'] : st === 'historical-active' ? ['2026-11-15', '2026-11-14'] : ['2026-11-29'], st === 'verified-inactive' ? 'blocked' : 'active').active, false, st);
 });
@@ -200,7 +206,7 @@ test('R17 a stale recorded "active" status stops establishing readiness as time 
   assert.ok(later.activityCounts['historical-active'] >= 2, 'reported as historical, not dropped');
   assert.equal(later.counts.headlineRightConfirmed, now.counts.headlineRightConfirmed, 'rights are untouched by age');
   assert.deepEqual(later.stages.displayPermitted, now.stages.displayPermitted);
-  assert.equal(later.gate.headlineAndActive, 'not-met');
+  assert.equal(later.gate.displayEligibleAndActive, 'not-met');
   assert.equal(JSON.stringify(reg), JSON.stringify(REAL), 'no register change');
 });
 

@@ -507,9 +507,9 @@
       "reviewedAt": "2026-11-30",
       "nextReviewAt": "2027-05-28",
       "operational": {
-        "status": "stale",
+        "status": "unverifiable",
         "checkedAt": "2026-11-30",
-        "note": "site is active (articles page lists 10 stories from 2026-03-19 to 2026-09-29, none since), but the registered /feed/ newest item was 2020-01-21 and could not be re-fetched from the desk (URL not on the allowlist); feed liveness is unverified, not disproved"
+        "note": "Not verified: the registered /feed/ (newest item seen: 2020-01-21) could not be re-fetched from the desk. Separately, the site's articles page lists nothing after 2026-09-29. Feed liveness is unverified, not disproved; this is not evidence of inactivity."
       }
     },
     {
@@ -1345,10 +1345,9 @@
           "clause": "OGL v3.0 unless stated otherwise."
         },
         "excerpt": {
-          "status": "confirmed",
-          "basis": "open-licence",
-          "clause": "OGL v3.0.",
-          "maxChars": 400
+          "status": "pending",
+          "basis": "none",
+          "clause": "Interim restriction (Dream, 30 Nov 2026): excerpts are held while the GOV.UK / MOD licence boundary is unresolved. Previously confirmed at 400 characters on the OGL. See docs/sources/MOD-LICENCE-ANALYSIS.md."
         },
         "images": {
           "status": "pending",

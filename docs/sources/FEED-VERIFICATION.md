@@ -1,6 +1,6 @@
 # Feed verification: a safe, read-only method (proposal)
 
-Prepared 30 November 2026 for PR #16. **A proposal. Nothing here has been run, and nothing in it is authorised yet.** It needs Dream's approval, and the 7-day limit in it is a proposed figure, not an approved one.
+Prepared 30 November 2026 for PR #16; status updated after Dream's review the same evening. **Approved (30 Nov):** the read-only method for **tiers 1 and 2**, subject to review of its implementation and explicit source and page allow-lists; and the **7-day verification limit**, alongside the 30-day newest-item requirement. **Not authorised:** tier 3, any live run before its first run is approved, any schedule, credential or write-capable token. **Nothing has been run.** The tool is a separate small PR (`scripts/verify-feeds.mjs`), opened for review and not merged.
 
 ## Why
 
@@ -36,11 +36,11 @@ A new script, `scripts/verify-feeds.mjs`, built on that fetcher. It does only th
 
 | Tier | Who may be contacted | What is requested | Approval |
 | --- | --- | --- | --- |
-| 1 | Registered sources whose **fetch** right is confirmed (six today: Global Voices, Mongabay, Liberty Investigates, GOV.UK, ONS and NASA; the readiness report lists the current set) | The feed URL, once, plus `robots.txt` | Covered by the existing manual live workflow; run on Dream's go-ahead |
-| 2 | Any source whose **terms page** needs archiving for evidence (candidates marked terms-found) | The publisher's own terms page, once, plus `robots.txt`, to store its hash as evidence. No feed | Dream approves the list of pages |
+| 1 | Registered sources whose **fetch** right is confirmed AND which are on an explicit allow-list (six today: Global Voices, Mongabay, Liberty Investigates, GOV.UK, ONS and NASA) | The feed URL, once, plus `robots.txt` | Approved in principle; the first run's list needs Dream's approval |
+| 2 | An explicit allow-list of official terms and licensing evidence pages | The page, once, plus `robots.txt`, to store its hash as evidence. No feed | Approved in principle; the page list needs Dream's approval |
 | 3 | Sources whose fetch right is **pending** or **absent**, to learn only whether a feed is alive | The published feed URL, once, metadata discarded | **Needs an explicit decision.** Fetching a feed is the act whose permission is pending, so this tier is held until Dream decides it is acceptable as a one-request liveness check, or until permission is granted |
 
-Tier 3 is the real policy question. It is the only tier that touches a source before its fetch right is confirmed. Until it is decided, such sources stay `unchecked`, which the readiness report counts honestly as unchecked rather than inactive.
+Tier 3 is the only tier that would touch a source before its fetch right is confirmed, and it is not authorised. Such sources stay `unchecked`, which the readiness report counts as unchecked, never as inactive.
 
 ## Cadence and the 7-day limit
 
@@ -55,4 +55,19 @@ The readiness report treats a recorded check older than `verificationMaxAgeDays`
 
 ## Approval gates
 
-Dream decides: whether to adopt the method; the 7-day verification limit; whether tier 3 is acceptable; the first run's source list. Nothing has been run.
+Still to approve: the implementation (after review), the first run's source list and page list (proposed in the verification PR), and the run itself. Tier 3 stays unauthorised. Nothing has been run.
+
+## How a result is classified (revised)
+
+A failed check is never evidence of inactivity. Only a check that fetched and parsed the feed can say it is stale.
+
+| Outcome | Recorded as | Counts as |
+| --- | --- | --- |
+| Fetched, parsed, newest item inside the window | `active` with `newestItemAt` | Active, while the check is within 7 days |
+| Fetched, parsed, newest item older than the window | `stale` | Inactive (the only inactive outcome) |
+| robots.txt disallows, or 401/403 | `blocked` | Blocked; says nothing about activity |
+| 404 or 410 | `not-found` | Unreachable |
+| A redirect to another URL (not followed) | `moved` | Unreachable at the registered URL |
+| Timeout, DNS or TLS error, 5xx, size cap | `unreachable` | Unreachable |
+| Parsed to nothing usable, or no dated items | `unverifiable` | Unreachable; no evidence either way |
+| **304 Not Modified** | The earlier record is kept unchanged; no new `newestItemAt` | A 304 proves the feed did not change since a prior response, not that it has a recent item. It may be recorded as active only if the **same** run holds a reliable earlier record of that feed's newest-item date; otherwise it is `unverifiable`. The first run sends no conditional headers, so this arises only on a repeat run |

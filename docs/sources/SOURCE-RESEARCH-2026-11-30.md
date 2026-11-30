@@ -31,12 +31,12 @@ Independent organisations: 3 of the 5 needed have the headline right confirmed, 
 
 ## Re-audits
 
-### Liberty Investigates (register status stays `stale`; rights unchanged)
+### Liberty Investigates (operational status corrected to `unverifiable`; rights unchanged)
 
 - The site is active. Its articles page lists ten stories from 19 March to 29 September 2026, about one a month, none since. That matches
   the register's note that it adds little daily volume.
 - The registered feed (`/feed/`) was last seen with an item from 21 January 2020. It could not be re-fetched from here, so whether the feed is
-  dead or the articles are simply not in it is **unknown**. The operational note now says so instead of implying the site is dead.
+  dead or the articles are simply not in it is **unknown**. The register previously recorded `stale`, which means a check that worked found the feed inactive. That overstated the evidence, so it is now `unverifiable`: the check failed, and a failed check is not evidence of inactivity. The old evidence (feed item of 21 January 2020; site articles up to 29 September 2026) is kept in the note. The readiness report shows the source as `unreachable`, not `verified-inactive`.
 - Licence page unchanged: CC BY-NC-ND 3.0, credit the journalist and Liberty Investigates, non-commercial, no alterations, images and video
   excluded. It does not address automated or machine use.
 - **New point for the summary decision:** the no-derivatives term means an Observable-written summary or rewrite needs Liberty's consent. Headline display

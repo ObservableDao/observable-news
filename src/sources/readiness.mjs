@@ -14,56 +14,32 @@
 // Rights have four distinct states and the report never merges them: confirmed, pending,
 // not-permitted, absent (the register has no such right for that source).
 import { coverage, RIGHTS } from './register.mjs';
+import { PURPOSES, RIGHT_STATES, rightState, rightEvidenced, purposeStatus, eligibleFor, gateEligible } from './eligibility.mjs';
 import { COVERAGE_POLICY, ACTIVITY_STATES, activityState, today } from './coverage-policy.mjs';
 
 // `evaluate` is proposed (docs/evaluation/EVALUATE-RIGHT-PROPOSAL.md), not yet a register right, so it is
 // "absent" for every source until the schema changes.
 export const REPORTED_RIGHTS = [...RIGHTS, 'evaluate'];
-export const RIGHT_STATES = ['confirmed', 'pending', 'not-permitted', 'absent'];
+export { PURPOSES, RIGHT_STATES, rightState, rightEvidenced, purposeStatus };
 
-// A purpose is permitted only when EVERY prerequisite right is confirmed and each has evidence.
-// Evaluation is never implied by grouping, display, excerpts or fetch, and it does not imply
-// summarisation, AI training or redistribution (none of those is a register right).
-export const PURPOSES = {
-  display:    { label: 'Public display of headlines', requires: ['fetch', 'headline'] },
-  excerpts:   { label: 'Public excerpts', requires: ['fetch', 'headline', 'excerpt'] },
-  grouping:   { label: 'Automatic grouping', requires: ['fetch', 'analyse', 'group'] },
-  evaluation: { label: 'Independent evaluation', requires: ['fetch', 'analyse', 'group', 'evaluate'] },
-};
 export const NOT_RECORDED = {
   summarisation: 'not a register right',
   'ai-training': 'not a register right; evaluation does not imply it',
   'dataset-redistribution': 'not a register right; evaluation does not imply it',
 };
-const DOWN = new Set(['blocked', 'moved', 'not-found']);
-
-export const rightState = (s, r) => (s.rights && s.rights[r] ? (RIGHT_STATES.includes(s.rights[r].status) ? s.rights[r].status : 'pending') : 'absent');
-
-// A confirmed right needs a basis and the evidence for that basis: granted written permission, or the archived terms.
-export function rightEvidenced(s, r) {
-  const right = s.rights && s.rights[r];
-  if (!right || right.status !== 'confirmed' || !right.basis || right.basis === 'none') return false;
-  if (right.basis === 'written-permission') return !!(s.evidence && s.evidence.writtenPermission && s.evidence.writtenPermission.status === 'granted');
-  return !!(s.evidence && s.evidence.termsArchive && s.evidence.termsArchive.status === 'archived');
-}
-
-export function purposeStatus(s, purpose) {
-  const need = PURPOSES[purpose].requires;
-  const missing = need.filter(r => !rightEvidenced(s, r)).map(r => ({ right: r, state: rightState(s, r), evidenced: rightState(s, r) === 'confirmed' ? rightEvidenced(s, r) : null }));
-  return { eligible: missing.length === 0, missing };
-}
 
 export function readiness(reg, taxonomy = null, { candidates = null, asOf = today() } = {}) {
   const S = reg.sources;
   const ids = f => S.filter(f).map(s => s.id);
   const op = s => (s.operational && s.operational.status) || 'unchecked';
   const feed = s => (s.feeds || []).some(f => f.verified);
-  const accessible = s => feed(s) && !DOWN.has(op(s));
   const independent = s => s.sourceType === 'independent-news';
   const owners = list => new Set(S.filter(s => list.includes(s.id)).map(s => s.ownerGroup)).size;
   const act = new Map(S.map(s => [s.id, activityState(s, asOf)]));
   const state = s => act.get(s.id).state;
-  const eligible = (purpose, s) => purposeStatus(s, purpose).eligible;
+  // A feed the last check could not reach, or was refused, is not accessible. Neither is evidence of inactivity.
+  const accessible = s => feed(s) && !['blocked', 'unreachable'].includes(state(s));
+  const eligible = (purpose, s) => eligibleFor(s, purpose);
 
   const byRightState = Object.fromEntries(REPORTED_RIGHTS.map(r => [r, Object.fromEntries(RIGHT_STATES.map(st => [st, ids(s => rightState(s, r) === st).length]))]));
   const purposes = Object.fromEntries(Object.keys(PURPOSES).map(p => {
@@ -75,12 +51,12 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
     return [p, { requires: need, eligible: sts.filter(x => x.eligible).map(x => x.id), oneStepAway, blockedBy }];
   }));
 
-  const launchEligible = s => eligible('display', s) && act.get(s.id).active;
+  const launchEligible = s => gateEligible(s) && act.get(s.id).active; // the same predicate as the register gate
   const stages = {
     candidate: ids(() => true),
     accessible: ids(accessible),
     unchecked: ids(s => state(s) === 'unchecked'),
-    notAccessible: ids(s => DOWN.has(op(s)) || (!feed(s) && op(s) !== 'unchecked')),
+    notAccessible: ids(s => ['blocked', 'unreachable'].includes(state(s)) || (!feed(s) && state(s) !== 'unchecked')),
     pipelineRightsConfirmed: ids(s => ['fetch', 'analyse', 'group', 'headline'].every(r => rightState(s, r) === 'confirmed')),
     headlineRightConfirmed: ids(s => rightState(s, 'headline') === 'confirmed'),
     displayPermitted: purposes.display.eligible,
@@ -95,11 +71,12 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
   };
   const activity = Object.fromEntries(ACTIVITY_STATES.map(st => [st, ids(s => state(s) === st)]));
 
-  const gateStrict = coverage(reg, { strict: true }), gateActive = coverage(reg, { strict: true, operational: true, asOf });
+  const gateEligibleCov = coverage(reg), gateActive = coverage(reg, { operational: true, asOf }), recorded = coverage(reg, { recordedOnly: true });
   const indep = {
     candidates: owners(ids(independent)),
-    headlineConfirmed: gateStrict.independent.organisations,
-    headlineConfirmedAndActive: gateActive.independent.organisations,
+    headlineConfirmed: recorded.independent.organisations,          // recorded status only: informational, never the gate
+    displayEligible: gateEligibleCov.independent.organisations,     // fetch + headline, evidenced: what the launch gate counts
+    displayEligibleAndActive: gateActive.independent.organisations,
     needed: COVERAGE_POLICY.independentOrganisations,
     activeNeeded: COVERAGE_POLICY.activeIndependentOrganisations,
     groupingPermitted: owners(ids(s => independent(s) && eligible('grouping', s))),
@@ -142,7 +119,7 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
 
   return { registerVersion: reg.version, asOf, policy: COVERAGE_POLICY, counts: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.length])), stages,
     activity, activityCounts: Object.fromEntries(ACTIVITY_STATES.map(st => [st, activity[st].length])), byRightState, purposes, independent: indep,
-    gate: { headline: gateStrict.gate, headlineAndActive: gateActive.gate }, sections, sources, research,
+    gate: { displayEligible: gateEligibleCov.gate, displayEligibleAndActive: gateActive.gate }, sections, sources, research,
     notRecorded: NOT_RECORDED,
     notes: { evaluation: byRightState.evaluate.absent === S.length ? 'The register has no evaluate right yet, so it is absent for every source and no source is permitted for evaluation.' : 'An evaluate right is recorded for some sources.' } };
 }

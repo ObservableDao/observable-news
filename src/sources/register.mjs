@@ -3,6 +3,7 @@
 // register, never asserted by hand.
 import { T, ID, check } from '../content/schema.mjs';
 import { COVERAGE_POLICY, activityState, today } from './coverage-policy.mjs';
+import { gateEligible } from './eligibility.mjs';
 
 export const SECTIONS = ['uk', 'world', 'science-space', 'technology-ai', 'business'];
 export const SECTION_NAMES = { uk: 'UK', world: 'World', 'science-space': 'Science & Space', 'technology-ai': 'Technology & AI', business: 'Business' };
@@ -31,7 +32,7 @@ const SOURCE = T.object({
     writtenPermission: T.object({ status: T.oneOf('not-requested', 'to-send', 'requested', 'granted', 'refused'), ref: T.pattern(/^wp-[a-z0-9-]{3,60}$/, 63) }, ['ref']),
   }),
   contact: T.pattern(/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i, 120),
-  operational: T.object({ status: T.oneOf('active', 'stale', 'blocked', 'moved', 'not-found'), checkedAt: T.date(), newestItemAt: T.date(), note: T.text(300) }, ['newestItemAt']),
+  operational: T.object({ status: T.oneOf('active', 'stale', 'blocked', 'moved', 'not-found', 'unreachable', 'unverifiable'), checkedAt: T.date(), newestItemAt: T.date(), note: T.text(300) }, ['newestItemAt']),
   summary: T.text(400),
   reviewedBy: ID,
   reviewedAt: T.date(),
@@ -100,14 +101,18 @@ export function validateRegister(reg) {
 
 // The launch gate (architecture doc, M0 acceptance; thresholds in coverage-policy.mjs):
 //  * at least 3 sources permitting headline display in each launch section;
-//  * at least 5 independent news organisations (by ownership group) with
-//    confirmed headline rights, across at least 3 sections.
-// "strict" counts only sources whose terms are archived with a SHA-256.
+//  * at least 5 independent news organisations (by ownership group) across at least 3 sections.
+// A source is counted only if it is eligible for display by the SAME rule the readiness report uses
+// (eligibility.mjs): fetch and headline both confirmed, each with its evidence. A source the pipeline
+// could not fetch or show is never counted, whatever else is recorded about it.
 // "operational" additionally requires evidence of a live feed as of `asOf` (default: today): checked
 // recently, with a newest item inside the activity window. A recorded status alone is not enough,
-// and a stale record never establishes readiness (see activityState).
-export function coverage(reg, { strict = false, operational = false, asOf = today() } = {}) {
-  const ok = s => s.rights.headline.status === 'confirmed' && (!strict || s.evidence.termsArchive.status === 'archived') && (!operational || activityState(s, asOf).active);
+// and a stale or failed check never establishes readiness (see activityState).
+// "recordedOnly" counts a headline right by its recorded status alone. It is INFORMATIONAL: it has no gate
+// verdict (gate is null), because a figure that ignores fetch rights and evidence must not decide launch.
+// The old "strict" option is now the default behaviour and is accepted only for compatibility.
+export function coverage(reg, { operational = false, asOf = today(), recordedOnly = false } = {}) {
+  const ok = s => (recordedOnly ? s.rights.headline.status === 'confirmed' : gateEligible(s)) && (!operational || activityState(s, asOf).active);
   const usable = reg.sources.filter(ok);
   const perSection = Object.fromEntries(reg.sections.map(sec => {
     const list = usable.filter(s => s.sections.includes(sec));
@@ -124,6 +129,7 @@ export function coverage(reg, { strict = false, operational = false, asOf = toda
   const pending = reg.sources.filter(s => s.rights.headline.status === 'pending').map(s => s.id);
   const archived = reg.sources.filter(s => s.evidence.termsArchive.status === 'archived').length;
   const sectionsMeeting = reg.sections.filter(sec => perSection[sec].meets);
-  return { strict, operational, asOf: operational ? asOf : undefined, audited: reg.sources.length, archived, perSection, independent, pending, sectionsMeeting,
-    gate: independent.meets && sectionsMeeting.length >= COVERAGE_POLICY.sectionsMeeting ? (sectionsMeeting.length === reg.sections.length ? 'met' : 'met-with-fewer-sections') : 'not-met' };
+  const verdict = independent.meets && sectionsMeeting.length >= COVERAGE_POLICY.sectionsMeeting ? (sectionsMeeting.length === reg.sections.length ? 'met' : 'met-with-fewer-sections') : 'not-met';
+  return { basis: recordedOnly ? 'recorded-status-only' : 'display-eligible', operational, asOf: operational ? asOf : undefined, audited: reg.sources.length, archived, perSection, independent, pending, sectionsMeeting,
+    gate: recordedOnly ? null : verdict, informationalGate: recordedOnly ? verdict : undefined }
 }

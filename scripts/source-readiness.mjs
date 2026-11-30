@@ -42,9 +42,9 @@ L.push('  Not register rights (reported as not recorded, never as zero permitted
 L.push('', 'Rights by state (confirmed / pending / not-permitted / absent)');
 for (const [k, st] of Object.entries(r.byRightState)) L.push(`  ${pad(k, 10)} ${st.confirmed} / ${st.pending} / ${st['not-permitted']} / ${st.absent}`);
 L.push('', 'Independent news organisations (distinct owners)');
-L.push(`  Candidates ${i.candidates}; headline confirmed ${i.headlineConfirmed} of ${i.needed} needed; confirmed and active ${i.headlineConfirmedAndActive} of ${i.activeNeeded} needed`);
+L.push(`  Candidates ${i.candidates}; headline recorded confirmed ${i.headlineConfirmed} (status only, informational); display-eligible ${i.displayEligible} of ${i.needed} needed; display-eligible and active ${i.displayEligibleAndActive} of ${i.activeNeeded} needed`);
 L.push(`  Grouping-eligible ${i.groupingPermitted}; evaluation-eligible ${i.evaluationPermitted}`);
-L.push(`  Launch gate: by licence/evidence ${r.gate.headline}; with an active feed ${r.gate.headlineAndActive}`);
+L.push(`  Launch gate (fetch + headline, evidenced): ${r.gate.displayEligible}; with an active feed ${r.gate.displayEligibleAndActive}`);
 L.push('', 'Coverage by section (taxonomy launch sections included)');
 L.push('  ' + [pad('section', 18), 'cand', 'access', 'rights', 'active', 'both', 'indep', 'group', 'eval', 'pending', 'unreg.'].join('  '));
 for (const s of r.sections) L.push('  ' + [pad(s.section + (s.inRegister ? '' : '*'), 18), ...[s.candidates, s.accessible, s.rightsConfirmed, s.active, s.rightsConfirmedAndActive, s.independentOwnersConfirmed, s.groupingPermitted, s.evaluationPermitted, s.pending, s.researchCandidates ?? '-'].map((x, k) => pad(x, [4, 6, 6, 6, 4, 5, 5, 4, 7, 8][k]))].join('  '));

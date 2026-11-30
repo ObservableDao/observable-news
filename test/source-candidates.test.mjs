@@ -75,8 +75,10 @@ test('C11 the public repo holds only the generic permission template: no publish
 test('C12 no register right rests on the MOD News / Editorial Licence, and the MOD analysis exists', () => {
   for (const s of REG.sources) for (const [k, r] of Object.entries(s.rights)) assert.ok(!/news\s*\/\s*editorial/i.test(r.clause || ''), `${s.id}.${k}`);
   const t = readFileSync(new URL('../docs/sources/MOD-LICENCE-ANALYSIS.md', import.meta.url), 'utf8');
-  assert.match(t, /Attribution is a licence condition, not a licence/);
-  assert.match(t, /fails? closed/i);
+  assert.match(t, /Attribution is a condition, not a permission/);
+  assert.match(t, /Unknown fails closed/);
+  assert.match(t, /narrow only/i);
+  assert.match(t, /`exclude`/, 'the exclusion profile is named as an alternative to headline-only');
   const mod = C.candidates.find(c => c.id === 'mod-news');
   assert.equal(mod.ownerGroup, 'hm-government', 'same owner as gov-uk, never a second organisation');
 });
