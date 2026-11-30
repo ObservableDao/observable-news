@@ -1,22 +1,22 @@
 # Human review workflow
 
 Aim: produce trustworthy labels without turning the project into a labelling
-job. Dream has not committed to labelling a whole set, so the workflow is staged
-and each stage stops to ask whether to continue.
+job. **Nobody has committed to labelling a whole set**, and the primary and
+secondary labellers are undecided. The workflow is staged, each stage stops to
+ask whether to continue, and committing to one stage commits to none of the next.
 
 ## Stages and gates
 
 | Stage | Size | Purpose | Who sees it | Gate to continue |
 | --- | --- | --- | --- | --- |
-| 0. Pilot | about 50 events (roughly 150 fictional reports, written fresh and never shown on the site) | Test the guide and the tool, measure minutes per report and agreement. Fictional because no real source has an evaluation permission; it shows usability, not real-world difficulty | Developers may see the pilot labels; it is **not** a sealed set | Agreement and time acceptable; guide revised |
-| 1. Development-labelled set | at least 100 eligible events | Real-data tuning and error analysis | Developers | Pilot agreement met on a fresh sample |
-| 2. Sealed acceptance set | at least 200 eligible events | The single-use score of a frozen grouper | **Not developers** (see ACCESS-ISOLATION.md) | READINESS-CRITERIA.md met |
+| 0. Workflow feasibility pilot | 24 events, 52 invented reports (`pilot/`), about 1 hour | Measure minutes per report, usability of the guide and tool, and how much is ambiguous. **Fictional**, because no real source has an evaluation permission. It shows usability, not real-world difficulty, and supports no accuracy claim | Developers may see the material and the key; it is **not** a sealed set | Dream reviews the measured time, ambiguity and guide problems |
+| 1. Development-labelled set | at least 100 eligible events (provisional) | Real-data tuning and error analysis | Developers | Pilot results reviewed, labellers named, evaluate permission in place |
+| 2. Sealed acceptance set | at least 200 eligible events (provisional) | The scoring of a frozen grouper, within its budget | **Not developers** (ACCESS-ISOLATION.md) | READINESS-CRITERIA.md met |
 
-Effort estimates are assumptions until the pilot replaces them: about one minute
-per report for a single labeller, so roughly 15 to 20 hours of single labelling
-for a 1,000-report sealed set, plus 5 hours for double-labelling and 2 for
-adjudication. The pilot measures the real figure; if it is much higher, the
-sealed target is revised before anyone commits.
+**Effort is an assumption until the pilot replaces it.** The earlier estimate was about one
+minute per report for a single labeller. The pilot measures the real figure, and the totals for
+each stage are then recomputed from it and shown to Dream before anyone commits. If the figure is
+much higher, the sizes are revised, not the commitment assumed.
 
 ## Sourcing items without a grouper
 
@@ -37,25 +37,27 @@ any result that uses it.
 
 ## Tooling
 
-A single offline HTML page, run from Dream's computer, with no server and no
-network: it loads a local JSON of the day's items, lets the labeller drag reports
-into event groups, tag cases and set confidence, and saves a local labels JSON.
-Nothing leaves the machine until the items and labels are placed in the
-evaluation store (DATASET-POLICY.md). Not built yet; it needs approval and a
-pilot to find out what the labeller actually needs.
+The pilot needs no tool: a spreadsheet or the supplied CSV is enough (`pilot/labels-template.csv`
+has one row per report to fill in). Whether a purpose-built page is worth building is a question
+for the pilot to answer. If one is built, it should be a single offline page run from the
+labeller's computer, with no server and no network, that loads a local file of the day's items,
+lets the labeller group reports into events and set confidence, and saves a local labels file.
+Nothing leaves the machine until the items and labels are placed in the evaluation store
+(DATASET-POLICY.md). Not built; it needs approval.
 
 ## Double-labelling
 
-- **Sealed set:** at least 30% of events are labelled independently by a second person, who has not seen the first labeller's work. The sample is every event with a low-confidence label, every family (hard-negative) event, and a random draw of the rest.
+- **Who.** The primary and secondary labellers are **undecided**. Nothing in this workflow assumes Dream is one of them.
+- **Sealed set:** at least 30% of events are labelled independently by a second person, who has not seen the first labeller's work. The sample is every event with a low-confidence label, every family (hard-negative) event, and a random draw of the rest. Provisional until the pilot.
 - **Development set:** at least 20% by a second person.
-- **Agreement measure:** Cohen's kappa over pairwise same-event decisions between the two labellers, plus raw agreement. A pair of reports is the unit.
-- **Floor:** kappa of at least 0.80 on the sample. Below it, the guide is revised and the sample relabelled before scoring anything.
+- **Agreement measure:** the **adjusted Rand index between the two labellers' partitions of each day**, pooled from within-day pairs and bootstrapped by day, reported beside positive-pair agreement and event exact-match. The definition, the worked example and the reasons for dropping pairwise kappa are in READINESS-CRITERIA.md.
+- **Floor:** none is approved. 0.80 on the adjusted Rand index is a starting proposal, to be set after the pilot. Below the approved floor the guide is revised and the sample relabelled before scoring anything.
 - **If no second person exists:** the first labeller relabels a random 20% of events at least 7 days later without looking at their earlier labels. This measures consistency, not independence. The evaluation is then described as "single-labeller, intra-rater agreement only", and no acceptance claim is made on it.
 
 ## Disagreements
 
 1. Compare labellers. Auto-accept agreements.
-2. For each disagreement, a **third person** (not either labeller and not the grouper's author) decides using the guide, and writes one line of reason. If the adjudicator is Dream and Dream was a labeller, a different person adjudicates; if none exists, the case goes to step 3.
+2. For each disagreement, a **third person** (not either labeller and not the grouper's author) decides using the guide, and writes one line of reason. If no third person exists, the case goes to step 3.
 3. A case that cannot be settled is marked **contested**. It stays in the set and is reported separately.
 4. Every adjudication is logged with the guide version. The grouper's author never adjudicates.
 
