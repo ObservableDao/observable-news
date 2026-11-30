@@ -39,22 +39,32 @@ test('S12 government sources never count as independent news', () => {
   assert.equal(coverage(r).gate, 'not-met');
 });
 
-test('S13 the strict gate counts only sources with archived terms', () => {
+test('S13 the gate counts only sources with their evidence; the recorded-status count does not decide anything', () => {
   const r = clone();
-  for (const s of r.sources) if (s.rights.headline.status === 'confirmed') s.evidence.termsArchive = { status: 'archived', sha256: 'a'.repeat(64), retrievedAt: '2026-11-28T12:00:00Z', url: s.termsUrl };
-  assert.equal(coverage(r, { strict: true }).gate, coverage(r).gate);
+  for (const s of r.sources) if (s.rights.headline.status === 'confirmed') s.evidence.termsArchive = { status: 'archived', sha256: 'a'.repeat(64), textSha256: 'b'.repeat(64), retrievedAt: '2026-11-28T12:00:00Z', url: s.termsUrl };
+  assert.equal(coverage(r).gate, coverage(r, { recordedOnly: true }).informationalGate);
   r.sources.find(s => s.id === 'global-voices').evidence.termsArchive = { status: 'pending' };
-  assert.ok(coverage(r, { strict: true }).independent.organisations < coverage(r).independent.organisations);
+  assert.ok(coverage(r).independent.organisations < coverage(r, { recordedOnly: true }).independent.organisations, 'without archived terms the source drops out of the gate but stays in the recorded count');
+  assert.equal(coverage(r, { recordedOnly: true }).gate, null, 'the recorded-status count has no gate verdict');
+  assert.equal(coverage(r, { strict: true }).gate, coverage(r).gate, 'the old strict option is now the default behaviour');
 });
 
 test('S14 the M0 verdict from the committed register (after the live check and the Tech Policy Press review)', () => {
-  const legal = coverage(REAL), strict = coverage(REAL, { strict: true }), active = coverage(REAL, { strict: true, operational: true });
+  const asOf = '2026-11-30';
+  const legal = coverage(REAL, { recordedOnly: true }), strict = coverage(REAL), active = coverage(REAL, { operational: true, asOf });
   assert.equal(legal.independent.organisations, 3, 'Global Voices, Mongabay, Liberty Investigates');
   assert.equal(legal.independent.meets, false, 'two short of the 5 required');
   assert.deepEqual(legal.sectionsMeeting, ['uk', 'world', 'science-space']);
   assert.equal(strict.independent.organisations, 3);
-  assert.equal(active.independent.organisations, 2, 'Liberty Investigates has not published to its feed since 2020');
-  for (const c of [legal, strict, active]) assert.equal(c.gate, 'not-met');
+  // Activity needs a recent check AND a newest-item date inside the 30-day window. Two independent sources carry both
+  // (newest items transcribed from the 2026-11-28 live check); Liberty Investigates is stale and Tech Policy Press has no
+  // confirmed headline right. Nothing is counted on a recorded status alone.
+  assert.equal(active.independent.organisations, 2, 'Global Voices and Mongabay');
+  assert.equal(active.asOf, asOf);
+  // The same record ten days later: the verification is older than the 7-day limit, so it is historical, not active.
+  assert.equal(coverage(REAL, { operational: true, asOf: '2026-12-10' }).independent.organisations, 0, 'a stale check does not establish readiness');
+  assert.equal(legal.informationalGate, 'not-met');
+  for (const c of [strict, active]) assert.equal(c.gate, 'not-met');
 });
 
 test('S15 operational status must be a known value', () => {

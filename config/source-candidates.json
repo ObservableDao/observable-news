@@ -1,0 +1,344 @@
+{
+  "_comment": "Desk-research candidates, NOT register entries. Nothing here is rights-confirmed: a candidate has no rights field, and a candidate becomes a register entry only through the audit workflow (archive the terms page with its hash, review, add with pending rights). No publisher was contacted; every evidence URL below was surfaced by a web search on 2026-11-30 and the finding is a paraphrase of what the search result showed. Where a page was not read in full, the finding says so. A page being public, having an RSS feed, or lacking a prohibition is never treated as permission. Outreach is not tracked in this public file; any publisher contact record is private.",
+  "version": 1,
+  "researchedAt": "2026-11-30",
+  "statusVocabulary": {
+    "terms-found-needs-archive": "A published reuse statement was found. It has not been archived with a hash or reviewed against the register's rules, so no right is recorded.",
+    "needs-clarification": "Terms were found but are ambiguous, conflict, or may not cover the content the feed carries.",
+    "terms-restrictive": "The terms found do not permit reuse beyond narrow cases. Permission would be needed.",
+    "no-terms-found": "Search surfaced no reuse or republishing terms. Absence of terms is not permission; written permission would be needed.",
+    "terms-unverified": "Only secondary or unofficial sources were found. Nothing can be relied on until the publisher's own current terms are archived."
+  },
+  "candidates": [
+    {
+      "id": "easa",
+      "name": "European Union Aviation Safety Agency (EASA)",
+      "ownerGroup": "easa",
+      "kind": "institution",
+      "sections": ["defence-aerospace"],
+      "status": "terms-found-needs-archive",
+      "stage": { "candidate": true, "technicallyAccessible": "feed-page-found-not-fetched", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://www.easa.europa.eu/en/node/16456", "finding": "Copyright notice says reproduction is authorised provided the source is acknowledged, except where otherwise stated." },
+        { "url": "https://www.easa.europa.eu/rss", "finding": "EASA publishes RSS feeds organised by content type, including a newsroom and news feed. The feed itself was not fetched." }
+      ],
+      "blockers": ["'Except where otherwise stated' means third-party items in the feed need separate handling.", "The notice does not say whether systematic automated use is covered.", "Not a UK body; relevant to aviation safety and regulation rather than UK defence."],
+      "next": "Archive the copyright notice and verify the feed in the audit workflow (needs network). Not the European Space Agency, which is already registered as esa."
+    },
+    {
+      "id": "nato",
+      "name": "NATO (news RSS)",
+      "ownerGroup": "nato",
+      "kind": "institution",
+      "sections": ["world", "defence-aerospace"],
+      "status": "needs-clarification",
+      "stage": { "candidate": true, "technicallyAccessible": "feed-page-found-not-fetched", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://www.nato.int/cps/en/natohq/RSS.htm", "finding": "Page (last updated 2 March 2023) encourages use of NATO RSS feeds on websites subject to its Disclaimer, requires attribution as 'NATO News' or 'From NATO', and bars use of the logo without permission. The Disclaimer itself was not read." },
+        { "url": "https://www.nato.int/cps/en/natohq/68162.htm", "finding": "A separate NATO page describes photos, videos and articles as released under 'Fair Use' to press, academia, non-profits and the public. That is not a licence a register right can rest on." }
+      ],
+      "blockers": ["Two NATO pages describe reuse differently.", "The Disclaimer was not read.", "The RSS page is nearly four years old."],
+      "next": "Archive the RSS page and the Disclaimer, read the Disclaimer, and decide whether headline display under the feed invitation is a recordable basis."
+    },
+    {
+      "id": "us-dod-news",
+      "name": "US Department of Defense news (defense.gov, now also war.gov)",
+      "ownerGroup": "us-dod",
+      "kind": "government",
+      "sections": ["world", "defence-aerospace"],
+      "status": "needs-clarification",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://dvidshub.net/about/copyright", "finding": "DVIDS says DoD visual information made by US Government employees is generally not copyrightable in the US, but some items belong to non-DoD parties whether or not marked." },
+        { "url": "https://dodcio.defense.gov/Home/PublicUseNotice/", "finding": "DoD CIO site's public-use notice. It concerns visual information on that site, not the news site." }
+      ],
+      "blockers": ["The evidence comes from sibling DoD sites; the news site's own policy page was not found or read.", "Search results show the department's sites moving between defense.gov and war.gov, so feed URLs and terms pages need a fresh check.", "Third-party material can appear in releases."],
+      "next": "Find and archive the news site's own copyright or policy page and its feed under its current domain."
+    },
+    {
+      "id": "mod-news",
+      "name": "Ministry of Defence news (via GOV.UK)",
+      "ownerGroup": "hm-government",
+      "kind": "government",
+      "sections": ["uk", "defence-aerospace"],
+      "status": "needs-clarification",
+      "stage": { "candidate": true, "technicallyAccessible": "covered-by-registered-gov-uk-atom-feed", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://www.gov.uk/government/publications/crown-copyright-mod-news-licence/mod-crown-copyright-news-editorial-licence", "finding": "MOD publishes a separate Crown Copyright News / Editorial Licence (v1.0, updated 23 August 2023) for journalistic material it originates and expressly offers under that licence." },
+        { "url": "https://www.gov.uk/government/publications/ministry-of-defence-copyright-and-merchandising-information-and-documents/ministry-of-defence-copyright-licensing-information", "finding": "MOD copyright licensing page (updated 5 June 2026): imagery is under two licences, and text, diagrams and illustrations may be available under the OGL on request to its Crown copyright administrator." }
+      ],
+      "blockers": ["The registered gov-uk entry relies on OGL for all GOV.UK news. MOD says only that its text \"may be available\" under the OGL; nothing found states it for news stories as a class.", "The separate News / Editorial Licence is editorial-use only, forbids alteration and is silent on automated use, so it cannot support any Observable right.", "MOD items already flowing through the gov-uk feed may therefore not be covered beyond headline and link."],
+      "next": "See docs/sources/MOD-LICENCE-ANALYSIS.md: treat MOD items as headline-and-link only until item-level OGL cover or written confirmation is shown; build the item-level profile in the attribution and integrity PR. Needs Dream's approval."
+    },
+    {
+      "id": "dstl",
+      "name": "Defence Science and Technology Laboratory (Dstl, via GOV.UK)",
+      "ownerGroup": "hm-government",
+      "kind": "government",
+      "sections": ["science-space", "defence-aerospace"],
+      "status": "terms-found-needs-archive",
+      "stage": { "candidate": true, "technicallyAccessible": "covered-by-registered-gov-uk-atom-feed", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://www.gov.uk/government/publications/dstls-crown-copyright-information/dstls-crown-copyright-information", "finding": "Dstl says it has adopted OGL v3.0 for Dstl Crown copyright material cleared for use or re-use." }
+      ],
+      "blockers": ["Only material 'cleared for use' is covered, so individual items could still be excluded."],
+      "next": "Archive the page. Treat as part of the gov-uk entry rather than a separate owner."
+    },
+    {
+      "id": "caa",
+      "name": "UK Civil Aviation Authority",
+      "ownerGroup": "caa",
+      "kind": "government",
+      "sections": ["uk", "defence-aerospace"],
+      "status": "terms-restrictive",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "newsroom-listing-shows-recent-items" },
+      "evidence": [
+        { "url": "https://www.caa.co.uk/our-work/information-requests/copyright-information", "finding": "The CAA says it owns copyright in information on its site unless otherwise indicated." },
+        { "url": "https://www.caa.co.uk/about-us/request-information/copyright-information/", "finding": "Reproduction of third-party material needs the holder's authorisation, and any other proposed use of CAA material is subject to CAA approval. Linking needs no permission." },
+        { "url": "https://www.caa.co.uk/newsroom/news/?page=7", "finding": "The newsroom lists dated news items, so it appears to publish regularly. No feed was found." }
+      ],
+      "blockers": ["Not published under the OGL; reuse needs CAA approval.", "No feed found."],
+      "next": "Written permission would be needed. Links to CAA pages need no permission, so a link-only treatment is possible but would show no headline text."
+    },
+    {
+      "id": "uk-defence-journal",
+      "name": "UK Defence Journal",
+      "ownerGroup": "uk-defence-journal",
+      "kind": "independent-news",
+      "sections": ["defence-aerospace", "uk"],
+      "status": "no-terms-found",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "site-appears-active" },
+      "evidence": [
+        { "url": "https://ukdefencejournal.org.uk/about-us/", "finding": "About page describes editorial review and a NewsGuard assessment. No reuse or republishing terms surfaced." },
+        { "url": "https://ukdefencejournal.org.uk/llms.txt", "finding": "A site file lists many recent article links, which suggests regular publishing. It is a listing, not a licence." }
+      ],
+      "blockers": ["No terms page found.", "Commercial publisher; no basis for reuse without written permission."],
+      "next": "Outreach drafted, unsent. This is the highest-value defence candidate that can supply UK-specific daily volume."
+    },
+    {
+      "id": "forces-news",
+      "name": "Forces News (BFBS)",
+      "ownerGroup": "bfbs",
+      "kind": "broadcaster",
+      "sections": ["defence-aerospace", "uk"],
+      "status": "no-terms-found",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://forcesnews.com/editorial-guidelines", "finding": "Editorial guidelines page (accuracy, balance, fairness). No reuse terms surfaced." }
+      ],
+      "blockers": ["No reuse terms found.", "Video-led, so headline-only use may be all that could apply."],
+      "next": "Outreach drafted, unsent."
+    },
+    {
+      "id": "defence-blog",
+      "name": "Defence Blog",
+      "ownerGroup": "defence-blog",
+      "kind": "independent-news",
+      "sections": ["defence-aerospace"],
+      "status": "terms-restrictive",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://defence-blog.com/?p=87405", "finding": "Terms of Use bar copying, reproducing, republishing or displaying any part of the site without prior written consent, except personal non-commercial use with attribution." }
+      ],
+      "blockers": ["Explicit prohibition without written consent."],
+      "next": "Not pursued. Recorded so it is not re-researched."
+    },
+    {
+      "id": "scottish-government",
+      "name": "Scottish Government",
+      "ownerGroup": "scottish-government",
+      "kind": "government",
+      "sections": ["uk"],
+      "status": "terms-found-needs-archive",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://www.gov.scot/crown-copyright/", "finding": "Information on the site, excluding logos, may be reused free of charge under the Open Government Licence." },
+        { "url": "https://gov.scot/publications/guide-to-information/pages/copyright", "finding": "Reuse under the OGL provided it is reproduced accurately and not used in a misleading context. Page last updated January 2019." }
+      ],
+      "blockers": ["Third-party material is excluded.", "Feed not located."],
+      "next": "Archive the Crown copyright page and locate the news feed."
+    },
+    {
+      "id": "scottish-parliament",
+      "name": "Scottish Parliament",
+      "ownerGroup": "scottish-parliament",
+      "kind": "institution",
+      "sections": ["uk"],
+      "status": "terms-found-needs-archive",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://parliament.scot/about/copyright", "finding": "Published material may be reproduced under the Scottish Parliament Copyright Licence, which is aligned with OGL v3.0. Content made available by a feed is stated to be covered, with acknowledgement of the SPCB as source required." }
+      ],
+      "blockers": ["Feed URL and activity not checked.", "The licence's treatment of systematic reuse not read in full."],
+      "next": "Archive the page, locate the feed, and read the licence. The only candidate found whose terms mention feeds explicitly, which makes it a strong test case."
+    },
+    {
+      "id": "public-health-scotland",
+      "name": "Public Health Scotland",
+      "ownerGroup": "public-health-scotland",
+      "kind": "government",
+      "sections": ["uk", "science-space"],
+      "status": "terms-found-needs-archive",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://publichealthscotland.scot/ogl", "finding": "Information published or disclosed as part of its public task is under OGL v3.0, for commercial and non-commercial use, with a prescribed attribution. Page last updated 19 December 2025." }
+      ],
+      "blockers": ["Covers information published as part of its public task; other material needs permission.", "Mostly publications and statistics rather than news."],
+      "next": "Archive the page and check for a news feed."
+    },
+    {
+      "id": "wikinews",
+      "name": "Wikinews",
+      "ownerGroup": "wikimedia",
+      "kind": "open-newswire",
+      "sections": ["world"],
+      "status": "terms-found-needs-archive",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://meta.wikimedia.org/wiki/Requests_for_comment/Update_standard_license_for_Wikinews", "finding": "Wikinews has been CC BY 2.5. This request records that English Wikinews changed to CC BY 4.0 in December 2024, with other language editions on different licences." }
+      ],
+      "blockers": ["Licence differs by language edition.", "Community-written; volume and quality differ from the established newsrooms.", "Embedded media may carry other licences."],
+      "next": "Archive the English Wikinews licence page and check how recent the feed is before deciding whether it adds anything."
+    },
+    {
+      "id": "eachother",
+      "name": "EachOther",
+      "ownerGroup": "eachother",
+      "kind": "independent-news",
+      "sections": ["uk"],
+      "status": "terms-found-needs-archive",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://eachother.org.uk/using-our-content", "finding": "UK human-rights charity's page invites sharing its stories, suggests republishing 'under Creative Commons' with suggested wording, and asks commercial users to get in touch. The licence variant was not shown in the result." }
+      ],
+      "blockers": ["Which Creative Commons licence, and whether it allows derivatives, was not seen.", "Feed and activity not checked."],
+      "next": "Read the page for the exact licence, archive it, and check the feed."
+    },
+    {
+      "id": "open-newswire",
+      "name": "Creative Commons Open Newswire",
+      "ownerGroup": "creative-commons",
+      "kind": "open-newswire",
+      "sections": ["world"],
+      "status": "needs-clarification",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://creativecommons.org/wp-content/uploads/2026/07/A-Journalists-Guide-to-Creative-Commons-2.0.1.pdf", "finding": "Creative Commons' journalist guide describes Open Newswire as a consolidated feed of freely republishable news articles." }
+      ],
+      "blockers": ["A consolidated feed does not itself grant rights: each article keeps its own publisher's licence, which may be non-commercial or no-derivatives.", "Would need per-item licence handling rather than one register entry."],
+      "next": "Read the feed's own terms. Likely better used to discover individual publishers than as a source."
+    },
+    {
+      "id": "bbc-news",
+      "name": "BBC News (RSS)",
+      "ownerGroup": "bbc",
+      "kind": "broadcaster",
+      "sections": ["uk", "world"],
+      "status": "terms-unverified",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://www.technollama.co.uk/bbc-opens-rss-content", "finding": "A 2005 commentary describing BBC RSS terms as akin to a non-commercial licence with linking conditions and restrictions on use in some sites. Old and secondary." }
+      ],
+      "blockers": ["Only old and secondary sources were found.", "A copy of BBC terms hosted on a personal GitHub page appeared in results and is not the BBC's own page."],
+      "next": "Archive the BBC's own current RSS and terms pages in the audit workflow before anything else. Not usable on this evidence. Listed because it is the largest UK general-news source and the register has none."
+    },
+    {
+      "id": "the-ferret",
+      "name": "The Ferret",
+      "ownerGroup": "the-ferret",
+      "kind": "independent-news",
+      "sections": ["uk"],
+      "status": "no-terms-found",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://theferret.scot/about", "finding": "Scottish investigative journalism co-operative. No republishing or licence page surfaced." }
+      ],
+      "blockers": ["No terms found."],
+      "next": "Check for a republishing page directly; otherwise written permission."
+    },
+    {
+      "id": "bristol-cable",
+      "name": "The Bristol Cable",
+      "ownerGroup": "bristol-cable",
+      "kind": "independent-news",
+      "sections": ["uk"],
+      "status": "no-terms-found",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "site-appears-active" },
+      "evidence": [
+        { "url": "https://thebristolcable.org/about/", "finding": "Reader-owned Bristol investigative news co-operative, free online. No republishing or licence page surfaced." }
+      ],
+      "blockers": ["No terms found.", "Local rather than national scope."],
+      "next": "Check for a republishing page directly; otherwise written permission."
+    },
+    {
+      "id": "eso",
+      "name": "European Southern Observatory (ESO) press releases",
+      "ownerGroup": "eso",
+      "kind": "institution",
+      "sections": ["science-space"],
+      "status": "terms-found-needs-archive",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://elt.eso.org/public/copyright/", "finding": "Unless noted, images, videos and the text of press releases, announcements, pictures of the week, blog posts and captions are under Creative Commons Attribution 4.0, reproducible with a clear credit. The licence allows adaptation. Scientific papers, code and other text are outside it." }
+      ],
+      "blockers": ["Only the listed content types are covered; other pages are not.", "An intergovernmental institution: announcements, not independent reporting.", "Feed URL and activity not checked."],
+      "next": "Archive the copyright page with its hash, find and verify the press-release feed in the audit workflow, then record rights for headlines only if the evidence supports each."
+    },
+    {
+      "id": "aaib",
+      "name": "Air Accidents Investigation Branch (AAIB) reports and bulletins",
+      "ownerGroup": "hm-government",
+      "kind": "government",
+      "sections": ["uk", "defence-aerospace"],
+      "status": "needs-clarification",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://www.gov.uk/aaib-reports", "finding": "The AAIB publishes its reports on GOV.UK (over eleven thousand listed). Its bulletins carry a Crown copyright notice. The GOV.UK footer's general OGL statement applies unless otherwise stated, but no AAIB-specific licence line was read." }
+      ],
+      "blockers": ["No AAIB-specific reuse statement was read; the evidence is the general GOV.UK one.", "Reports are PDFs, often long; a headline feed is what matters, and none was verified.", "A branch of the Department for Transport: same owner as the registered gov-uk entry, so not an additional organisation."],
+      "next": "Check whether AAIB reports appear in the registered GOV.UK feed or have their own Atom feed, and treat the item under the gov-uk rights profile. Aviation safety coverage, not independent journalism."
+    },
+    {
+      "id": "declassified-uk",
+      "name": "Declassified UK",
+      "ownerGroup": "declassified-uk",
+      "kind": "independent-news",
+      "sections": ["uk", "world", "defence-aerospace"],
+      "status": "no-terms-found",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "site-appears-active" },
+      "evidence": [
+        { "url": "https://www.declassifieduk.org/?p=142", "finding": "Independent investigative outlet on UK foreign and military policy, funded by the public and foundations. No republishing or licence page surfaced; some of its articles are also hosted on a partner site's pages, which may carry different terms." }
+      ],
+      "blockers": ["No terms found.", "Articles may live on a partner publisher's site with separate terms."],
+      "next": "Check the site's own republishing or about page directly; otherwise written permission. A genuine independent source for UK defence and foreign policy, which the section currently lacks."
+    },
+    {
+      "id": "crest",
+      "name": "Centre for Research and Evidence on Security Threats (CREST)",
+      "ownerGroup": "crest",
+      "kind": "institution",
+      "sections": ["uk"],
+      "status": "needs-clarification",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://crestresearch.ac.uk/about/copyright/", "finding": "Articles are under Creative Commons Attribution-NonCommercial-ShareAlike 4.0. Individual items may be republished, but systematic republication of all content needs a request to CREST. Some images carry separate terms." }
+      ],
+      "blockers": ["The systematic-republication condition is the pattern a feed-driven briefing would trigger.", "The NonCommercial and ShareAlike terms need review against Observable's use."],
+      "next": "Archive the page; treat as needing written confirmation before any automated use. Security research, not news reporting."
+    },
+    {
+      "id": "meduza",
+      "name": "Meduza (English)",
+      "ownerGroup": "meduza",
+      "kind": "independent-news",
+      "sections": ["world"],
+      "status": "needs-clarification",
+      "stage": { "candidate": true, "technicallyAccessible": "unchecked", "active": "unchecked" },
+      "evidence": [
+        { "url": "https://meduza.io/en/feature/2022/03/08/meduza-is-granting-open-access-to-all-content-about-the-war-in-ukraine-under-a-creative-commons-license", "finding": "In March 2022 Meduza said its coverage of the war in Ukraine could be reprinted in full under a Creative Commons licence. The licence variant, whether it still applies, and whether it extends beyond that coverage were not seen." }
+      ],
+      "blockers": ["A 2022 announcement limited to one topic, not a current site-wide licence.", "Variant unseen.", "Publishes from outside the UK."],
+      "next": "Find and archive the current licence statement and feed in the audit workflow before recording anything."
+    }
+  ]
+}
