@@ -1,0 +1,27 @@
+---
+import ProsePage from '../../components/ProsePage.astro';
+import AboutAside from '../../components/AboutAside.astro';
+import demo from '../../../../config/demonstration.json';
+// The address comes only from config/demonstration.json. It is null until Dream records a monitored address in a reviewed
+// change; while it is null no link is made and the page says so. A placeholder is never presented as a working address.
+const address: string | null = demo.contact.address && demo.contact.monitoredConfirmedBy ? demo.contact.address : null;
+---
+<ProsePage title="Contact" kicker="About" dek="How to reach the person who runs this demonstration.">
+<p>Observable is in development. This site is a <strong>demonstration</strong>: it contains fictional material only, collects no real news, and implies no partnership with, or endorsement by, any publisher.</p>
+<h2>Writing to us</h2>
+{address ? (
+  <p>Email <a href={`mailto:${address}`}>{address}</a>. This address is read by the person who runs Observable. There is no contact form, and nothing you send is collected by this website.</p>
+) : (
+  <p><strong>No monitored contact address has been set up yet.</strong> This development build is not ready to be published, and nothing on this page should be treated as a working way to reach anyone. When an address that is read by a person has been confirmed, it will appear here.</p>
+)}
+<h2>What you can write about</h2>
+<ul>
+<li>A name, mark or piece of work of yours that seems to appear here. All publishers on this demonstration are fictional, so any resemblance is accidental.</li>
+<li>A request to stop any future use of your material. See <a href="/removal/">Removal requests</a> for how this differs from taking something down.</li>
+<li>A concern about how a source is described, or an error on a page.</li>
+<li>A question about the project or how it chooses sources. <a href="/about/sources/">How we choose sources</a> explains the approach.</li>
+</ul>
+<h2>What this page does not promise</h2>
+<p>No response time is promised here. Silence from a publisher is never treated as permission.</p>
+<AboutAside slot="aside" />
+</ProsePage>
