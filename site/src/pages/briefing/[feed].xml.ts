@@ -1,6 +1,9 @@
 // Atom feed of Daily Briefing editions: one entry per edition, headlines only,
 // each linking to the original article or the group page.
-import { editions, item, group, source, storyHref, snap } from '../../lib/data';
+import { editions, item, group, source, storyHref, snap, SYNTHETIC } from '../../lib/data';
+// DEMONSTRATION: no feed exists. A feed would let a reader subscribe to fictional "editions" as if they were a live news
+// service, so the route generates nothing for a synthetic build (no file, no link, no autodiscovery).
+export function getStaticPaths() { return SYNTHETIC ? [] : [{ params: { feed: 'feed' } }]; }
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 export function GET({ site }: { site: URL | undefined }) {
   const base = (site ? site.toString() : 'https://observable.invalid/').replace(/\/$/, '');

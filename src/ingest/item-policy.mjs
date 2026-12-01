@@ -38,6 +38,12 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const realDay = d => typeof d === 'string' && DATE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
 export const ymd = ms => new Date(ms).toISOString().slice(0, 10);
 
+// Grouping needs every prerequisite of the readiness purpose "grouping" (src/sources/eligibility.mjs PURPOSES.grouping): the
+// feed is fetched, its text may be analysed, and grouping is permitted. Duplicated here (this module imports nothing from the
+// register) and asserted identical by a test, so an actual grouping decision and readiness eligibility cannot drift apart.
+export const GROUPING_REQUIRES = Object.freeze(['fetch', 'analyse', 'group']);
+export const mayGroup = rights => !!rights && GROUPING_REQUIRES.every(r => rights[r] === 'confirmed');
+
 export const normaliseOrg = s => String(s).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 const statusOf = (rights, r) => (rights && rights[r] && STATUSES.includes(rights[r].status ?? rights[r]) ? (rights[r].status ?? rights[r]) : 'absent');
 const lesser = (a, b) => (RIGHT_RANK[a] <= RIGHT_RANK[b] ? a : b);
@@ -189,9 +195,33 @@ export function decideItem({ source, raw = null, org = null, orgFrom = null, pol
   let rights = { ...base };
   for (const p of used) { const n = narrowed(source, p.rights); for (const r of RIGHTS) rights[r] = lesser(rights[r], n[r]); }
   if (rights.fetch !== 'confirmed') return exclude('fetch-not-permitted');
-  if (rights.headline !== 'confirmed' && rights.group !== 'confirmed') return exclude('no-usable-right');
+  if (rights.headline !== 'confirmed' && !mayGroup(rights)) return exclude('no-usable-right');
   const ids = [...used].map(p => p.id).sort();
   return { decision: 'allow', reason: `profile:${ids.join('+')}`, rights, profile: ids, org: values, orgFrom: entry.selector };
+}
+
+// SAME-SOURCE COPIES of one item (one URL listed more than once by one source in one collection run). They are decided
+// together, before any admission or grouping, so that the order the copies arrive in can never decide permission:
+//   * an explicit exclusion, or any unresolved or unusable permission, on ANY copy excludes the item: an allowing copy does
+//     not rescue it;
+//   * where every copy is permitted but their effective rights differ, the narrowest right of each kind applies, the
+//     organisations are the union of those the copies named, and the combined rights must still leave a usable right;
+//   * the exclusion reason is the alphabetically first one, so counts by reason do not depend on order either.
+// A copy from ANOTHER source is never part of this: that source's own permission is its own (collect.mjs decides per source).
+export function decideCopies({ source, raws, policy, now = Date.now() }) {
+  const ds = raws.map(raw => decideItem({ source, raw, policy, now }));
+  const ex = ds.filter(d => d.decision === 'exclude');
+  if (ex.length) return { ...exclude(ex.map(d => d.reason).sort()[0]), copies: ds.length, conflict: ex.length !== ds.length };
+  if (ds.length === 1) return { ...ds[0], copies: 1, conflict: false };
+  const rights = { ...ds[0].rights };
+  for (const d of ds.slice(1)) for (const r of RIGHTS) rights[r] = lesser(rights[r], d.rights[r]);
+  const differ = ds.some(d => RIGHTS.some(r => d.rights[r] !== rights[r]));
+  const entry = policy && policy.sources.get(source.id);
+  if (rights.fetch !== 'confirmed') return { ...exclude('fetch-not-permitted'), copies: ds.length, conflict: true };
+  if (entry && rights.headline !== 'confirmed' && !mayGroup(rights)) return { ...exclude('no-usable-right'), copies: ds.length, conflict: true };
+  const profile = [...new Set(ds.flatMap(d => d.profile || []))].sort();
+  const org = [...new Set(ds.flatMap(d => d.org || []))].sort();
+  return { decision: 'allow', reason: entry ? `profile:${profile.join('+')}` : 'source-level', rights, profile: profile.length ? profile : null, org, orgFrom: ds[0].orgFrom, copies: ds.length, conflict: differ };
 }
 
 // POTENTIAL eligibility of a source under its item policy, for the readiness figures and the launch gate: which single
@@ -215,8 +245,8 @@ export function itemPolicyStatus(source, policy, asOf = Date.now()) {
 // ingest. Returns the record with anything no longer permitted removed.
 export function narrowRecord(rec, rights) {
   const out = { ...rec };
-  if (rights.headline !== 'confirmed' && rights.group !== 'confirmed') delete out.title;
-  if (rights.group !== 'confirmed') delete out.sh;
+  if (rights.headline !== 'confirmed' && !mayGroup(rights)) delete out.title;
+  if (!mayGroup(rights)) delete out.sh;
   if (rights.excerpt !== 'confirmed') delete out.excerpt;
   if (rights.analyse !== 'confirmed') delete out.cats;
   return out;
@@ -226,7 +256,7 @@ export function narrowRecord(rec, rights) {
 // right is no longer confirmed leaves its group: it takes a group of its own, so its stored hash and group id stop
 // carrying a use that is no longer permitted. The other members of the group are not regrouped (group ids stay stable);
 // that limit is documented in docs/attribution/A4-ITEM-PERMISSIONS.md.
-export function applyDecisionToRecord(state, rec, source, policy, now) {
+export function applyDecisionToRecord(state, rec, source, policy, now, allocateGroupId = null) {
   const entry = policy && policy.sources.get(source.id);
   if (sourceRightsMap(source).fetch !== 'confirmed') return { drop: 'fetch-withdrawn' };   // use stops at once, before anything else is read
   let rights;
@@ -239,8 +269,13 @@ export function applyDecisionToRecord(state, rec, source, policy, now) {
   if (rights.fetch !== 'confirmed') return { drop: 'fetch-withdrawn' };
   let next = narrowRecord(rec, rights);
   let changed = Object.keys(next).length !== Object.keys(rec).length;
-  if (rec.sh !== undefined && rights.group !== 'confirmed' && rec.groupId) { const gid = state.nextGroupId || 1; state.nextGroupId = gid + 1; next.groupId = `g${gid}`; changed = true; }
-  return { rec: next, changed };
+  // The new group id comes from `allocateGroupId` when the caller owns a live grouping index (the collector's Grouper), so
+  // that one counter hands out every id in a run; otherwise from the stored counter (the sweep, before any index exists).
+  if (rec.sh !== undefined && !mayGroup(rights) && rec.groupId) {
+    if (allocateGroupId) next.groupId = allocateGroupId(); else { const gid = state.nextGroupId || 1; state.nextGroupId = gid + 1; next.groupId = `g${gid}`; }
+    changed = true;
+  }
+  return { rec: next, changed, rights };
 }
 
 // Re-decides every stored item against the CURRENT register and policy. Mutates state.items and returns counts only.

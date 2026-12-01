@@ -7,7 +7,7 @@
 // stages and timing boundaries as bench-site.mjs, and enforces a RELATIVE budget.
 //
 // Usage: node site/scripts/bench-compare.mjs --base <worktree> --head <worktree>
-//        [--runs 5] [--scale] [--budget 10] [--out bench-compare.json]
+//        [--runs 5] [--scale] [--budget 10] [--warn 7] [--out bench-compare.json]
 // Each tree must already have its dependencies installed (npm ci in <tree>/site).
 // Exit code 1 when head exceeds the budget; the budget is never raised by this script.
 import { execFileSync } from 'node:child_process';
@@ -21,6 +21,7 @@ const base = resolve(opt('--base'));
 const head = resolve(opt('--head'));
 const runs = +opt('--runs', 5);
 const budgetPct = +opt('--budget', 10);
+const warnPct = +opt('--warn', 0); // 0 = off. Over this but within the budget: reported, not failed.
 const out = opt('--out', 'bench-compare.json');
 const scale = args.includes('--scale');
 if (!opt('--base') || !opt('--head')) { console.error('need --base and --head'); process.exit(2); }
@@ -76,6 +77,8 @@ const deltas = Object.fromEntries(['snapshot', 'astro', 'pagefind', 'total', 'ch
 
 const limit = 1 + budgetPct / 100;
 const failures = [];
+const warnings = [];
+if (warnPct > 0) for (const p of ['p50', 'p95']) if (ratio('total', p) > 1 + warnPct / 100 && ratio('total', p) <= limit) warnings.push(`total ${p} ${deltas.total[p]} is above the +${warnPct}% warning line`);
 if (ratio('total', 'p50') > limit) failures.push(`total p50 ${deltas.total.p50} exceeds +${budgetPct}%`);
 if (ratio('total', 'p95') > limit) failures.push(`total p95 ${deltas.total.p95} exceeds +${budgetPct}%`);
 // Absolute ceiling from the architecture: build, checks and deploy within 6 minutes.
@@ -86,8 +89,8 @@ const result = {
   runs, cpus: cpus().length, node: process.version, interleaved: true,
   budget: `head total p50 and p95 each at most +${budgetPct}% of base on the same runner; build + checks at most 360 s`,
   note: runs < 20 ? `With ${runs} runs per tree p95 is the slowest run; read it with p50.` : undefined,
-  base: summary.base, head: summary.head, deltas, pass: failures.length === 0, failures,
+  base: summary.base, head: summary.head, deltas, pass: failures.length === 0, failures, warnings,
 };
 writeFileSync(out, JSON.stringify(result, null, 2));
-console.log(`COMPARE ${JSON.stringify({ deltas, pass: result.pass, failures })}`);
+console.log(`COMPARE ${JSON.stringify({ deltas, pass: result.pass, failures, warnings })}`);
 process.exit(result.pass ? 0 : 1);

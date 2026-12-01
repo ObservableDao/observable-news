@@ -60,7 +60,7 @@ function allGood() {
 test('V1 the proposed allow-list is valid, lists only tier-1 sources, and the approval file records nothing or exactly the one reviewed approval', () => {
   const allow = loadAllowList(ALLOW_RAW);
   const plan = fullPlan(allow);
-  if (APPROVAL_RAW.approval === null) assert.equal(loadApproval(APPROVAL_RAW).approval, null);
+  if (APPROVAL_RAW.approval === null) { assert.equal(loadApproval(APPROVAL_RAW).approval, null); assert.equal(APPROVAL_RAW.retired[0].id, 'verify-2026-12-01-first-run'); }
   else {
     // The recorded approval (1 Dec 2026) is bound to the exact plan Dream approved, a window of at most 7 days, and one run.
     const { approval, errors } = loadApproval(APPROVAL_RAW);

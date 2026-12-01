@@ -1,0 +1,14 @@
+{
+  "_comment": "Settings for the fictional DEMONSTRATION build (docs/site/DEMONSTRATION-AND-REMOVAL-PLAN.md, docs/site/DEMONSTRATION-DEPLOYMENT-CHECKLIST.md). Nothing here deploys anything. `contact.address` is deliberately null: no monitored address exists yet and none is invented. While it is null the contact and removal pages say so, show no mailto link, and `node scripts/check-demonstration.mjs --ready` refuses to approve deployment. Only Dream sets it, in a reviewed change, and only to an address Dream will read.",
+  "version": 1,
+  "contact": {
+    "address": null,
+    "monitoredConfirmedBy": null,
+    "monitoredConfirmedAt": null
+  },
+  "deadlines": {
+    "acknowledgement": null,
+    "removal": null,
+    "_note": "No response or removal deadline has been approved. null means none is stated anywhere on the site."
+  }
+}

@@ -11,5 +11,5 @@ const generated = img.licence.kind === 'generated';
 ---
 <figure class={`fig ${cls}`}>
 <img src={img.src} srcset={img.srcset} sizes={sizes} width={w} height={h} class={rc} alt={img.alt} loading={eager ? 'eager' : 'lazy'} decoding="async">
-{caption && <figcaption>{generated ? <><span class="demo">Sample illustration · </span>Computer-generated for this preview. {img.licence.licence === 'CC0-1.0' ? 'CC0.' : img.licence.licence}</> : <>{img.credit}. <a class="hl" href={img.licence.licenceUrl} rel="noopener">{img.licence.licence}</a></>}</figcaption>}
+{caption && <figcaption>{generated ? <><span class="demo">Sample illustration</span> (computer-generated, {img.licence.licence === 'CC0-1.0' ? 'CC0' : img.licence.licence})</> : <>{img.credit}. <a class="hl" href={img.licence.licenceUrl} rel="noopener">{img.licence.licence}</a></>}</figcaption>}
 </figure>
