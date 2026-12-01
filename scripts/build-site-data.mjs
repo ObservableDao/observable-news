@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { collect, emptyState } from '../src/ingest/collect.mjs';
 import { buildSiteSnapshot } from '../src/site/snapshot.mjs';
 import { validateSnapshot } from '../src/site/validate.mjs';
+import { loadItemPolicy } from '../src/ingest/item-policy.mjs';
 import * as W from '../fixtures/site/world.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,7 +25,9 @@ export async function fixtureSnapshot({ scale = !!process.env.OBS_SCALE } = {}) 
   const sources = new Map(register.sources.map(s => [s.id, s]));
   // Recorded responses: each feed lists its items newest first, as publishers do.
   const fetchSource = async s => ({ status: 200, body: Buffer.from(W.rssFor(s, (bySource.get(s.id) || []).sort((a, b) => a.published < b.published ? 1 : -1))), etag: `"${s.id}"` });
-  const { state, stats } = await collect({ register, state: emptyState(), fetchSource, now });
+  // The fictional item policy for the fictional mixed-organisation portal; it never touches real configuration.
+  const itemPolicy = loadItemPolicy(JSON.parse(readFileSync(join(root, 'fixtures/site/item-policy.json'), 'utf8')), register);
+  const { state, stats } = await collect({ register, state: emptyState(), fetchSource, now, itemPolicy });
   // Images: generated sample illustrations, attached to the reporting source named in the story table.
   const storyByUrl = new Map(W.feedItems().map(i => [i.link, i]));
   const imageFor = (it, s) => {
@@ -37,7 +40,7 @@ export async function fixtureSnapshot({ scale = !!process.env.OBS_SCALE } = {}) 
   const taxonomy = JSON.parse(readFileSync(join(root, 'config/taxonomy.json'), 'utf8'));
   const library = JSON.parse(readFileSync(join(root, 'fixtures/site/library.json'), 'utf8'));
   const dates = scale ? Array.from({ length: 14 }, (_, i) => new Date(now - (13 - i) * 86400_000).toISOString().slice(0, 10)) : ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'];
-  const snap = buildSiteSnapshot({ register, state, taxonomy, library, imageFor, now, synthetic: true, editionDates: dates });
+  const snap = buildSiteSnapshot({ register, state, taxonomy, library, imageFor, now, synthetic: true, editionDates: dates, itemPolicy });
   if (scale) snap.notice += ' Benchmark volume.';
   snap.collection = { at: W.NOW, stats };
   snap.buildId = createHash('sha256').update(JSON.stringify(snap)).digest('hex').slice(0, 12);

@@ -1,0 +1,20 @@
+{
+  "_comment": "FICTIONAL item policy for the synthetic preview. Organisations and evidence references are invented. It exercises: full use, headline-only use, explicit exclusion, an unknown organisation and a missing one.",
+  "version": 1,
+  "sources": {
+    "sample-gov-portal": {
+      "requires": "profile",
+      "organisation": { "from": "author", "status": "resolved", "evidence": "Fictional: the synthetic feed names each item's organisation in its author element." },
+      "profiles": [
+        { "id": "dept-sample-works", "match": ["Department for Sample Works"], "action": "allow",
+          "rights": { "fetch": "confirmed", "analyse": "confirmed", "group": "confirmed", "headline": "confirmed" },
+          "evidence": { "ref": "fixture-evidence-1", "reviewedAt": "2026-11-25" } },
+        { "id": "bureau-sample-records", "match": ["Bureau of Sample Records"], "action": "allow",
+          "rights": { "fetch": "confirmed", "headline": "confirmed" },
+          "evidence": { "ref": "fixture-evidence-2", "reviewedAt": "2026-11-25" } },
+        { "id": "ministry-imaginary-defence", "match": ["Ministry of Imaginary Defence"], "action": "exclude",
+          "reason": "Fictional: its terms are unresolved, so every item is excluded." }
+      ]
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { validateRegister } from '../src/sources/register.mjs';
 import { readiness, PURPOSES, NOT_RECORDED } from '../src/sources/readiness.mjs';
 import { today } from '../src/sources/coverage-policy.mjs';
+import { productionItemPolicy } from '../src/ingest/item-policy.mjs';
 
 const args = process.argv.slice(2);
 const ai = args.indexOf('--as-of');
@@ -15,7 +16,7 @@ const reg = JSON.parse(readFileSync(path, 'utf8'));
 const v = validateRegister(reg);
 if (!v.ok) { console.error('register invalid:\n  ' + v.errors.join('\n  ')); process.exit(1); }
 const load = p => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
-const r = readiness(reg, load('config/taxonomy.json'), { candidates: load('config/source-candidates.json'), asOf });
+const r = readiness(reg, load('config/taxonomy.json'), { candidates: load('config/source-candidates.json'), asOf, itemPolicy: productionItemPolicy() });
 if (args.includes('--json')) { console.log(JSON.stringify(r, null, 2)); process.exit(0); }
 
 const pad = (s, n) => String(s).padEnd(n), c = r.counts, i = r.independent, P = r.policy;
