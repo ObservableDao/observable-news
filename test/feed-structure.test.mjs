@@ -85,12 +85,27 @@ test('F6 the plan is exactly two requests (robots.txt, then the one GOV.UK feed)
   assert.notEqual(planInspection({ register: changed }).planHash, plan.planHash);
 });
 
-test('F7 the committed approval is null: nothing may run, and the plan-only command makes no request', async () => {
-  assert.equal(APPROVAL_RAW.approval, null);
-  const asked = [];
-  const out = []; const r = await main([], { out: s => out.push(s), now: () => NOW, makeFetcher: () => { throw new Error('must not build a fetcher'); } });
-  assert.equal(r.requestsMade, 0); assert.equal(r.wouldRunNow, false); assert.deepEqual(asked, []);
-  await assert.rejects(() => main(['--run', '--out-dir', join(mkdtempSync(join(tmpdir(), 'is-')), 'o')], { now: () => NOW, makeFetcher: () => { throw new Error('must not build a fetcher'); } }), /no approval is recorded/);
+test('F7 the committed approval is bound to the exact plan, expires, and the plan-only command makes no request', async () => {
+  const plan = planInspection({ register: REGISTER });
+  const a = APPROVAL_RAW.approval;
+  assert.ok(a, 'this change records the approval');
+  const ok = loadInspectionApproval(APPROVAL_RAW);
+  assert.deepEqual(ok.errors, []);
+  assert.equal(a.by, 'Dream');
+  assert.equal(a.planHash, '8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b');
+  assert.deepEqual(a.urls, plan.requests.map(r => r.url), 'exactly the two planned requests');
+  assert.equal(a.urls.length, 2);
+  assert.deepEqual(inspectionPreflight({ approval: ok.approval, plan, now: new Date('2026-12-03T10:00:00Z') }), [], 'valid inside the window');
+  assert.match(inspectionPreflight({ approval: ok.approval, plan, now: new Date('2026-12-01T23:59:59Z') }).join(' '), /not valid until 2026-12-02/);
+  assert.match(inspectionPreflight({ approval: ok.approval, plan, now: new Date('2026-12-05T00:00:00Z') }).join(' '), /expired on 2026-12-04/);
+  // The plan-only command never builds a fetcher, inside the window or outside it.
+  for (const day of ['2026-12-01T12:00:00Z', '2026-12-03T10:00:00Z', '2026-12-09T00:00:00Z']) {
+    const out = []; const r = await main([], { out: s => out.push(s), now: () => new Date(day), makeFetcher: () => { throw new Error('must not build a fetcher'); } });
+    assert.equal(r.requestsMade, 0);
+    assert.equal(r.wouldRunNow, day.startsWith('2026-12-03'));
+  }
+  // Outside the window a run is refused before any fetcher is built.
+  await assert.rejects(() => main(['--run', '--out-dir', join(mkdtempSync(join(tmpdir(), 'is-')), 'o')], { now: () => new Date('2026-12-09T00:00:00Z'), makeFetcher: () => { throw new Error('must not build a fetcher'); } }), /expired on 2026-12-04/);
 });
 
 const approvalFor = (plan, over = {}) => ({ id: 'inspect-govuk-2026-12', by: 'Dream', at: '2026-12-01', validFrom: '2026-12-02', validUntil: '2026-12-03', planHash: plan.planHash, urls: plan.requests.map(r => r.url), ...over });
