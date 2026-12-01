@@ -1,6 +1,6 @@
 # GOV.UK and MOD items: decision record
 
-Decided by Dream, 30 November 2026 (review of PRs #15 to #19). Recorded 1 December 2026. This settles the open question in `MOD-LICENCE-ANALYSIS.md` ("`headline-only` or `exclude`"). **Nothing is implemented by this record:** the item-level profile belongs to step A4, which has not started.
+Decided by Dream, 30 November 2026 (review of PRs #15 to #19). Recorded 1 December 2026. This settles the open question in `MOD-LICENCE-ANALYSIS.md` ("`headline-only` or `exclude`"). **Nothing is implemented by this record:** the item-level profile belongs to step A4. Exclusion is an approved policy, not yet an enforced one (see `DEFENCE-COVERAGE-ROUTE.md`).
 
 ## Decision
 
