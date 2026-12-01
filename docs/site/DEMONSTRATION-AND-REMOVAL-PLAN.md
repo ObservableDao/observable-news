@@ -1,6 +1,8 @@
 # Plan: a fictional demonstration and a removal-request route (1 December 2026)
 
-**Status: a plan only. Not approved. Nothing is built, deployed or created.** No account, repository, credential, token, hostname, mailbox or DNS record was created for this plan, and none may be created from it without Dream's separate, explicit approval of each. This document does not change code.
+**Status: the plan is approved (Dream, 1 December 2026) and the demonstration build is implemented in a separate pull request. Nothing is deployed or created, and deployment stays separately gated: see `DEMONSTRATION-DEPLOYMENT-CHECKLIST.md`.**
+
+(Original status line, kept for the record: "a plan only; not approved; nothing is built, deployed or created.") No account, repository, credential, token, hostname, mailbox or DNS record was created for this plan, and none may be created from it without Dream's separate, explicit approval of each. This document does not change code.
 
 **A demonstration is not the public news launch and does not satisfy the launch-readiness gate.** The three gates stay separate (production integrity, public launch readiness, experimental grouping acceptance), and each is judged on its own evidence. A demonstration shows fictional content so that people can see the design, the attribution and the rules; it proves nothing about real sources, real permissions, real collection or readiness to publish.
 
