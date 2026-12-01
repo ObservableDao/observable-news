@@ -4,17 +4,19 @@ import { parseFeed } from './feed.mjs';
 import { normaliseItem } from './normalise.mjs';
 import { applyRights } from './rights.mjs';
 import { Grouper, WINDOW_MS } from './group.mjs';
+import { decideItem, sweepState, productionItemPolicy } from './item-policy.mjs';
 
 export const RETENTION_DAYS = 14;   // M0 benchmark decision: 30 days exceeded the 25 MB state limit
 // The stored record keeps only what later steps need. Text is kept only where a
 // right allows it: the title for display or grouping, the excerpt already cut to
 // its licensed length. Source type, sections and owner come from the register.
-export function compact(item, groupId, hash) {
+export function compact(item, groupId, hash, org = null) {
   const rec = { id: item.id, sourceId: item.sourceId, url: item.url, publishedAt: item.publishedAt, groupId, ownerGroup: item.ownerGroup };
   if (item.display.headline || item.groupText) rec.title = item.title;
   if (item.display.excerpt) rec.excerpt = item.display.excerpt;
   if (item.categories && item.categories.length) rec.cats = item.categories;   // already limited to analysable sources
   if (hash !== null && hash !== undefined) rec.sh = hash.toString(16);
+  if (org) rec.org = org;   // only for sources under an item policy: lets a later run re-decide this item
   return rec;
 }
 
@@ -27,10 +29,16 @@ async function pool(list, n, fn) {
 }
 
 // fetchSource(source, { etag, lastModified }) → { status: 200|304|error code, body?, etag?, lastModified? }
-export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS }) {
-  const stats = { feeds: 0, ok: 0, notModified: 0, blocked: 0, failed: 0, parsed: 0, newItems: 0, duplicates: 0, stale: 0, quarantined: 0, groupsCreated: 0, joinedExisting: 0, comparisons: 0 };
+// itemPolicy: per-item permissions (item-policy.mjs). The default is the PRODUCTION policy (config/item-policy.json), so a
+// caller that says nothing is protected; only an explicit NO_ITEM_POLICY (tests) applies source-level rights alone.
+export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy() }) {
+  const stats = { feeds: 0, ok: 0, notModified: 0, blocked: 0, failed: 0, parsed: 0, newItems: 0, duplicates: 0, stale: 0, quarantined: 0, groupsCreated: 0, joinedExisting: 0, comparisons: 0, excluded: 0, excludedByReason: {} };
   const oldest = now - retentionDays * 86400_000;
   const sources = register.sources.filter(s => s.rights.fetch.status === 'confirmed');
+
+  // Retained items first follow the CURRENT permissions: anything narrowed is stripped, anything withdrawn or no longer
+  // decidable is removed, before it can seed grouping, be counted or reach a snapshot.
+  stats.sweep = sweepState(state, register, itemPolicy, now);
 
   // Rebuild the grouping index from items still inside the window.
   // Group ids must stay unique across all retained history, even when nothing
@@ -65,11 +73,19 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
       // Items older than retention are skipped, or they would be pruned and re-added on every run.
       if (Date.parse(n.item.publishedAt) < oldest) { stats.stale++; continue; }
       if (state.items[n.item.id]) { stats.duplicates++; continue; }
-      const item = applyRights(n.item, s);
+      // Item-level permission, BEFORE rights are applied, grouping, storage or anything is counted. An excluded item
+      // leaves only a count by reason: no text, link or title is kept.
+      const decision = decideItem({ source: s, raw, policy: itemPolicy, now });
+      if (decision.decision === 'exclude') {
+        stats.excluded++; stats.excludedByReason[decision.reason] = (stats.excludedByReason[decision.reason] || 0) + 1;
+        const key = `excluded:${decision.reason}`; state.quarantine[key] = (state.quarantine[key] || 0) + 1;
+        continue;
+      }
+      const item = applyRights(n.item, s, decision.rights);
       const existingGroups = grouper.groups.size;
       const groupId = grouper.add(item);
       if (grouper.groups.size > existingGroups) stats.groupsCreated++; else stats.joinedExisting++;
-      state.items[item.id] = compact(item, groupId, grouper.lastHash); stats.newItems++;
+      state.items[item.id] = compact(item, groupId, grouper.lastHash, itemPolicy.sources.has(s.id) ? decision.org : null); stats.newItems++;
     }
   }
   stats.comparisons = grouper.comparisons;

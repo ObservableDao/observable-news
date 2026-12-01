@@ -3,7 +3,8 @@
 // register, never asserted by hand.
 import { T, ID, check } from '../content/schema.mjs';
 import { COVERAGE_POLICY, activityState, today } from './coverage-policy.mjs';
-import { gateEligible } from './eligibility.mjs';
+import { gateEligible, GATE_PURPOSE } from './eligibility.mjs';
+import { eligibleWithPolicy } from './item-eligibility.mjs';
 
 export const SECTIONS = ['uk', 'world', 'science-space', 'technology-ai', 'business'];
 export const SECTION_NAMES = { uk: 'UK', world: 'World', 'science-space': 'Science & Space', 'technology-ai': 'Technology & AI', business: 'Business' };
@@ -111,8 +112,9 @@ export function validateRegister(reg) {
 // "recordedOnly" counts a headline right by its recorded status alone. It is INFORMATIONAL: it has no gate
 // verdict (gate is null), because a figure that ignores fetch rights and evidence must not decide launch.
 // The old "strict" option is now the default behaviour and is accepted only for compatibility.
-export function coverage(reg, { operational = false, asOf = today(), recordedOnly = false } = {}) {
-  const ok = s => (recordedOnly ? s.rights.headline.status === 'confirmed' : gateEligible(s)) && (!operational || activityState(s, asOf).active);
+// itemPolicy (A4): when given, a source under an item policy counts only through profiles that can let items through.
+export function coverage(reg, { operational = false, asOf = today(), recordedOnly = false, itemPolicy = null } = {}) {
+  const ok = s => (recordedOnly ? s.rights.headline.status === 'confirmed' : (itemPolicy ? eligibleWithPolicy(s, GATE_PURPOSE, itemPolicy) : gateEligible(s))) && (!operational || activityState(s, asOf).active);
   const usable = reg.sources.filter(ok);
   const perSection = Object.fromEntries(reg.sections.map(sec => {
     const list = usable.filter(s => s.sections.includes(sec));

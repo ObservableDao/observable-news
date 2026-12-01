@@ -9,9 +9,11 @@
 // on any page.
 export const NOW = '2026-11-25T14:36:00.000Z';   // Wednesday 25 November 2026, 14:36 GMT (the R4 sample time)
 export const CANARY = 'CANARY-NO-DISPLAY-RIGHTS';
+// Marks items of the mixed-organisation portal that the item policy excludes. It must never appear on any page.
+export const ITEM_CANARY = 'CANARY-ITEM-EXCLUDED';
 
 const C = (ok, extra = {}) => ok ? { status: 'confirmed', basis: 'synthetic fixture', clause: 'synthetic', ...extra } : { status: 'pending', basis: 'none', clause: 'synthetic' };
-function source(id, name, { type = 'independent-news', label, owner = id, sections, excerpt = false, images = false, headline = true }) {
+export function makeSource(id, name, { type = 'independent-news', label, owner = id, sections, excerpt = false, images = false, headline = true }) {
   return {
     id, name, ownerGroup: owner, sourceType: type, typeLabel: label, sections,
     homepage: `https://${id}.example/`, termsUrl: `https://${id}.example/terms`, licence: null,
@@ -27,19 +29,22 @@ export const register = {
   version: 1, synthetic: true,
   sections: ['uk', 'world', 'science-space', 'technology-ai', 'business'],
   sources: [
-    source('example-wire', 'Example Wire', { label: 'News agency', sections: ['uk', 'world'] }),
-    source('demo-dispatch', 'Demo Dispatch', { label: 'National daily', sections: ['uk', 'world', 'business'] }),
-    source('specimen-times', 'Specimen Times', { label: 'National daily', owner: 'sample-media-group', sections: ['uk', 'world', 'business'] }),
-    source('placeholder-post', 'Placeholder Post', { label: 'National daily', owner: 'sample-media-group', sections: ['uk', 'business', 'technology-ai'] }),
-    source('sample-gazette', 'Sample Gazette', { label: 'Regional daily', sections: ['uk', 'science-space'] }),
-    source('prototype-press', 'Prototype Press', { label: 'Science magazine', sections: ['science-space', 'technology-ai'], excerpt: true, images: true }),
-    source('model-monitor', 'Model Monitor', { label: 'Trade press', sections: ['business', 'technology-ai'] }),
-    source('trial-tribune', 'Trial Tribune', { label: 'National daily', sections: ['uk', 'world', 'business'] }),
-    source('open-ledger', 'Open Ledger', { label: 'Non-profit newsroom', sections: ['world', 'science-space', 'technology-ai', 'business'], excerpt: true, images: true }),
-    source('dept-sample-affairs', 'Department for Sample Affairs', { type: 'government', label: 'Government department', sections: ['uk', 'business', 'technology-ai'], excerpt: true }),
-    source('fictional-space-agency', 'Fictional Space Agency', { type: 'institution', label: 'Space agency', sections: ['science-space'], excerpt: true, images: true }),
-    source('office-sample-statistics', 'Office for Sample Statistics', { type: 'government', label: 'Statistics office', sections: ['business', 'uk'], excerpt: true }),
-    source('restricted-review', 'Restricted Review', { label: 'Weekly magazine', sections: ['uk', 'world'], headline: false }),
+    makeSource('example-wire', 'Example Wire', { label: 'News agency', sections: ['uk', 'world'] }),
+    makeSource('demo-dispatch', 'Demo Dispatch', { label: 'National daily', sections: ['uk', 'world', 'business'] }),
+    makeSource('specimen-times', 'Specimen Times', { label: 'National daily', owner: 'sample-media-group', sections: ['uk', 'world', 'business'] }),
+    makeSource('placeholder-post', 'Placeholder Post', { label: 'National daily', owner: 'sample-media-group', sections: ['uk', 'business', 'technology-ai'] }),
+    makeSource('sample-gazette', 'Sample Gazette', { label: 'Regional daily', sections: ['uk', 'science-space'] }),
+    makeSource('prototype-press', 'Prototype Press', { label: 'Science magazine', sections: ['science-space', 'technology-ai'], excerpt: true, images: true }),
+    makeSource('model-monitor', 'Model Monitor', { label: 'Trade press', sections: ['business', 'technology-ai'] }),
+    makeSource('trial-tribune', 'Trial Tribune', { label: 'National daily', sections: ['uk', 'world', 'business'] }),
+    makeSource('open-ledger', 'Open Ledger', { label: 'Non-profit newsroom', sections: ['world', 'science-space', 'technology-ai', 'business'], excerpt: true, images: true }),
+    makeSource('dept-sample-affairs', 'Department for Sample Affairs', { type: 'government', label: 'Government department', sections: ['uk', 'business', 'technology-ai'], excerpt: true }),
+    makeSource('fictional-space-agency', 'Fictional Space Agency', { type: 'institution', label: 'Space agency', sections: ['science-space'], excerpt: true, images: true }),
+    makeSource('office-sample-statistics', 'Office for Sample Statistics', { type: 'government', label: 'Statistics office', sections: ['business', 'uk'], excerpt: true }),
+    makeSource('restricted-review', 'Restricted Review', { label: 'Weekly magazine', sections: ['uk', 'world'], headline: false }),
+    // A fictional government portal whose feed mixes publishing organisations (the shape of a real aggregated feed). Its
+    // source-level rights are broad; WHICH items may be used is decided per item by fixtures/site/item-policy.json.
+    makeSource('sample-gov-portal', 'Sample Government Portal', { type: 'government', label: 'Government portal', sections: ['uk', 'business'] }),
   ],
 };
 
@@ -148,6 +153,19 @@ export const at = s => { const [d, hm] = s.split(' '); return Date.parse(`2026-1
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
 
 // One feed item per (story, publisher). Publisher-supplied categories carry the section.
+// Items of the mixed-organisation portal. author is the organisation named in the feed item. Items for organisations the
+// policy excludes, does not know, or that carry no organisation carry the canary and must never be shown.
+export const portalStories = [
+  { key: 'bridges', at: '25 13:05', author: 'Department for Sample Works', h: 'Regional bridge repair programme published', sec: 'UK' },
+  { key: 'harbour', at: '25 12:40', author: 'Bureau of Sample Records', h: 'Harbour dredging schedule released', sec: 'UK' },
+  { key: 'exercise', at: '25 12:10', author: 'Ministry of Imaginary Defence', h: 'Fictional exercise announced for the spring', sec: 'UK', canary: true },
+  { key: 'nothing', at: '25 11:50', author: 'Agency of Nothing', h: 'Agency of Nothing publishes an unclassified notice', sec: 'UK', canary: true },
+  { key: 'anon', at: '25 11:30', author: null, h: 'Notice with no named organisation', sec: 'UK', canary: true },
+];
+function portalItems() {
+  return portalStories.map(p => ({ story: p.key, sourceId: 'sample-gov-portal', author: p.author, title: `${p.canary ? `${ITEM_CANARY} ` : ''}Sample: ${p.h}`, link: `https://sample-gov-portal.example/news/2026/11/${slug(p.h)}`, published: new Date(at(p.at)).toISOString(), category: p.sec, summary: excerptFor({}) }));
+}
+
 export function feedItems() {
   const out = [];
   for (const st of stories) {
@@ -157,12 +175,13 @@ export function feedItems() {
       out.push({ story: st.key, sourceId: sid, title, link: `https://${sid}.example/news/2026/11/${slug(st.h)}`, published: new Date(t0 + mins * 60_000).toISOString(), category: st.sec, summary: excerptFor(st) });
     }
   }
+  out.push(...portalItems());
   return out.filter(i => Date.parse(i.published) <= Date.parse(NOW));
 }
 
 const escXml = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 export function rssFor(source, items) {
   return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${escXml(source.name)} (synthetic)</title><link>${source.homepage}</link>` +
-    items.map(it => `<item><title>${escXml(it.title)}</title><link>${escXml(it.link)}</link><guid isPermaLink="true">${escXml(it.link)}</guid><pubDate>${new Date(it.published).toUTCString()}</pubDate><category>${escXml(it.category)}</category><description>${escXml(it.summary)}</description></item>`).join('') +
+    items.map(it => `<item><title>${escXml(it.title)}</title><link>${escXml(it.link)}</link><guid isPermaLink="true">${escXml(it.link)}</guid><pubDate>${new Date(it.published).toUTCString()}</pubDate>${it.author ? `<author>${escXml(it.author)}</author>` : ''}<category>${escXml(it.category)}</category><description>${escXml(it.summary)}</description></item>`).join('') +
     '</channel></rss>';
 }
