@@ -4,7 +4,7 @@
 // verification"). Returns a list of problems; an empty list means it passed.
 import { SNAPSHOT_SCHEMA } from './snapshot.mjs';
 import { CAP } from './edition.mjs';
-import { coverageLabel } from './wording.mjs';
+import { coverageLabel, hasLaterReports } from './wording.mjs';
 
 const KINDS = new Set(['definition', 'explainer', 'history', 'bigger-picture', 'ai-evidence', 'context']);
 const host = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
@@ -43,8 +43,9 @@ function checkAttribution(g, items, sources, E) {
     const a = items.get(rows[k - 1].items[0]), b = items.get(rows[k].items[0]);
     if (a && b && (a.at > b.at || (a.at === b.at && rows[k - 1].owner > rows[k].owner))) E(`group ${g.id}: publishers are not ordered by their first report`);
   }
-  // Updated means a LATER report exists (V5): a single report is never "updated".
-  if (g.updated && !(its.length > 1 && its[its.length - 1].at > its[0].at)) E(`group ${g.id}: marked updated without a later report`);
+  // "New reports" (V5) is exactly the named rule in wording.mjs: an article at least LATER_REPORT_GAP_MIN minutes after
+  // the first. Checked both ways, so the flag can neither appear without a later report nor be missing when one exists.
+  if (g.updated !== hasLaterReports(its)) E(`group ${g.id}: updated is ${g.updated} but the later-report rule says ${hasLaterReports(its)}`);
   if (g.page && owners.size < 2) E(`group ${g.id}: a story page needs two publishers; a second article from one publisher does not qualify`);
 }
 

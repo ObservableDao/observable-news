@@ -15,7 +15,7 @@
 import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { join, relative, extname, dirname } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { findRetiredPhrases } from '../../src/site/wording.mjs';
+import { findRetiredPhrases, checkStoryCount } from '../../src/site/wording.mjs';
 
 const dir = process.argv[2] || 'dist';
 const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
@@ -83,10 +83,8 @@ for (const f of html) {
     catch (e) { errs.push(`${r}: ${e.message}`); }
   }
   if (/^\/story\/[^/]+\/index\.html$/.test(r)) {
-    const heads = (s.match(/<tr class="ogh">/g) || []).length;
-    const said = (s.match(/Reports from (\d+) publishers/) || [])[1];
-    if (heads < 2) errs.push(`${r}: a story page needs at least two publisher headings, found ${heads}`);
-    if (said && +said !== heads) errs.push(`${r}: says ${said} publishers but the table has ${heads} publisher headings`);
+    // D3 (src/site/wording.mjs): the header's own marked label must exist and agree with the owner headings.
+    for (const e of checkStoryCount(s)) errs.push(`${r}: ${e}`);
   }
   if (/^\/(?:history-impact|library)\//.test(r)) { const m = s.match(NOT_TODAY); if (m) errs.push(`${r}: says "${m[0]}" but its news is recent, not filtered to today`); }
   if (synthetic) {

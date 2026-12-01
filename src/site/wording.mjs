@@ -7,6 +7,20 @@
 
 export const COMPARE_LABEL = 'Compare coverage';
 
+// "New reports" (Dream, 1 Dec 2026: say what it is, not more). A story shows it when the group holds at least one article
+// published LATER than the first by at least LATER_REPORT_GAP_MIN minutes, by the publishers' own publication times.
+// It is about time order only. It does not mean a headline was revised, that anything was checked or verified, or that
+// another publisher has joined: a later article from the same publisher counts. The gap keeps near-simultaneous reports
+// (the same wire item landing minutes apart) from reading as developments.
+export const LATER_REPORT_GAP_MIN = 30;
+export const NEW_REPORTS_DEFINITION = `New reports since it first appeared: an article published at least ${LATER_REPORT_GAP_MIN} minutes after the first. It does not mean a headline changed, that anything was checked, or that another publisher joined.`;
+export function hasLaterReports(items) {
+  if (!Array.isArray(items) || items.length < 2) return false;
+  const times = items.map(i => Date.parse(i.at));
+  if (times.some(Number.isNaN)) throw new RangeError('hasLaterReports: unparseable publication time');
+  return Math.max(...times) - Math.min(...times) >= LATER_REPORT_GAP_MIN * 60_000;
+}
+
 // articles: reports in the group; publishers: distinct organisations; publisherName: the publisher's own name when it
 // has one feed, else null.
 export function coverageLabel({ articles, publishers, publisherName = null }) {
@@ -63,4 +77,23 @@ export function generatedText(html) {
 export function findRetiredPhrases(html) {
   const text = generatedText(html);
   return RETIRED_PHRASES.flatMap(({ re, why }) => { const m = text.match(re); return m ? [{ phrase: m[0], why }] : []; });
+}
+
+// D3: the publisher count on a built story page. Reads the count from the story header's own element (data-story-count)
+// after publisher-owned text is removed, so a phrase elsewhere on the page, or inside a headline or quotation, can neither
+// satisfy nor spoof it. A missing, repeated or unparseable label is an error: absence never passes.
+export function checkStoryCount(html) {
+  let own;
+  try { own = stripPublisherText(html); } catch (e) { return [e.message]; }
+  const errs = [];
+  const labels = [...own.matchAll(/<([a-z0-9]+)\b[^>]*\bdata-story-count\b[^>]*>([^<]*)<\/\1>/gi)].map(m => m[2].trim());
+  const heads = (own.match(/<tr class="ogh">/g) || []).length;
+  if (labels.length !== 1) errs.push(`expected exactly one story publisher-count label, found ${labels.length}`);
+  else {
+    const said = (labels[0].match(/^Reports from (\d+) publishers$/) || [])[1];
+    if (!said) errs.push(`the story header label is "${labels[0]}", not "Reports from N publishers"`);
+    else if (+said !== heads) errs.push(`says ${said} publishers but the table has ${heads} publisher headings`);
+  }
+  if (heads < 2) errs.push(`a story page needs at least two publisher headings, found ${heads}`);
+  return errs;
 }

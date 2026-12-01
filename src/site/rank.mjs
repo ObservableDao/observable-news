@@ -5,7 +5,7 @@
 // the same order, with ties broken by a stable hash of the group id.
 import { createHash } from 'node:crypto';
 import { describeAttribution, ownerRows } from './attribution.mjs';
-import { coverageLabel } from './wording.mjs';
+import { coverageLabel, hasLaterReports } from './wording.mjs';
 
 export const RANK_RULES_VERSION = 'rank-1';
 export const TIER = { 'independent-news': 1, institution: 2, government: 2, company: 3 };
@@ -30,7 +30,7 @@ export function describeGroup(id, items, sources) {
     coverage: coverageLabel({ articles: items.length, publishers: a.publishers, publisherName: rows.length === 1 ? rows[0].single : null }),
     byOwner: rows.map(r => ({ owner: r.owner, label: r.label, items: r.itemIds })),
     firstSeen: items[0].at, lastSeen: items[items.length - 1].at,
-    updated: items.length > 1 && Date.parse(items[items.length - 1].at) - Date.parse(items[0].at) >= 30 * 60_000,
+    updated: hasLaterReports(items),
   };
 }
 

@@ -51,7 +51,7 @@ const verb = (it: Item, k: number) => {
 <main id="main" class="stack gap30 page-pad" data-pagefind-body>
 <header class="wrap story-head">
 <div class="hr2"></div>
-<span class="kk pt4">{sec && <a class={`hl k-${sec.token}`} href={`/${sec.id}/`}>{sec.name}</a>}<span class="c-ink3"> · Grouped automatically · {coverageInline(g)}</span></span>
+<span class="kk pt4">{sec && <a class={`hl k-${sec.token}`} href={`/${sec.id}/`}>{sec.name}</a>}<span class="c-ink3"> · Grouped automatically · <span data-story-count>{coverageInline(g)}</span></span></span>
 <h1 class="h1p h1s story-h1">{lead.title}</h1>
 <p class="meta">Headline as published by <b class="c-ink2 w6">{source(lead.src).name}</b>{lead.src !== first.src ? `, the highest-tier source on this story` : ''}. <a class="hl c-blu w6" href={lead.url} rel="noopener">Read it there<Icon name="ext" size={12} class="ext" /><span class="sr"> (opens {source(lead.src).name}’s site)</span></a></p>
 {lead.excerpt && <p class="dek story-dek">{lead.excerpt}</p>}

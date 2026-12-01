@@ -72,7 +72,7 @@ test('B5 the validator catches a doubled owner, a wrong count, a wrong label, a 
   const same = snap.groups.find(g => g.publishers === 1 && g.articles >= 2);
   assert.ok(bad(s => { s.groups.find(x => x.id === same.id).page = true; }).some(e => /fewer than two owners|needs two publishers/.test(e)));
   const one = snap.groups.find(g => g.articles === 1);
-  assert.ok(bad(s => { s.groups.find(x => x.id === one.id).updated = true; }).some(e => /updated without a later report/.test(e)));
+  assert.ok(bad(s => { s.groups.find(x => x.id === one.id).updated = true; }).some(e => /later-report rule/.test(e)));
 });
 
 test('B6 ordering is deterministic and reader-appropriate: publishers by first report, articles by time then id', () => {
