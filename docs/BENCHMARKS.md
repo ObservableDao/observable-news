@@ -175,6 +175,18 @@ Ledger of measured same-runner increases (each against its own base, so they com
 | A4 (PR #23) | a0d9bc25 | +0.8% | +3.5% |
 | A4 (PR #23), re-run after main moved | 5b37a939 | +0.1% | -0.1% |
 
+### Verification of the reference job before its first use (1 December 2026)
+
+The job had never run, so each assumption was checked against the repository (no build was run for this check).
+
+- **Reference commit.** `4ee872cfd9a2d9160f3a214248a731cc529c27ba` exists on `main` as the merge of PR #10 (the first full-volume Astro build). The job checks out with `fetch-depth: 0`, so `git worktree add` can reach it.
+- **Tooling compatibility.** The pinned tree contains every file the comparison runs: `scripts/build-site-data.mjs`, `site/scripts/check-dist.mjs`, `site/scripts/bench-site.mjs`, `site/package.json` and `site/package-lock.json`. Its lockfile is byte-identical to `main`'s (Astro 7.4.13, Pagefind 1.6.0), so both trees use the same toolchain and `npm ci` works from the lockfile in each. The comparison script is run from the current tree and only executes the same three stage commands in each tree.
+- **Comparable fixture volume.** `--scale` sets `OBS_SCALE=1`, which both trees read in `fixtureSnapshot`. The only change to the scaled workload since the pin is the filter in `fixtures/site/scale.mjs` that leaves out the later fictional portal, so the benchmark input is the original 13 publishers in their original order. Other fixture changes affect only the unscaled preview. **The two builds do not produce the same pages:** the current site has features the pin does not (attribution, story comparison, demonstration pages from later changes), so file count and size rise. That is the cumulative cost the check measures; it is a change in the product, not in the workload.
+- **Timing boundaries.** Both trees are timed with identical boundaries: snapshot generation, Astro build and Pagefind index form the total; the integrity check is timed separately and excluded. Pairs alternate order (A B, B A, ...) on one runner.
+- **Not compared.** Absolute seconds, and the recorded 43.11 s (a different runner on a different day).
+
+What the result can and cannot support. With five pairs, the "p95" is simply the slowest of five runs, an empirical maximum, not a high-confidence estimate of the 95th percentile (that would need on the order of 20 or more runs per tree). The p50 is the median of five. Treat a result near +7% to +10% as indicative and repeat before acting. The budget is never changed by a failed check.
+
 Pins: `4ee872cf` (M1 merge), from 1 December 2026.
 
 Limit of the method: the build is compared at full synthetic volume. A change that only affects live collection or the
