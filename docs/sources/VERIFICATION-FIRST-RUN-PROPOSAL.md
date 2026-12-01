@@ -1,6 +1,6 @@
-# Proposed first verification run: the exact request plan (for Dream's approval; nothing has been run)
+# First verification run: the exact request plan (approved 1 December 2026; nothing has been run)
 
-Updated 1 December 2026 (UTC) after Dream's review. The tool is `scripts/verify-feeds.mjs` in PR #19, **not merged**. **Nothing is authorised to run live.** This document is the list a run would use; the method is in `FEED-VERIFICATION.md`. The list is bound by an approval record (`config/verification-approval.json`), which is `null` today, so the tool refuses to make any request.
+Updated 1 December 2026 (UTC). The tool is `scripts/verify-feeds.mjs` (PR #19, merged `1255528b`). **Dream approved this exact list on 1 December** (plan hash below); the approval is recorded in `config/verification-approval.json` (PR #22, `63d4711c`), valid 1 to 3 December, for one run. **Nothing has been run:** the preparing session cannot resolve publisher hosts, so the run was not started (and the single-use claim was not spent). A changed list or hash invalidates the approval. This document is the list the run uses; the method is in `FEED-VERIFICATION.md`.
 
 ## Approved in principle (30 Nov), subject to this exact list
 
