@@ -13,6 +13,7 @@ import Icon from '../components/Icon.astro';
 import Wordmark from '../components/Wordmark.astro';
 import Menu from '../components/Menu.astro';
 import Footer from '../components/Footer.astro';
+import DemoBanner from '../components/DemoBanner.astro';
 import { snap, SYNTHETIC, newsSections, latestEdition, sectionsById } from '../lib/data';
 import { dateLong, dateShort, hm, zone } from '../lib/format';
 
@@ -43,7 +44,7 @@ const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${late
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="alternate" type="application/atom+xml" title="The Daily Briefing" href="/briefing/feed.xml">
+{!SYNTHETIC && <link rel="alternate" type="application/atom+xml" title="The Daily Briefing" href="/briefing/feed.xml">}
 <script is:inline src={`/js/prefs.js?v=${v}`}></script>
 </head>
 <body>
@@ -64,6 +65,7 @@ const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${late
 </div>
 
 <div class="shell-main">
+{SYNTHETIC && <DemoBanner />}
 <header class="mhead only-phone">
 <div class="mhead-in">
 <a id="top-menu" class="mhead-menu" href="#menu" role="button" data-menu-open="panel" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu"><Icon name="menu" />Menu</a>
@@ -72,7 +74,7 @@ const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${late
 </div>
 </header>
 <div class="msec only-phone">
-<div class="msec-top"><span>{dateShort(snap.generatedAt)} · Page updated {hm(updated)}</span>{SYNTHETIC && <span class="flag">Sample content</span>}</div>
+<div class="msec-top"><span>{dateShort(snap.generatedAt)} · Page updated {hm(updated)}</span></div>
 <nav aria-label="News sections">
 <ul>
 {quick.map(id => { const s = sectionsById.get(id)!; return (
@@ -85,7 +87,7 @@ const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${late
 
 <div class="utility no-phone">
 <div class="wrap">
-<div class="row gap-utility"><span>{dateLong(snap.generatedAt)}</span>{SYNTHETIC && <span class="flag">Preview · synthetic sample content</span>}</div>
+<div class="row gap-utility"><span>{dateLong(snap.generatedAt)}</span></div>
 <span>Free to read. No account needed.</span>
 </div>
 </div>
