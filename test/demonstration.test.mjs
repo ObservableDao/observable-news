@@ -150,3 +150,36 @@ test('D16 no deployment: nothing in the repository deploys the demonstration, sc
     assert.ok(!/wrangler|CLOUDFLARE_|pages deploy|workers\/scripts|cloudflare\/wrangler-action/i.test(s), `${f} must not deploy to Cloudflare`);
   }
 });
+
+test('D17 a Bigger Picture assessment without its fictional-editorial label fails; with it, passes', () => {
+  const bp = label => `<aside class="bp cr"><h2 id="bp-h" class="bp-h">The Bigger Picture</h2>${label}<ol><li>Fictional answer</li></ol></aside>`;
+  assert.ok(has(run(makeDist({ 'story/g1/index.html': page(bp('')) })), /Bigger Picture assessment without its "Fictional editorial example" label/));
+  assert.deepEqual(run(makeDist({ 'story/g1/index.html': page(bp('<p><span class="demo">Fictional editorial example</span>: written for this demonstration.</p>')) })).errors, []);
+});
+
+test('D18 the Daily Briefing has no feed: no feed file, no autodiscovery link, no link to one', () => {
+  assert.ok(has(run(makeDist({ 'briefing/feed.xml': '<feed xmlns="http://www.w3.org/2005/Atom"/>' })), /a feed file is present/));
+  assert.ok(has(run(makeDist({ 'briefing/index.html': page('<a href="/briefing/feed.xml">Briefing feed</a>') })), /links to a feed/));
+  const head = page().replace('<title>t</title>', '<title>t</title><link rel="alternate" type="application/atom+xml" href="/x">');
+  assert.ok(has(run(makeDist({ 'briefing/index.html': head })), /links to a feed/));
+});
+
+test('D19 the artifact records the exact tested source: commit, tree, pull request commits and a manifest of every dist file', async () => {
+  const { provenanceRecord, distManifest } = await import('../src/site/provenance.mjs');
+  const dir = makeDist();
+  const m = distManifest(dir);
+  assert.equal(m.files, readdirSyncDeep(dir).length);
+  assert.match(m.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(distManifest(dir).sha256, m.sha256, 'the manifest is deterministic');
+  const env = { GITHUB_SHA: 'a'.repeat(40), GITHUB_EVENT_NAME: 'pull_request', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1', PR_NUMBER: '27', PR_HEAD_SHA: 'b'.repeat(40), PR_BASE_SHA: 'c'.repeat(40) };
+  const rec = provenanceRecord({ env, treeSha: 'd'.repeat(40), manifest: m });
+  assert.deepEqual([rec.testedCommit, rec.testedTree, rec.pullRequest.number, rec.pullRequest.headCommit, rec.dist.files], ['a'.repeat(40), 'd'.repeat(40), 27, 'b'.repeat(40), m.files]);
+  assert.match(rec.note, /temporary merge commit/, 'a pull request run says its commit is not the final merge commit');
+  assert.equal(provenanceRecord({ env: { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch' }, treeSha: 'd'.repeat(40), manifest: m }).pullRequest, undefined);
+  assert.throws(() => provenanceRecord({ env: { GITHUB_SHA: 'x' }, treeSha: 'd'.repeat(40), manifest: m }), /commit id/);
+  assert.throws(() => provenanceRecord({ env, treeSha: 'nope', manifest: m }), /tree id/);
+  const flat = JSON.stringify(rec); assert.ok(!/token|secret|password/i.test(flat), 'no credential-like field');
+  const text = readFileSync(new URL('../.github/workflows/site.yml', import.meta.url), 'utf8');
+  assert.match(text, /record-provenance\.mjs/); assert.match(text, /site\/provenance\.json/); assert.match(text, /site\/dist-manifest\.sha256/);
+});
+function readdirSyncDeep(d) { return readdirSync(d, { recursive: true, withFileTypes: true }).filter(e => e.isFile()); }

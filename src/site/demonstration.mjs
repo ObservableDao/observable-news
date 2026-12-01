@@ -87,6 +87,7 @@ export function checkDemonstration({ dir, config, register, snapshot = null, reg
     if (FORBIDDEN_NAME.test(r) && !PAGEFIND_FILE.test(r)) errors.push(`${r}: a file type that must never be in the artifact`);
     else if (!ALLOWED_EXT.has(ext) && !PAGEFIND_FILE.test(r)) errors.push(`${r}: unexpected file type ${ext || '(none)'}`);
   }
+  for (const f of files) if (/(^|\/)(feed|atom|rss)[^/]*\.(xml|rss|atom)$/i.test(rel(f)) || /\/feed\.xml$/i.test(rel(f))) errors.push(`${rel(f)}: a feed file is present; the demonstration offers no feed`);
   for (const n of ['_worker.js', '_routes.json', '_redirects', 'functions', 'wrangler.toml', 'wrangler.json']) if (existsSync(join(dir, n))) errors.push(`${n} is present: the demonstration is assets only, with no Worker script, Functions or redirects`);
 
   // 2. Per page: banner, footer links, directives, deadlines, mailto, markers.
@@ -97,6 +98,10 @@ export function checkDemonstration({ dir, config, register, snapshot = null, reg
     if ((s.match(/href="\/contact\/"/g) || []).length < 2 || (s.match(/href="\/removal\/"/g) || []).length < 2) errors.push(`${r}: contact and removal links must be in both the banner and the footer`);
     if (!/name="robots" content="noindex, nofollow"/.test(s)) errors.push(`${r}: no noindex directive`);
     if (/rel="canonical"|rel="sitemap"/.test(s)) errors.push(`${r}: a canonical or sitemap link invites indexing`);
+    // Bigger Picture assessments, wherever shown, must say that they are fictional editorial examples.
+    if (/class="bp[ "]|id="bpf-h"|id="bp-h"/.test(s) && !/Fictional editorial example/.test(s)) errors.push(`${r}: a Bigger Picture assessment without its "Fictional editorial example" label`);
+    // No feed: a subscribable Daily Briefing would imply a live news service.
+    if (/application\/atom\+xml|application\/rss\+xml|href="[^"]*feed\.xml"/i.test(s)) errors.push(`${r}: links to a feed; the demonstration offers none`);
     if (/no permissions? from any publisher/i.test(s)) errors.push(`${r}: says there are no permissions from any publisher; some sources have recorded open-licence permissions`);
     if ((r === '/contact/index.html' || r === '/removal/index.html') && DEADLINE.test(s.replace(/<[^>]+>/g, ' ')) && !config?.deadlines?.acknowledgement && !config?.deadlines?.removal) errors.push(`${r}: states a response or removal deadline that has not been approved`);
     for (const m of s.matchAll(/href="mailto:([^"]*)"/g)) { mailtos++; if (!confirmed || m[1] !== confirmed) errors.push(`${r}: a mailto link to an address that is not the confirmed monitored address`); }

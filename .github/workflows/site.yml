@@ -17,6 +17,7 @@ on:
       - 'config/demonstration.json'
       - 'config/sources.json'
       - 'scripts/build-site-data.mjs'
+      - 'scripts/record-provenance.mjs'
       - '.github/workflows/site.yml'
   workflow_dispatch:
     inputs:
@@ -67,6 +68,14 @@ jobs:
           else
             node scripts/browser-checks.mjs --shots shots
           fi
+      - name: Record exactly which source tree this artifact came from
+        if: always()
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -d dist ]; then node ../scripts/record-provenance.mjs dist . ; else echo "no dist directory: no provenance recorded"; fi
       - name: Keep the preview, screenshots and reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -78,6 +87,8 @@ jobs:
             site/browser-report.json
             site/dist-report.json
             site/demonstration-report.json
+            site/provenance.json
+            site/dist-manifest.sha256
           retention-days: 14
           if-no-files-found: warn
 

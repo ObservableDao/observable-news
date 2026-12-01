@@ -8,7 +8,10 @@ credential or runs on a schedule; a test (`D16`) fails if one is added. Every st
 
 1. The demonstration PR is merged by Dream, and the artifact to deploy is the CI `site-preview-<run id>` artifact (or a
    local `npm run build` of the same commit). The commit is named in the approval, and the build is not redone from a
-   different commit.
+   different commit. The artifact carries `provenance.json` and `dist-manifest.sha256`: the tested commit, the tested **tree**,
+   (for a pull request run) the head and base commits, and a SHA-256 of every file in `dist`. A pull-request run is built on a
+   *temporary* merge commit that is not the final merge commit, so the approval names the artifact of a run **on `main` at the
+   final merge commit** (manual run of the `site` workflow on `main`), and the checker confirms its `testedCommit` is that commit.
 2. `node scripts/check-demonstration.mjs site/dist --ready` passes. **It refuses while `config/demonstration.json` has no
    monitored contact address.** The address is recorded by Dream in a reviewed change, only if Dream will read it, together
    with `monitoredConfirmedBy` and `monitoredConfirmedAt`. Until then the contact and removal pages say that no address
@@ -19,6 +22,8 @@ credential or runs on a schedule; a test (`D16`) fails if one is added. Every st
    within 100 rules and 2,000 characters a line, no Worker script, Functions, redirects or sitemap.
 6. Screenshots (`shots/`) and the browser report show no axe violations at desktop, tablet and phone widths, in light and
    dark, including `/contact/` and `/removal/`.
+   The demonstration has **no Daily Briefing feed** (no `feed.xml`, no autodiscovery link), and every Bigger Picture
+   assessment is labelled a fictional editorial example; the checker fails the build otherwise.
 7. Hosting decision recorded: Workers static assets, assets only (recommended in the plan), or Pages Direct Upload as the
    fallback, or no hosting. Domain: the platform's own `*.workers.dev` or `*.pages.dev` name only.
 
