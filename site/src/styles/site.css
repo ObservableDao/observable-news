@@ -557,3 +557,10 @@ html.cmp .comfy-only { display:none; }
 
 .ul { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; }
 .attach > a { display:flex; align-items:center; min-height:32px; }
+
+/* Demonstration banner: on every page of a synthetic build. */
+.demo-banner { background:var(--band); color:var(--ink); border-bottom:2px solid var(--ver); font-size:14px; line-height:1.4; }
+.demo-in { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; padding-top:8px; padding-bottom:8px; }
+.demo-tag { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--vert); }
+.demo-msg { flex:1 1 320px; }
+.demo-links { display:flex; flex-wrap:wrap; gap:2px 14px; font-weight:600; }

@@ -1,0 +1,26 @@
+---
+import ProsePage from '../../components/ProsePage.astro';
+import AboutAside from '../../components/AboutAside.astro';
+import demo from '../../../../config/demonstration.json';
+const address: string | null = demo.contact.address && demo.contact.monitoredConfirmedBy ? demo.contact.address : null;
+---
+<ProsePage title="Removal requests" kicker="About" dek="What happens when someone asks for something to be removed, and what a request does and does not cover.">
+<p>This site is a demonstration with fictional content. It shows no real publisher’s headlines and collects no real news. The route below exists so that anyone, including a publisher, can ask for a change and see what would happen.</p>
+<h2>How to ask</h2>
+{address ? (
+  <p>Write to <a href={`mailto:${address}`}>{address}</a>, saying what you want changed and where it appears. There is no form, no account and no tracking.</p>
+) : (
+  <p><strong>No monitored contact address has been set up yet.</strong> Until one is confirmed, this page describes the process but is not a working route, and this development build is not ready to be published. See <a href="/contact/">Contact</a>.</p>
+)}
+<h2>What a request can cover</h2>
+<p>These four things are separate, and a request can name any of them.</p>
+<ol>
+<li><strong>Stopping future collection.</strong> Whether Observable collects from a publisher at all is decided by the publisher’s recorded permission, and a request to stop is honoured. This demonstration collects nothing, so there is nothing to stop here; the request is recorded for any future use.</li>
+<li><strong>Removing material that is displayed.</strong> A page, name or reference named in a request is taken down from the demonstration. Observable does not ask a publisher to justify a removal request.</li>
+<li><strong>Cached or derived content.</strong> Copies in the static files, the search index and any retained records that came from the item are removed or rebuilt without it, and the request says which of these were done.</li>
+<li><strong>Acknowledging correspondence.</strong> Each message is read by a person, who replies saying what was done. No response or removal deadline is promised on this page.</li>
+</ol>
+<h2>What is not assumed</h2>
+<p>A publisher’s silence, or lack of objection, is never treated as permission. A removal request about this demonstration is separate from any question about future collection, which is governed by the permission register and is explained in <a href="/about/sources/">How we choose sources</a>.</p>
+<AboutAside slot="aside" />
+</ProsePage>
