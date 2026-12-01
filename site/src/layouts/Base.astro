@@ -72,7 +72,7 @@ const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${late
 </div>
 </header>
 <div class="msec only-phone">
-<div class="msec-top"><span>{dateShort(snap.generatedAt)} · Updated {hm(updated)}</span>{SYNTHETIC && <span class="flag">Sample content</span>}</div>
+<div class="msec-top"><span>{dateShort(snap.generatedAt)} · Page updated {hm(updated)}</span>{SYNTHETIC && <span class="flag">Sample content</span>}</div>
 <nav aria-label="News sections">
 <ul>
 {quick.map(id => { const s = sectionsById.get(id)!; return (
@@ -102,7 +102,7 @@ const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${late
   ) : <span></span>}
   <a class="brand" href="/"><span class="sr">Observable home: </span><Wordmark /><span class="tagline">The world, in perspective.</span></a>
   <div class="mast-side r">
-  <span class="row mast-upd"><span class="dot dot8" aria-hidden="true"></span>Updated <time datetime={updated}>{hm(updated)} {zone(updated)}</time></span>
+  <span class="row mast-upd"><span class="dot dot8" aria-hidden="true"></span>Page updated <time datetime={updated}>{hm(updated)} {zone(updated)}</time></span>
   <span class="meta">Every story links to its original sources</span>
   </div>
   </div>

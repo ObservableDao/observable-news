@@ -7,7 +7,7 @@ import Icon from '../../components/Icon.astro';
 import Headline from '../../components/Headline.astro';
 import Time from '../../components/Time.astro';
 import SubjectCard from '../../components/SubjectCard.astro';
-import { snap, groups, item, sourcesWord, historySubjects, subjectById, subjectHref } from '../../lib/data';
+import { snap, groups, item, coverageInline, historySubjects, subjectById, subjectHref } from '../../lib/data';
 const pieces = snap.library.filter(x => x.kind === 'history');
 const lead = snap.home.lead ? groups.get(snap.home.lead) : null;
 pieces.sort((a, b) => Number(!!lead && b.tags.some((t: string) => lead.tags.includes(t))) - Number(!!lead && a.tags.some((t: string) => lead.tags.includes(t))));
@@ -49,7 +49,7 @@ const nowFor = (x: any) => [...groups.values()].filter(g => g.page && g.tags.som
 <li>
 <span class="y ser k-kh">{t?.year || x.year}</span>
 <div class="stack gap4"><span class="kk-s k-kh">Then · historical record</span><span class="body-s c-ink">{t?.text}</span><a class="hl w6 body-s" href={`/library/${x.id}/`}>{x.title}</a></div>
-<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now · recent reporting</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in recent reporting on this topic.</span>}</div>
+<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now · recent reporting</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{coverageInline(g)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in recent reporting on this topic.</span>}</div>
 </li>
 ); })}</ul>
 </section>

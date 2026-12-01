@@ -106,3 +106,38 @@ jobs:
             site/dist-report-scale.json
           retention-days: 30
           if-no-files-found: warn
+
+  # Same-runner A/B against the target branch. Absolute seconds vary by up to 2x between
+  # GitHub runners, so the budget (+10% on total p50 and p95, build and checks within six
+  # minutes) is enforced here, relative to the base built on the same machine in the same job.
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check out the base branch beside this change
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+        run: git worktree add ../base "origin/$BASE_REF"
+      - name: Install dependencies in both trees from their lockfiles
+        run: |
+          (cd site && npm ci --no-audit --no-fund)
+          (cd ../base/site && npm ci --no-audit --no-fund)
+      - name: Interleaved full-volume builds, base against this change
+        working-directory: site
+        run: node scripts/bench-compare.mjs --base "$GITHUB_WORKSPACE/../base" --head "$GITHUB_WORKSPACE" --scale --runs "${{ inputs.runs || '5' }}" --out bench-compare.json
+      - name: Keep the comparison
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-compare-${{ github.run_id }}
+          path: site/bench-compare.json
+          retention-days: 30
+          if-no-files-found: warn

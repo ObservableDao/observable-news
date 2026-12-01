@@ -9,7 +9,7 @@ import Headline from '../../../components/Headline.astro';
 import Time from '../../../components/Time.astro';
 import HistoryTimeline from '../../../components/HistoryTimeline.astro';
 import SubjectCard from '../../../components/SubjectCard.astro';
-import { snap, item, library, historySubjects, piecesOf, yearSpan, currentFor, nowForPiece, sectionsById, sourcesWord, type HistorySubject } from '../../../lib/data';
+import { snap, item, library, historySubjects, piecesOf, yearSpan, currentFor, nowForPiece, sectionsById, coverageInline, type HistorySubject } from '../../../lib/data';
 export function getStaticPaths() { return historySubjects.map(h => ({ params: { subject: h.id }, props: { h } })); }
 const { h } = Astro.props as { h: HistorySubject };
 const pieces = piecesOf(h);
@@ -62,7 +62,7 @@ const featuredNow = F ? nowForPiece(F) : null;
 <ul class="thennow">{pieces.map(x => { const g = nowForPiece(x); const t = x.timeline?.[0]; return (
 <li><span class="y ser k-kh">{t?.year || x.year}</span>
 <div class="stack gap4"><span class="kk-s k-kh">Then · historical record</span><span class="body-s c-ink">{t?.text}</span><a class="hl w6 body-s" href={`/library/${x.id}/`}>{x.title}</a></div>
-<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now · recent reporting</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in recent reporting on this topic.</span>}</div>
+<div class="stack gap4 cr">{g ? <><span class="kk-s c-vert">Now · recent reporting</span><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{coverageInline(g)} · <Time iso={g.lastSeen} /></span></> : <span class="meta">Nothing in recent reporting on this topic.</span>}</div>
 </li>); })}</ul>
 </section>
 </div>
@@ -70,7 +70,7 @@ const featuredNow = F ? nowForPiece(F) : null;
 <section class="stack" aria-labelledby="cn-h">
 <h2 id="cn-h" class="kk c-ink3 mb4">In recent reporting</h2>
 <p class="meta-s mb6">Recent reporting in {secNames.map(s => s!.name).join(' and ')}. These are publishers’ headlines; History &amp; Impact adds background, not news.</p>
-{current.length ? <ul class="rel">{current.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></li>)}</ul> : <p class="body-s">No recent reporting in these sections.</p>}
+{current.length ? <ul class="rel">{current.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{coverageInline(g)} · <Time iso={g.lastSeen} /></span></li>)}</ul> : <p class="body-s">No recent reporting in these sections.</p>}
 </section>
 <nav class="stack" aria-labelledby="os-h"><h2 id="os-h" class="kk c-ink3 mb4">Other subjects</h2><ul class="subj-list">{others.map(o => <SubjectCard h={o} />)}</ul></nav>
 </aside>
@@ -90,7 +90,7 @@ const featuredNow = F ? nowForPiece(F) : null;
 <section class="stack" aria-labelledby="cn-h">
 <h2 id="cn-h" class="kk c-ink3 mb4">Meanwhile, in the news</h2>
 <p class="meta-s mb6">Recent reporting in {secNames.map(s => s!.name).join(' and ')}: publishers’ headlines.</p>
-{current.length ? <ul class="rel">{current.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></li>)}</ul> : <p class="body-s">No recent reporting in these sections.</p>}
+{current.length ? <ul class="rel">{current.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{coverageInline(g)} · <Time iso={g.lastSeen} /></span></li>)}</ul> : <p class="body-s">No recent reporting in these sections.</p>}
 <div class="row gap16 mt8">{secNames.map(s => <a class="lnk c-blu" href={`/${s!.id}/`}><span class="hl">{s!.name}</span><Icon name="arrow" size={14} /></a>)}</div>
 </section>
 <nav class="stack" aria-labelledby="os-h"><h2 id="os-h" class="kk c-ink3 mb4">Subjects with pieces</h2><ul class="subj-list">{others.filter(o => o.pieces.length).map(o => <SubjectCard h={o} />)}</ul></nav>

@@ -464,13 +464,13 @@
           "q": "What happened?",
           "short": "The observatory has been moved to the pad ahead of next week’s launch window.",
           "a": "Sample: the observatory has been moved to the pad ahead of next week’s launch window, after final checks at the integration site.",
-          "basis": "Based on 7 of 9 sources"
+          "basis": "Based on 7 of the 9 reports"
         },
         {
           "q": "Why does it matter?",
           "short": "Earlier warning of solar storms that can disrupt satellites, GPS and power grids.",
           "a": "Sample: earlier warning of solar storms gives satellite, grid and navigation operators time to protect their systems.",
-          "basis": "Based on 5 of 9 sources and the agency’s mission summary"
+          "basis": "Based on 5 of the 9 reports and the agency’s mission summary"
         },
         {
           "q": "What is confirmed?",
@@ -479,7 +479,7 @@
               "state": "confirmed",
               "short": "launch window",
               "text": "the launch window opens next week.",
-              "basis": "7 of 9 sources and the agency statement."
+              "basis": "7 of the 9 reports and the agency statement."
             },
             {
               "state": "unclear",
@@ -499,13 +499,13 @@
           "q": "Who is affected?",
           "short": "Grid and satellite operators first; anyone relying on GPS, indirectly.",
           "a": "Sample: grid and satellite operators first; anyone who relies on GPS, indirectly.",
-          "basis": "Based on 4 of 9 sources"
+          "basis": "Based on 4 of the 9 reports"
         },
         {
           "q": "What happens next?",
           "short": "A readiness review, then a months-long cruise to its observing point.",
           "a": "Sample: a readiness review on Friday, then a months-long cruise to its observing point before the first data arrive.",
-          "basis": "Based on 6 of 9 sources"
+          "basis": "Based on 6 of the 9 reports"
         }
       ],
       "agreement": "High on facts, split on cost",
