@@ -1,9 +1,11 @@
 # GOV.UK Atom metadata inspection (tool merged; not run; not approved)
 
-Status, 1 December 2026: the **tool is merged with the approval left `null`**. It has **not been run** and **no approval is recorded**
-(`config/inspection-approval.json` is `null`, so the tool refuses to run). The plan hash is
-`8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b` (pinned by test F6). The bound approval is proposed in a
-separate pull request for review.
+Status, 1 December 2026 (this change): the tool is merged (PR #26, `6b42f4c3`) and **has not been run**. This change records **one approval**
+(`config/inspection-approval.json`, id `inspect-govuk-atom-2026-12-02`, valid 2, 3 and 4 December 2026 UTC), bound to the plan hash
+`8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b` and to exactly two URLs: `https://www.gov.uk/robots.txt` and
+`https://www.gov.uk/search/news-and-communications.atom`. **The approval exists only if Dream merges this change.** Until then
+`main` holds a `null` approval and the tool refuses to run. How to run it on Windows after approval:
+`GOVUK-ATOM-INSPECTION-RUNBOOK-WINDOWS.md`.
 This is separate from the 23-request verification plan, which is already consumed.
 
 ## Why

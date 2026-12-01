@@ -1,5 +1,17 @@
 {
-  "_comment": "Records an approval of ONE structure-only inspection of the GOV.UK Atom feed, bound to the exact plan hash (see docs/sources/GOVUK-ATOM-INSPECTION.md). null means no approval: the tool refuses to run. This file is not an approval of anything while it is null, and the inspection PR does not set it.",
+  "_comment": "Records an approval of ONE structure-only inspection of the GOV.UK Atom feed, bound to the exact plan hash (see docs/sources/GOVUK-ATOM-INSPECTION.md). null means no approval: the tool refuses to run. The approval below takes effect only if this change is merged by Dream; it is valid on the three UTC days stated, for the two requests listed and no others, and is consumed by one run (the result file is named after the approval id, so a second run refuses).",
   "version": 1,
-  "approval": null
+  "approval": {
+    "id": "inspect-govuk-atom-2026-12-02",
+    "by": "Dream",
+    "at": "2026-12-01",
+    "validFrom": "2026-12-02",
+    "validUntil": "2026-12-04",
+    "planHash": "8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b",
+    "urls": [
+      "https://www.gov.uk/robots.txt",
+      "https://www.gov.uk/search/news-and-communications.atom"
+    ],
+    "purpose": "One structure-only inspection of the GOV.UK news Atom feed: element names, attribute names and counts only. No value is read or recorded. It does not change any permission, profile or register entry."
+  }
 }
