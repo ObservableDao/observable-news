@@ -321,6 +321,9 @@ body.menu-open { overflow:hidden; }
 .tbl .hw { font-family:'Crimson Text',Georgia,serif; font-size:17px; font-style:italic; line-height:1.3; }
 .tbl .exc { display:block; margin-top:4px; font-size:13.5px; line-height:1.45; color:var(--ink2); }
 .diffonly tr.same { display:none; }
+.diffonly tbody.og:not(:has(tr.diff)) { display:none; }
+.tbl tr.ogh th { padding:14px 0 6px; border-bottom:1px solid var(--rule); font-size:13px; letter-spacing:0; text-transform:none; color:var(--ink); }
+.tbl tr.ogh .meta-s { font-weight:400; color:var(--ink3); }
 .cl { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; font-weight:600; color:var(--ink); }
 .cl.none { color:var(--ink3); font-weight:400; } .cl.questions { color:var(--vert); }
 .tline { margin:0 0 0 6px; border-left:2px solid var(--rule); }

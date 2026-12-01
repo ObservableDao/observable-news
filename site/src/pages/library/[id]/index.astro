@@ -6,7 +6,7 @@ import Base from '../../../layouts/Base.astro';
 import Icon from '../../../components/Icon.astro';
 import Headline from '../../../components/Headline.astro';
 import Time from '../../../components/Time.astro';
-import { snap, groups, item, sectionsById, sourcesWord, subjectById, subjectHref } from '../../../lib/data';
+import { snap, groups, item, sectionsById, coverageInline, subjectById, subjectHref } from '../../../lib/data';
 export function getStaticPaths() {
   return snap.library.filter(x => x.kind === 'explainer' || x.kind === 'history').map(x => ({ params: { id: x.id }, props: { x } }));
 }
@@ -52,7 +52,7 @@ const subj = isHist && x.subject ? subjectById.get(x.subject) : null;
 <section class="stack" aria-labelledby="inn-h">
 <h2 id="inn-h" class="kk c-ink3 mb4">In recent reporting</h2>
 <p class="meta-s mb6">Stories whose topics match this piece. The match is by topic tag; this piece does not report on them.</p>
-<ul class="rel">{linked.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{sourcesWord(g.publishers)} · <Time iso={g.lastSeen} /></span></li>)}</ul>
+<ul class="rel">{linked.map(g => <li><Headline item={item(g.lead)} group={g} class="hD" /><span class="meta-s">{coverageInline(g)} · <Time iso={g.lastSeen} /></span></li>)}</ul>
 </section>
 </aside>
 )}

@@ -73,6 +73,34 @@ export function describeAttribution(items, sourceOf) {
   };
 }
 
+// Reader-facing grouping of a story's articles by publisher (A2). ORDER, fixed and documented:
+//   * publishers: by the time of that publisher's earliest article, then by owner id;
+//   * articles inside a publisher: by time, then by item id;
+// so the same inputs give the same page whatever order the items arrive in, and the reader sees who reported
+// first. `label` is the publisher's display name: the source's own name when the publisher has one feed,
+// otherwise the feed names joined with "and" (display only: it never decides ownership).
+export function ownerRows(items, sourceOf) {
+  const get = lookup(sourceOf);
+  const rows = new Map();
+  for (const it of items) {
+    const s = get(srcId(it));
+    if (!s) throw new TypeError(`unknown source ${srcId(it)}`);
+    const o = ownerOf(s);
+    let r = rows.get(o);
+    if (!r) rows.set(o, r = { owner: o, sources: new Map(), items: [] });
+    r.sources.set(s.id, s.name || s.id);
+    r.items.push(it);
+  }
+  const at = it => it.at ?? it.publishedAt ?? '';
+  const cmp = (a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : (a.id ?? '') < (b.id ?? '') ? -1 : (a.id ?? '') > (b.id ?? '') ? 1 : 0);
+  const out = [...rows.values()].map(r => {
+    const names = [...r.sources.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(e => e[1]);
+    r.items.sort(cmp);
+    return { owner: r.owner, sourceIds: [...r.sources.keys()].sort(), label: names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`, single: names.length === 1 ? names[0] : null, itemIds: r.items.map(i => i.id), first: at(r.items[0]) };
+  });
+  return out.sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : a.owner < b.owner ? -1 : 1));
+}
+
 const hostOf = url => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
 
 // Reports register sources whose homepages share a host but whose ownerGroups

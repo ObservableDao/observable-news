@@ -5,7 +5,7 @@ import raw from '../data/snapshot.json';
 
 export type Img = { src: string; srcset: string; ratio: string; alt: string; credit: string; licence: { kind: string; creator: string; licence: string; licenceUrl: string; note?: string } };
 export type Item = { id: string; src: string; url: string; title: string; excerpt: string | null; at: string; sec: string | null; tags: string[]; gid: string; img?: Img; evidence?: string };
-export type Group = { id: string; items: string[]; lead: string; first: string; publishers: number; owners: number; independent: number; firstSeen: string; lastSeen: string; updated: boolean; section: string | null; tags: string[]; page: boolean; score: number; biggerPicture?: string; attachments?: { definitions: string[]; background: string | null; context: string | null } };
+export type Group = { id: string; items: string[]; lead: string; first: string; articles: number; feeds: number; publishers: number; owners: number; independent: number; coverage: string; byOwner: { owner: string; label: string; items: string[] }[]; firstSeen: string; lastSeen: string; updated: boolean; section: string | null; tags: string[]; page: boolean; score: number; biggerPicture?: string; attachments?: { definitions: string[]; background: string | null; context: string | null } };
 export type Source = { id: string; name: string; ownerGroup: string; sourceType: string; typeLabel: string | null; homepage: string; excerpt: boolean; images: boolean };
 export type Section = { id: string; name: string; token: string; launch: string | null; priority: number; kind: string; editorial: boolean; dek: string };
 export type EditionItem = { group: string; lead: string; launch: string; owners: number; alsoCovered: string[]; attachments?: { definitions: string[]; background: string | null; context: string | null } };
@@ -49,13 +49,16 @@ export function storyHref(g: Group | undefined, i: Item): { href: string; extern
   return { href: i.url, external: true };
 }
 
-// "Example Wire and 3 others" / "6 sources"
+// "Example Wire and 3 others"
 export function othersLine(g: Group): string {
   const lead = item(g.lead);
   const n = g.publishers - 1;
   return n <= 0 ? source(lead.src).name : `${source(lead.src).name} and ${n} other${n === 1 ? '' : 's'}`;
 }
-export const sourcesWord = (n: number) => `${n} source${n === 1 ? '' : 's'}`;
+// Reader-facing count wording comes from the snapshot (src/site/wording.mjs is the only place it is written).
+// `coverageInline` drops the full stop so the label can sit before a time in a meta line.
+export const coverageInline = (g: Group) => g.coverage.replace(/\.$/, '');
+export const COMPARE_LABEL = 'Compare coverage';
 export const tokenOf = (secId: string | null) => (secId && sectionsById.get(secId)?.token) || 'kd';
 export const sectionName = (secId: string | null) => (secId && sectionsById.get(secId)?.name) || 'News';
 export const sectionHref = (secId: string) => `/${secId}/`;

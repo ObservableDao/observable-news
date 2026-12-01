@@ -13,7 +13,7 @@ import Figure from '../components/Figure.astro';
 import BiggerPicture from '../components/BiggerPicture.astro';
 import FollowGrid from '../components/FollowGrid.astro';
 import Settings from '../components/Settings.astro';
-import { snap, NOW, groups, item, group, source, library, latestEdition, storyHref, othersLine, sourcesWord, sectionName, sectionsById, type Group } from '../lib/data';
+import { snap, NOW, groups, item, group, source, library, latestEdition, storyHref, othersLine, coverageInline, sectionName, sectionsById, type Group } from '../lib/data';
 import { weekday, ago } from '../lib/format';
 
 const H = snap.home;
@@ -55,7 +55,7 @@ const H1linked = H1 && H1.tags.some((t: string) => leadTags.has(t));
 
 const ed = latestEdition;
 const gi = (g: Group) => item(g.lead);
-const metaFor = (g: Group) => `${g.publishers > 1 ? sourcesWord(g.publishers) : source(gi(g).src).name} · ${ago(g.lastSeen, NOW)}`;
+const metaFor = (g: Group) => `${g.publishers > 1 ? g.coverage : source(gi(g).src).name} · ${ago(g.lastSeen, NOW)}`;
 const bg = L && L.attachments?.background ? library.get(L.attachments.background) : null;
 const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : null;
 ---
@@ -69,15 +69,15 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 <article class={`grid ${bp || Limg ? 'g-lead' : 'g-lead2'}`} aria-labelledby="lead-h">
 <div class="lead-text">
 <Kicker section={L.section} extra="Lead story" />
-<h1 id="lead-h" class="hL"><a class="hl" href={storyHref(L, Li).href}>{Li.title}</a></h1>
-{Li.excerpt && <p class="dek comfy-only">{Li.excerpt} <span class="meta">({source(Li.src).name})</span></p>}
+<h1 id="lead-h" class="hL" data-pub><a class="hl" href={storyHref(L, Li).href}>{Li.title}</a></h1>
+{Li.excerpt && <p class="dek comfy-only" data-pub>{Li.excerpt} <span class="meta">({source(Li.src).name})</span></p>}
 <div class="metaline">
-{L.updated ? <span class="upd"><span class="dot" aria-hidden="true"></span>Updated <Time iso={L.lastSeen} /></span> : <span>First reported <Time iso={L.firstSeen} /></span>}
-<span>Compiled from {sourcesWord(L.publishers)}</span>
+{L.updated ? <span class="upd"><span class="dot" aria-hidden="true"></span>New reports <Time iso={L.lastSeen} /></span> : <span>First reported <Time iso={L.firstSeen} /></span>}
+<span>{L.coverage}</span>
 </div>
 <div class="lead-actions">
 <a class="lnk" href={storyHref(L, Li).href}><span class="hl">Read the story</span><Icon name="arrow" size={16} /></a>
-{L.page && <a class="lnk c-ink2" href={`/story/${L.id}/#compare`}><span class="hl">Compare the {L.publishers} sources</span></a>}
+{L.page && <a class="lnk c-ink2" href={`/story/${L.id}/#compare`}><span class="hl">Compare coverage</span></a>}
 <SaveButton id={L.id} title={Li.title} href={storyHref(L, Li).href} section={L.section} meta={othersLine(L)} variant="text" />
 </div>
 {(bg || ctx || (newest && newest.id !== Li.id)) && (
@@ -165,7 +165,7 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 <div class="stack gap2 min0">
 {s && <span class={`kk-s k-${s.token}`}>{s.name}</span>}
 <Headline item={f} group={g} class="hD" />
-<span class="meta-s">{source(f.src).name} · <Time iso={g.firstSeen} />{g.updated ? ' · Updated' : ''}</span>
+<span class="meta-s">{source(f.src).name} · <Time iso={g.firstSeen} />{g.updated ? ' · New reports' : ''}</span>
 </div>
 </li>
 ); })}
@@ -193,7 +193,7 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 {aiRest.length > 0 && (
 <ul class="ailist">
 {aiRest.map(g => { const ev = gi(g).evidence ? library.get(gi(g).evidence!) : null; return (
-<li><span class="kk-s k-ka">{ev ? `${ev.level} in ${ev.by}` : sourcesWord(g.publishers)}</span><Headline item={gi(g)} group={g} class="hD ai-li" /></li>
+<li><span class="kk-s k-ka">{ev ? `${ev.level} in ${ev.by}` : coverageInline(g)}</span><Headline item={gi(g)} group={g} class="hD ai-li" /></li>
 ); })}
 </ul>
 )}
@@ -207,7 +207,7 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 <div class="stack gap2 brief-head"><span class="kk c-vert">{weekday(ed.builtAt)} edition · {ed.items.length} stories</span><h2 id="brief-h" class="sech">The Daily Briefing</h2><span class="ser italic brief-sub">Selected automatically each morning, the same for every reader.</span></div>
 <ol class="blist">
 {ed.items.slice(0, 5).map((e, k) => { const g = group(e.group); const i = item(e.lead); return (
-<li><span class="n" aria-hidden="true">{k + 1}</span><div class="stack gap2"><Headline item={i} group={g} class="hE" /><span class="meta-s">{snap.launchSections[e.launch]} · {sourcesWord(g.publishers)}</span></div></li>
+<li><span class="n" aria-hidden="true">{k + 1}</span><div class="stack gap2"><Headline item={i} group={g} class="hE" /><span class="meta-s">{snap.launchSections[e.launch]} · {coverageInline(g)}</span></div></li>
 ); })}
 </ol>
 <div class="row gap-brief bt pt14">
