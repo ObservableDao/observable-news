@@ -173,6 +173,7 @@ Ledger of measured same-runner increases (each against its own base, so they com
 |---|---|---|---|
 | A2 (PR #20) | 36ad108 | +2.0% | +4.5% |
 | A4 (PR #23) | a0d9bc25 | +0.8% | +3.5% |
+| A4 (PR #23), re-run after main moved | 5b37a939 | +0.1% | -0.1% |
 
 Pins: `4ee872cf` (M1 merge), from 1 December 2026.
 
