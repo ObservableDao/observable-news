@@ -106,19 +106,21 @@ test('A4-6 matching is exact: no substring, prefix, lookalike or inferred match;
   assert.equal(P.decideItem({ source: mk('portal', {}), raw: { author: 'Ministry' }, policy: policyOf([ALLOW('p', ['ministry'], FULL)]), now: NOW }).decision, 'allow');
 });
 
-test('A4-7 category fields work too, and exclusion wins over allowance for a joint publication; allowing profiles combine to the narrowest', () => {
-  const cat = { from: 'category', status: 'resolved', evidence: 'fictional' };
+test('A4-7 category fields work only through a declared prefix; exclusion wins; every organisation of a joint item must be approved; the narrowest rights apply', () => {
+  const cat = { from: 'category', status: 'resolved', evidence: 'fictional', categoryPrefix: 'Organisation: ' };
   const a = ALLOW('a', ['dept a'], FULL), b = ALLOW('b', ['dept b'], { fetch: 'confirmed', headline: 'confirmed' });
   const x = { id: 'x', match: ['dept x'], action: 'exclude', reason: 'fictional' };
   const p = policyOf([a, b, x], cat);
   const dec = cats => P.decideItem({ source: mk('portal'), raw: { categories: cats }, policy: p, now: NOW });
-  assert.equal(dec(['News', 'Dept A']).decision, 'allow');
-  assert.equal(dec(['News', 'Dept A', 'Dept X']).reason, 'excluded:x', 'a joint item with an excluded organisation is excluded');
-  const joint = dec(['Dept A', 'Dept B']);
+  assert.equal(dec(['News', 'Organisation: Dept A']).decision, 'allow', 'generic categories are ignored, the prefixed one is the organisation');
+  assert.equal(dec(['Organisation: Dept A', 'Organisation: Dept X']).reason, 'excluded:x', 'a joint item with an excluded organisation is excluded');
+  const joint = dec(['Organisation: Dept A', 'Organisation: Dept B']);
   assert.equal(joint.decision, 'allow');
   assert.equal(joint.rights.group, 'absent', 'the narrower profile (no group right) governs a joint item');
   assert.equal(joint.rights.excerpt, 'absent');
-  assert.equal(dec(['News']).reason, 'organisation-unknown');
+  assert.equal(dec(['News']).reason, 'organisation-missing', 'a generic category such as "News" is never an organisation');
+  assert.equal(dec(['Dept A']).reason, 'organisation-missing', 'an organisation name WITHOUT the prefix is not read either');
+  assert.equal(dec(['Organisation: Dept Z']).reason, 'organisation-unknown');
 });
 
 test('A4-8 the policy file itself is validated and never half-applied', () => {

@@ -40,7 +40,7 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
   const state = s => act.get(s.id).state;
   // A feed the last check could not reach, or was refused, is not accessible. Neither is evidence of inactivity.
   const accessible = s => feed(s) && !['blocked', 'unreachable'].includes(state(s));
-  const eligible = (purpose, s) => (itemPolicy ? eligibleWithPolicy(s, purpose, itemPolicy) : eligibleFor(s, purpose));
+  const eligible = (purpose, s) => (itemPolicy ? eligibleWithPolicy(s, purpose, itemPolicy, asOf) : eligibleFor(s, purpose));
 
   const byRightState = Object.fromEntries(REPORTED_RIGHTS.map(r => [r, Object.fromEntries(RIGHT_STATES.map(st => [st, ids(s => rightState(s, r) === st).length]))]));
   const purposes = Object.fromEntries(Object.keys(PURPOSES).map(p => {
@@ -52,7 +52,7 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
     return [p, { requires: need, eligible: sts.filter(x => x.eligible).map(x => x.id), oneStepAway, blockedBy }];
   }));
 
-  const launchEligible = s => (itemPolicy ? eligibleWithPolicy(s, 'display', itemPolicy) : gateEligible(s)) && act.get(s.id).active; // the same predicate as the register gate
+  const launchEligible = s => (itemPolicy ? eligibleWithPolicy(s, 'display', itemPolicy, asOf) : gateEligible(s)) && act.get(s.id).active; // the same predicate as the register gate
   const stages = {
     candidate: ids(() => true),
     accessible: ids(accessible),
@@ -72,7 +72,7 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
   };
   const activity = Object.fromEntries(ACTIVITY_STATES.map(st => [st, ids(s => state(s) === st)]));
 
-  const gateEligibleCov = coverage(reg, { itemPolicy }), gateActive = coverage(reg, { operational: true, asOf, itemPolicy }), recorded = coverage(reg, { recordedOnly: true });
+  const gateEligibleCov = coverage(reg, { asOf, itemPolicy }), gateActive = coverage(reg, { operational: true, asOf, itemPolicy }), recorded = coverage(reg, { recordedOnly: true });
   const indep = {
     candidates: owners(ids(independent)),
     headlineConfirmed: recorded.independent.organisations,          // recorded status only: informational, never the gate
@@ -117,7 +117,7 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
   const sources = S.map(s => ({ id: s.id, type: s.sourceType, owner: s.ownerGroup, sections: s.sections, feed: feed(s), operational: op(s), activity: act.get(s.id),
     rights: Object.fromEntries(REPORTED_RIGHTS.map(r => [r, rightState(s, r)])), termsArchived: !!(s.evidence && s.evidence.termsArchive && s.evidence.termsArchive.status === 'archived'),
     eligible: Object.fromEntries(Object.keys(PURPOSES).map(p => [p, eligible(p, s)])), launchEligible: launchEligible(s),
-    itemPolicy: itemPolicy ? (({ required, organisationResolved, allowingProfiles }) => ({ required, organisationResolved: organisationResolved ?? null, allowingProfiles: allowingProfiles ?? null }))(itemPolicyStatus(s, itemPolicy)) : null }));
+    itemPolicy: itemPolicy ? (({ required, organisationResolved, allowingProfiles }) => ({ required, organisationResolved: organisationResolved ?? null, allowingProfiles: allowingProfiles ?? null }))(itemPolicyStatus(s, itemPolicy, asOf)) : null }));
 
   return { registerVersion: reg.version, asOf, policy: COVERAGE_POLICY, counts: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.length])), stages,
     activity, activityCounts: Object.fromEntries(ACTIVITY_STATES.map(st => [st, activity[st].length])), byRightState, purposes, independent: indep,

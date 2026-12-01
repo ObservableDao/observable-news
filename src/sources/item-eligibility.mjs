@@ -8,10 +8,14 @@
 import { PURPOSES, eligibleFor } from './eligibility.mjs';
 import { itemPolicyStatus } from '../ingest/item-policy.mjs';
 
-export function eligibleWithPolicy(s, purpose, itemPolicy = null) {
+// POTENTIAL eligibility: whether the policy lets this source take part in `purpose` on `asOf` through at least one profile.
+// ONE usable profile must hold every prerequisite right of the purpose; rights of different organisations are never combined
+// into a purpose that no single profile permits. It does not show that items are actually available: that is decided item by
+// item at collection time.
+export function eligibleWithPolicy(s, purpose, itemPolicy = null, asOf = Date.now()) {
   if (!eligibleFor(s, purpose)) return false;
-  const st = itemPolicyStatus(s, itemPolicy);
+  const st = itemPolicyStatus(s, itemPolicy, asOf);
   if (!st.required) return true;
-  return st.organisationResolved && st.allowingProfiles > 0 && PURPOSES[purpose].requires.every(r => st.rights[r] === 'confirmed');
+  return st.organisationResolved && st.profiles.some(p => PURPOSES[purpose].requires.every(r => p.rights[r] === 'confirmed'));
 }
 export { itemPolicyStatus };

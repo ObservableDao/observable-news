@@ -13,10 +13,14 @@
 //      evidence, has expired, or leaves no usable right. Unknown is never allowed.
 //   3. EXCLUDE FIRST. Exclusion happens before analysis, grouping, storage or display. An excluded item is not stored,
 //      not grouped, not counted. Only a count by reason survives. Its text is never written anywhere.
-//   4. EXCLUDE WINS. If an item matches several profiles (a joint publication), any exclusion excludes it, and
-//      otherwise the narrowest of the allowing profiles applies.
+//   4. EVERY ORGANISATION MUST BE RESOLVED. An item can name more than one publishing organisation (a joint publication).
+//      Each one needs an applicable, evidenced, unexpired profile. An explicit exclusion on any of them excludes the item;
+//      one unknown, missing or unsupported organisation excludes it; only when every organisation is approved does the
+//      narrowest of their rights apply. One approved organisation never carries an unknown one with it.
 //   5. NOTHING IS INFERRED. The organisation is read from one declared feed field and matched EXACTLY (after trimming,
 //      collapsing spaces, Unicode compatibility folding and lower-casing). No substring, no domain, no similarity.
+//      A feed's generic categories are NOT organisation names: a category field is used only through a declared prefix
+//      (organisation.categoryPrefix), and only the categories carrying it are read as organisations.
 //   6. RETAINED ITEMS FOLLOW THE CURRENT PERMISSION. sweepState re-decides every stored item against the current register
 //      and policy: a narrowed right strips what it no longer allows; a withdrawn or unknown permission removes the item.
 //
@@ -37,6 +41,9 @@ export const ymd = ms => new Date(ms).toISOString().slice(0, 10);
 export const normaliseOrg = s => String(s).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 const statusOf = (rights, r) => (rights && rights[r] && STATUSES.includes(rights[r].status ?? rights[r]) ? (rights[r].status ?? rights[r]) : 'absent');
 const lesser = (a, b) => (RIGHT_RANK[a] <= RIGHT_RANK[b] ? a : b);
+// The source's own right as recorded in the register. Evidence for a confirmed right is a register-level invariant, checked
+// for the real register in CI (test A4-22) and by the launch gate; the pipeline reads the recorded status.
+const srcStatus = (source, r) => statusOf(source.rights, r);
 
 // ---------- validation ----------
 
@@ -55,20 +62,30 @@ export function validateItemPolicy(raw, register = null) {
     if (!org || !['author', 'category'].includes(org.from)) errs.push(`${at}.organisation.from must be "author" or "category"`);
     if (!org || !['resolved', 'unresolved'].includes(org.status)) errs.push(`${at}.organisation.status must be "resolved" or "unresolved"`);
     if (org && org.status === 'resolved' && !(typeof org.evidence === 'string' && org.evidence.trim())) errs.push(`${at}.organisation: a resolved field needs a written evidence note (where it was observed, and when)`);
+    // A feed's generic categories are not organisation names. A category field is usable only through a declared prefix,
+    // so that only the categories that carry it are read as organisations.
+    if (org && org.status === 'resolved' && org.from === 'category' && !(typeof org.categoryPrefix === 'string' && normaliseOrg(org.categoryPrefix))) errs.push(`${at}.organisation.categoryPrefix is required when from is "category": generic categories are not organisation names`);
+    if (org && org.from === 'author' && org.categoryPrefix !== undefined) errs.push(`${at}.organisation.categoryPrefix applies only to a category field`);
     if (!Array.isArray(e.profiles)) { errs.push(`${at}.profiles must be a list`); continue; }
-    const ids = new Set();
+    const ids = new Set(), seenValue = new Map();
     e.profiles.forEach((p, i) => {
       const pa = `${at}.profiles[${i}]`;
       if (!p || typeof p !== 'object') { errs.push(`${pa}: must be an object`); return; }
       if (!/^[a-z0-9][a-z0-9-]*$/.test(p.id || '')) errs.push(`${pa}.id must be lower-case letters, digits and hyphens`);
       else if (ids.has(p.id)) errs.push(`${pa}.id "${p.id}" is repeated`); else ids.add(p.id);
       if (!Array.isArray(p.match) || !p.match.length || p.match.some(m => typeof m !== 'string' || !normaliseOrg(m))) errs.push(`${pa}.match must list exact organisation values`);
+      else for (const m of p.match) {
+        const k = normaliseOrg(m);
+        if (seenValue.has(k) && seenValue.get(k) !== p.id) errs.push(`${pa}: "${m}" is already matched by profile "${seenValue.get(k)}": one organisation, one profile (conflicting profiles are refused, not merged)`);
+        else seenValue.set(k, p.id);
+      }
       if (!['allow', 'exclude'].includes(p.action)) errs.push(`${pa}.action must be "allow" or "exclude"`);
       if (p.action === 'exclude' && !(typeof p.reason === 'string' && p.reason.trim())) errs.push(`${pa}: an exclusion needs a reason`);
       if (p.action === 'allow') {
         const ev = p.evidence;
         if (!ev || typeof ev.ref !== 'string' || !ev.ref.trim() || !realDay(ev.reviewedAt)) errs.push(`${pa}: an allowing profile needs evidence {ref, reviewedAt} (a profile with none is unresolved, so its items are excluded)`);
         if (p.expires !== undefined && !realDay(p.expires)) errs.push(`${pa}.expires must be YYYY-MM-DD`);
+        if (realDay(p.expires) && ev && realDay(ev.reviewedAt) && p.expires < ev.reviewedAt) errs.push(`${pa}.expires is before the evidence was reviewed`);
         if (!p.rights || typeof p.rights !== 'object') errs.push(`${pa}.rights must say, right by right, what is kept`);
         else for (const [r, st] of Object.entries(p.rights)) {
           if (!RIGHTS.includes(r)) errs.push(`${pa}.rights.${r}: not a register right`);
@@ -81,6 +98,10 @@ export function validateItemPolicy(raw, register = null) {
   return errs;
 }
 
+// How a source's organisation is read, as one comparable string. It is stored with every item's organisation, so a later
+// change of field or prefix can never be mistaken for the field the stored value came from.
+export const selectorOf = org => (org.from === 'author' ? 'author' : `category:${normaliseOrg(org.categoryPrefix || '')}`);
+
 // A validated, frozen policy. Throws on any error: a policy that is not understood must never be half-applied.
 export function loadItemPolicy(raw, register = null) {
   const errs = validateItemPolicy(raw, register);
@@ -89,6 +110,8 @@ export function loadItemPolicy(raw, register = null) {
   for (const [sid, e] of Object.entries(raw.sources)) {
     sources.set(sid, Object.freeze({
       from: e.organisation.from, resolved: e.organisation.status === 'resolved',
+      prefix: e.organisation.from === 'category' ? normaliseOrg(e.organisation.categoryPrefix || '') : null,
+      selector: selectorOf(e.organisation),
       profiles: Object.freeze(e.profiles.map(p => Object.freeze({ ...p, keys: new Set(p.match.map(normaliseOrg)) }))),
     }));
   }
@@ -99,62 +122,97 @@ export const requiresItemPolicy = (policy, sourceId) => !!policy && policy.sourc
 
 // ---------- the decision ----------
 
-// The values a feed item offers for its organisation, normalised and de-duplicated. `raw` has author and categories.
-export function orgValues(raw, from) {
-  const list = from === 'author' ? [raw && raw.author] : (raw && raw.categories) || [];
-  return [...new Set(list.filter(v => typeof v === 'string').map(normaliseOrg).filter(Boolean))];
+// The organisation values an item offers, normalised and de-duplicated. `entry` is the source's compiled policy entry.
+// Author: the one author value. Category: only categories that carry the declared prefix, with the prefix removed; a
+// prefixed category with nothing after the prefix is kept as an empty value, which matches no profile (unresolved), so it
+// can never be silently dropped. Other categories are ignored: they are not organisation names.
+export function orgValues(raw, entry) {
+  if (!raw || !entry) return [];
+  if (entry.from === 'author') return [...new Set([raw.author].filter(v => typeof v === 'string').map(normaliseOrg).filter(Boolean))];
+  const out = [];
+  for (const c of raw.categories || []) {
+    if (typeof c !== 'string') continue;
+    const n = normaliseOrg(c);
+    if (entry.prefix && n.startsWith(entry.prefix)) out.push(n.slice(entry.prefix.length).trim());
+  }
+  return [...new Set(out)];
 }
 
-// The effective right statuses for an item: source right narrowed by the profile's, never widened.
+// The source's right narrowed by one profile's, never widened. 
 function narrowed(source, profileRights) {
   const out = {};
-  for (const r of RIGHTS) out[r] = lesser(statusOf(source.rights, r), profileRights ? statusOf(profileRights, r) : 'confirmed');
+  for (const r of RIGHTS) out[r] = lesser(srcStatus(source, r), profileRights ? statusOf(profileRights, r) : 'confirmed');
   return out;
 }
-export function sourceRightsMap(source) { const out = {}; for (const r of RIGHTS) out[r] = statusOf(source.rights, r); return out; }
+export function sourceRightsMap(source) { const out = {}; for (const r of RIGHTS) out[r] = srcStatus(source, r); return out; }
 
-const exclude = (reason, org = []) => ({ decision: 'exclude', reason, rights: null, profile: null, org });
+const exclude = reason => ({ decision: 'exclude', reason, rights: null, profile: null, org: [], orgFrom: null });
 
-// decideItem: pure. org (optional) is a list of already-extracted values, for re-deciding a stored item.
-export function decideItem({ source, raw = null, org = null, policy, now = Date.now() }) {
+// Whether a profile can be relied on at a given UTC day: evidenced, the evidence not dated in the future, and not past its
+// expiry. The expiry day itself is still valid (inclusive whole UTC days). Returns null when usable, else the reason.
+export function profileUnusable(p, day) {
+  if (p.action !== 'allow') return null;
+  const ev = p.evidence;
+  if (!ev || !realDay(ev.reviewedAt)) return `profile-unevidenced:${p.id}`;
+  if (ev.reviewedAt > day) return `profile-evidence-future:${p.id}`;
+  if (p.expires !== undefined && !realDay(p.expires)) return `profile-expiry-invalid:${p.id}`;
+  if (p.expires && day > p.expires) return `profile-expired:${p.id}`;
+  return null;
+}
+
+// decideItem: pure. For an item just read from a feed pass `raw`. To re-decide a STORED item pass its recorded `org` and
+// `orgFrom` (how it was read); the record carries no other trace of the feed. Every organisation must be resolved.
+export function decideItem({ source, raw = null, org = null, orgFrom = null, policy, now = Date.now() }) {
   if (!source || !source.rights) return exclude('unknown-source');
   const entry = policy && policy.sources.get(source.id);
   const base = sourceRightsMap(source);
-  if (!entry) return { decision: 'allow', reason: 'source-level', rights: base, profile: null, org: [] };
+  if (!entry) return { decision: 'allow', reason: 'source-level', rights: base, profile: null, org: [], orgFrom: null };
   if (!entry.resolved) return exclude('organisation-unresolved');
-  const values = org ?? orgValues(raw, entry.from);
+  let values;
+  if (org !== null && org !== undefined) {
+    // A stored decision stands only if it was read the way the policy reads it now. A value recorded from the author
+    // field is not evidence for a policy that now reads categories (or a different prefix), and vice versa.
+    if (!Array.isArray(org) || orgFrom !== entry.selector) return exclude('organisation-provenance');
+    values = [...new Set(org.filter(v => typeof v === 'string').map(normaliseOrg))];
+  } else values = orgValues(raw, entry);
   if (!values.length) return exclude('organisation-missing');
-  const matched = entry.profiles.filter(p => values.some(v => p.keys.has(v)));
-  if (!matched.length) return exclude('organisation-unknown', values);
-  const ex = matched.find(p => p.action === 'exclude');
-  if (ex) return exclude(`excluded:${ex.id}`, values);
-  const today = ymd(now);
-  for (const p of matched) if (p.expires && today > p.expires) return exclude(`profile-expired:${p.id}`, values);
+  const day = ymd(now);
+  const per = values.map(v => entry.profiles.filter(p => p.keys.has(v)));
+  // 1. An explicit exclusion on any organisation wins over everything.
+  for (const ps of per) { const ex = ps.find(p => p.action === 'exclude'); if (ex) return exclude(`excluded:${ex.id}`); }
+  // 2. Every organisation must have an applicable profile: one unknown organisation excludes the whole item.
+  if (per.some(ps => !ps.length)) return exclude('organisation-unknown');
+  // 3. Every applicable profile must be usable today (evidenced, not future-dated, not expired).
+  const used = new Set();
+  for (const ps of per) for (const p of ps) { const why = profileUnusable(p, day); if (why) return exclude(why); used.add(p); }
+  // 4. All approved: the narrowest of their rights applies, and the item must still have a usable right.
   let rights = { ...base };
-  for (const p of matched) { const n = narrowed(source, p.rights); for (const r of RIGHTS) rights[r] = lesser(rights[r], n[r]); }
-  if (rights.fetch !== 'confirmed') return exclude('fetch-not-permitted', values);
-  if (rights.headline !== 'confirmed' && rights.group !== 'confirmed') return exclude('no-usable-right', values);
-  return { decision: 'allow', reason: `profile:${matched.map(p => p.id).sort().join('+')}`, rights, profile: matched.map(p => p.id).sort(), org: values };
+  for (const p of used) { const n = narrowed(source, p.rights); for (const r of RIGHTS) rights[r] = lesser(rights[r], n[r]); }
+  if (rights.fetch !== 'confirmed') return exclude('fetch-not-permitted');
+  if (rights.headline !== 'confirmed' && rights.group !== 'confirmed') return exclude('no-usable-right');
+  const ids = [...used].map(p => p.id).sort();
+  return { decision: 'allow', reason: `profile:${ids.join('+')}`, rights, profile: ids, org: values, orgFrom: entry.selector };
 }
 
-// How much of a source's feed an item policy can currently let through, for the readiness figures.
-// Returns { required, organisationResolved, allowingProfiles, rights }, where rights is the widest right any allowing
-// profile retains (still narrowed by the source). A source with no entry is "not required" and unaffected.
-export function itemPolicyStatus(source, policy) {
+// POTENTIAL eligibility of a source under its item policy, for the readiness figures and the launch gate: which single
+// profiles could let items through on `asOf`. It says what the policy permits in principle, not that any item is actually
+// available: whether items exist is a fact about the feed, found item by item by decideItem. A purpose is met only when ONE
+// usable profile (its rights narrowed by the source's) holds every prerequisite for it; rights of different organisations
+// are never combined into a purpose that no single profile permits. `asOf` is a YYYY-MM-DD day or a time in milliseconds.
+export function itemPolicyStatus(source, policy, asOf = Date.now()) {
   const entry = policy && policy.sources.get(source.id);
   if (!entry) return { required: false };
-  const base = sourceRightsMap(source);
-  const allowing = entry.resolved ? entry.profiles.filter(p => p.action === 'allow' && !p.expires) : [];
-  const rights = {};
-  for (const r of RIGHTS) rights[r] = allowing.reduce((best, p) => (RIGHT_RANK[narrowed(source, p.rights)[r]] > RIGHT_RANK[best] ? narrowed(source, p.rights)[r] : best), 'not-permitted');
-  for (const r of RIGHTS) rights[r] = lesser(rights[r], base[r]);
-  return { required: true, organisationResolved: entry.resolved, allowingProfiles: allowing.length, rights };
+  const day = typeof asOf === 'number' ? ymd(asOf) : asOf;
+  const usable = entry.resolved
+    ? entry.profiles.filter(p => p.action === 'allow' && !profileUnusable(p, day)).map(p => ({ id: p.id, rights: narrowed(source, p.rights) })).filter(p => p.rights.fetch === 'confirmed')
+    : [];
+  return { required: true, potential: true, organisationResolved: entry.resolved, allowingProfiles: usable.length, profiles: usable, asOf: day };
 }
 
 // ---------- retained state ----------
 
 // What a stored record may keep under a decision: the text fields follow the rights, exactly as compact() does at
-// ingest. Returns the record with anything no longer permitted removed, or null when the item must go.
+// ingest. Returns the record with anything no longer permitted removed.
 export function narrowRecord(rec, rights) {
   const out = { ...rec };
   if (rights.headline !== 'confirmed' && rights.group !== 'confirmed') delete out.title;
@@ -164,32 +222,46 @@ export function narrowRecord(rec, rights) {
   return out;
 }
 
+// Applies a decision to ONE stored record. Returns { rec } (possibly narrowed), or { drop: reason }. An item whose group
+// right is no longer confirmed leaves its group: it takes a group of its own, so its stored hash and group id stop
+// carrying a use that is no longer permitted. The other members of the group are not regrouped (group ids stay stable);
+// that limit is documented in docs/attribution/A4-ITEM-PERMISSIONS.md.
+export function applyDecisionToRecord(state, rec, source, policy, now) {
+  const entry = policy && policy.sources.get(source.id);
+  if (sourceRightsMap(source).fetch !== 'confirmed') return { drop: 'fetch-withdrawn' };   // use stops at once, before anything else is read
+  let rights;
+  if (entry) {
+    if (!Array.isArray(rec.org)) return { drop: 'organisation-not-recorded' };
+    const d = decideItem({ source, org: rec.org, orgFrom: rec.orgFrom ?? null, policy, now });
+    if (d.decision === 'exclude') return { drop: d.reason };
+    rights = d.rights;
+  } else rights = sourceRightsMap(source);
+  if (rights.fetch !== 'confirmed') return { drop: 'fetch-withdrawn' };
+  let next = narrowRecord(rec, rights);
+  let changed = Object.keys(next).length !== Object.keys(rec).length;
+  if (rec.sh !== undefined && rights.group !== 'confirmed' && rec.groupId) { const gid = state.nextGroupId || 1; state.nextGroupId = gid + 1; next.groupId = `g${gid}`; changed = true; }
+  return { rec: next, changed };
+}
+
 // Re-decides every stored item against the CURRENT register and policy. Mutates state.items and returns counts only.
 // A source that is gone, or whose fetch right is no longer confirmed, loses all its items (use stops at once). An item
-// of a policy source with no recorded organisation is removed: its permission cannot be established.
+// of a policy source with no recorded organisation, or read by a different rule, is removed: its permission cannot be
+// established.
 export function sweepState(state, register, policy, now = Date.now()) {
   const sources = new Map(register.sources.map(s => [s.id, s]));
-  const byReason = {}; let removed = 0, narrowedCount = 0;
+  const byReason = {}; let removed = 0, narrowedCount = 0, ungrouped = 0;
   const drop = (id, reason) => { delete state.items[id]; removed++; byReason[reason] = (byReason[reason] || 0) + 1; };
   for (const [id, rec] of Object.entries(state.items)) {
     const source = sources.get(rec.sourceId);
     if (!source) { drop(id, 'unknown-source'); continue; }
-    if (statusOf(source.rights, 'fetch') !== 'confirmed') { drop(id, 'fetch-withdrawn'); continue; }
-    const entry = policy && policy.sources.get(source.id);
-    let rights;
-    if (entry) {
-      if (!Array.isArray(rec.org)) { drop(id, 'organisation-not-recorded'); continue; }
-      const d = decideItem({ source, org: rec.org, policy, now });
-      if (d.decision === 'exclude') { drop(id, d.reason); continue; }
-      rights = d.rights;
-    } else rights = sourceRightsMap(source);
-    const next = narrowRecord(rec, rights);
-    if (Object.keys(next).length !== Object.keys(rec).length) { state.items[id] = next; narrowedCount++; }
+    const r = applyDecisionToRecord(state, rec, source, policy, now);
+    if (r.drop) { drop(id, r.drop); continue; }
+    if (r.changed) { if (r.rec.groupId !== rec.groupId) ungrouped++; state.items[id] = r.rec; narrowedCount++; }
   }
   for (const [reason, n] of Object.entries(byReason)) state.quarantine[`removed:${reason}`] = (state.quarantine[`removed:${reason}`] || 0) + n;
   // Source health entries for sources that are no longer permitted carry nothing worth keeping.
-  for (const sid of Object.keys(state.sources || {})) { const s = sources.get(sid); if (!s || statusOf(s.rights, 'fetch') !== 'confirmed') delete state.sources[sid]; }
-  return { removed, narrowed: narrowedCount, byReason };
+  for (const sid of Object.keys(state.sources || {})) { const s = sources.get(sid); if (!s || srcStatus(s, 'fetch') !== 'confirmed') delete state.sources[sid]; }
+  return { removed, narrowed: narrowedCount, ungrouped, byReason };
 }
 
 // The production policy, config/item-policy.json. Read and validated on first use; a missing or invalid file throws, so

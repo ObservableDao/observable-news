@@ -4,19 +4,21 @@ import { parseFeed } from './feed.mjs';
 import { normaliseItem } from './normalise.mjs';
 import { applyRights } from './rights.mjs';
 import { Grouper, WINDOW_MS } from './group.mjs';
-import { decideItem, sweepState, productionItemPolicy } from './item-policy.mjs';
+import { decideItem, sweepState, applyDecisionToRecord, productionItemPolicy } from './item-policy.mjs';
 
 export const RETENTION_DAYS = 14;   // M0 benchmark decision: 30 days exceeded the 25 MB state limit
 // The stored record keeps only what later steps need. Text is kept only where a
 // right allows it: the title for display or grouping, the excerpt already cut to
 // its licensed length. Source type, sections and owner come from the register.
-export function compact(item, groupId, hash, org = null) {
+export function compact(item, groupId, hash, org = null, orgFrom = null) {
   const rec = { id: item.id, sourceId: item.sourceId, url: item.url, publishedAt: item.publishedAt, groupId, ownerGroup: item.ownerGroup };
   if (item.display.headline || item.groupText) rec.title = item.title;
   if (item.display.excerpt) rec.excerpt = item.display.excerpt;
   if (item.categories && item.categories.length) rec.cats = item.categories;   // already limited to analysable sources
   if (hash !== null && hash !== undefined) rec.sh = hash.toString(16);
-  if (org) rec.org = org;   // only for sources under an item policy: lets a later run re-decide this item
+  // Only for sources under an item policy: the organisation(s) the item named, and the rule they were read by, so that a
+  // later run can re-decide this item and never mistake a value read one way for evidence under another.
+  if (org) { rec.org = org; rec.orgFrom = orgFrom; }
   return rec;
 }
 
@@ -72,7 +74,25 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
       if (n.quarantine) { stats.quarantined++; state.quarantine[n.quarantine] = (state.quarantine[n.quarantine] || 0) + 1; continue; }
       // Items older than retention are skipped, or they would be pruned and re-added on every run.
       if (Date.parse(n.item.publishedAt) < oldest) { stats.stale++; continue; }
-      if (state.items[n.item.id]) { stats.duplicates++; continue; }
+      // A URL already stored is not simply skipped. For a source under an item policy the incoming copy is decided again, so
+      // that an item whose organisation has changed, or has become excluded or unresolved, cannot be kept by deduplication.
+      // Only the record of the SAME source is touched: a copy from another feed never replaces the stored record's source,
+      // owner or provenance.
+      const stored = state.items[n.item.id];
+      if (stored) {
+        stats.duplicates++;
+        if (stored.sourceId === s.id && itemPolicy.sources.has(s.id)) {
+          const dd = decideItem({ source: s, raw, policy: itemPolicy, now });
+          const gone = reason => { delete state.items[n.item.id]; stats.removedOnRecheck = (stats.removedOnRecheck || 0) + 1; stats.excludedByReason[reason] = (stats.excludedByReason[reason] || 0) + 1; const key = `removed:${reason}`; state.quarantine[key] = (state.quarantine[key] || 0) + 1; };
+          if (dd.decision === 'exclude') gone(dd.reason);
+          else {
+            // The feed now says what it says: record it, read by the current rule, and narrow what is kept to it.
+            const r = applyDecisionToRecord(state, { ...stored, org: dd.org, orgFrom: dd.orgFrom }, s, itemPolicy, now);
+            if (r.drop) gone(r.drop); else state.items[n.item.id] = r.rec;
+          }
+        }
+        continue;
+      }
       // Item-level permission, BEFORE rights are applied, grouping, storage or anything is counted. An excluded item
       // leaves only a count by reason: no text, link or title is kept.
       const decision = decideItem({ source: s, raw, policy: itemPolicy, now });
@@ -85,7 +105,7 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
       const existingGroups = grouper.groups.size;
       const groupId = grouper.add(item);
       if (grouper.groups.size > existingGroups) stats.groupsCreated++; else stats.joinedExisting++;
-      state.items[item.id] = compact(item, groupId, grouper.lastHash, itemPolicy.sources.has(s.id) ? decision.org : null); stats.newItems++;
+      state.items[item.id] = compact(item, groupId, grouper.lastHash, itemPolicy.sources.has(s.id) ? decision.org : null, itemPolicy.sources.has(s.id) ? decision.orgFrom : null); stats.newItems++;
     }
   }
   stats.comparisons = grouper.comparisons;
