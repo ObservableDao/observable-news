@@ -4,7 +4,7 @@ import { parseFeed } from './feed.mjs';
 import { normaliseItem } from './normalise.mjs';
 import { applyRights } from './rights.mjs';
 import { Grouper, WINDOW_MS } from './group.mjs';
-import { decideItem, sweepState, applyDecisionToRecord, productionItemPolicy } from './item-policy.mjs';
+import { decideCopies, sweepState, applyDecisionToRecord, productionItemPolicy, mayGroup } from './item-policy.mjs';
 
 export const RETENTION_DAYS = 14;   // M0 benchmark decision: 30 days exceeded the 25 MB state limit
 // The stored record keeps only what later steps need. Text is kept only where a
@@ -51,13 +51,22 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
   const grouper = new Grouper({ nextId: Math.max(state.nextGroupId || 1, highest + 1) });
   const recent = Object.values(state.items).filter(it => now - Date.parse(it.publishedAt) <= WINDOW_MS).sort((a, b) => a.publishedAt < b.publishedAt ? -1 : 1);
   for (const it of recent) grouper.seed(it, it.groupId);
-  const before = grouper.groups.size;
 
   const results = await pool(sources, concurrency, async s => {
     const meta = state.sources[s.id] || {};
     try { return { s, r: await fetchSource(s, { etag: meta.etag, lastModified: meta.lastModified }) }; } catch (e) { return { s, r: { status: 'error', code: e.code || e.message } }; }
   });
 
+  // GATHER, THEN DECIDE, THEN ADMIT. Every copy of every item is read first, grouped by item and by source, so nothing is
+  // decided from the order copies happen to arrive in. Same-source copies are decided together (decideCopies): an exclusion
+  // or unresolved permission on any copy prevails, and otherwise the narrowest rights apply. A copy from ANOTHER source keeps
+  // its own, independent permission and never inherits or loses another source's. Then two passes: pass 1 re-decides every
+  // retained item its own source lists again (a permission change can arrive in any feed); each item that is removed or loses
+  // its grouping right leaves the grouping index at once. Only when ALL such changes are applied does pass 2 admit new items,
+  // so no new grouping decision, in any feed order, can be influenced by an item whose permission has just narrowed, ended or
+  // been withdrawn, and an item removed in pass 1 is not admitted again in this run by any copy from the same source.
+  const seen = new Map();   // item id -> Map(source id -> { s, copies: [{ raw, n, stale, seq }] }), in order of first appearance
+  let seq = 0;
   for (const { s, r } of results) {
     stats.feeds++;
     const meta = state.sources[s.id] || { failStreak: 0 };
@@ -72,44 +81,79 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
       let n;
       try { n = normaliseItem(raw, s, now); } catch { n = { quarantine: 'item-error' }; } // one bad item never stops the run
       if (n.quarantine) { stats.quarantined++; state.quarantine[n.quarantine] = (state.quarantine[n.quarantine] || 0) + 1; continue; }
-      // Items older than retention are skipped, or they would be pruned and re-added on every run.
-      if (Date.parse(n.item.publishedAt) < oldest) { stats.stale++; continue; }
-      // A URL already stored is not simply skipped. For a source under an item policy the incoming copy is decided again, so
-      // that an item whose organisation has changed, or has become excluded or unresolved, cannot be kept by deduplication.
-      // Only the record of the SAME source is touched: a copy from another feed never replaces the stored record's source,
-      // owner or provenance.
-      const stored = state.items[n.item.id];
-      if (stored) {
-        stats.duplicates++;
-        if (stored.sourceId === s.id && itemPolicy.sources.has(s.id)) {
-          const dd = decideItem({ source: s, raw, policy: itemPolicy, now });
-          const gone = reason => { delete state.items[n.item.id]; stats.removedOnRecheck = (stats.removedOnRecheck || 0) + 1; stats.excludedByReason[reason] = (stats.excludedByReason[reason] || 0) + 1; const key = `removed:${reason}`; state.quarantine[key] = (state.quarantine[key] || 0) + 1; };
-          if (dd.decision === 'exclude') gone(dd.reason);
-          else {
-            // The feed now says what it says: record it, read by the current rule, and narrow what is kept to it.
-            const r = applyDecisionToRecord(state, { ...stored, org: dd.org, orgFrom: dd.orgFrom }, s, itemPolicy, now);
-            if (r.drop) gone(r.drop); else state.items[n.item.id] = r.rec;
-          }
-        }
-        continue;
-      }
-      // Item-level permission, BEFORE rights are applied, grouping, storage or anything is counted. An excluded item
-      // leaves only a count by reason: no text, link or title is kept.
-      const decision = decideItem({ source: s, raw, policy: itemPolicy, now });
-      if (decision.decision === 'exclude') {
-        stats.excluded++; stats.excludedByReason[decision.reason] = (stats.excludedByReason[decision.reason] || 0) + 1;
-        const key = `excluded:${decision.reason}`; state.quarantine[key] = (state.quarantine[key] || 0) + 1;
-        continue;
-      }
-      const item = applyRights(n.item, s, decision.rights);
-      const existingGroups = grouper.groups.size;
-      const groupId = grouper.add(item);
-      if (grouper.groups.size > existingGroups) stats.groupsCreated++; else stats.joinedExisting++;
-      state.items[item.id] = compact(item, groupId, grouper.lastHash, itemPolicy.sources.has(s.id) ? decision.org : null, itemPolicy.sources.has(s.id) ? decision.orgFrom : null); stats.newItems++;
+      // Items older than retention are never admitted, or they would be pruned and re-added on every run. A stale copy still
+      // takes part in the permission decision for its item: it cannot be used to slip past an exclusion on a newer copy.
+      const stale = Date.parse(n.item.publishedAt) < oldest;
+      if (stale) stats.stale++;
+      let bySource = seen.get(n.item.id); if (!bySource) seen.set(n.item.id, bySource = new Map());
+      let g = bySource.get(s.id); if (!g) bySource.set(s.id, g = { s, copies: [] });
+      g.copies.push({ raw, n, stale, seq: seq++ });
     }
   }
+
+  const verdicts = new Map();
+  const verdictOf = (id, g) => { let v = verdicts.get(g); if (!v) { v = decideCopies({ source: g.s, raws: g.copies.map(c => c.raw), policy: itemPolicy, now }); verdicts.set(g, v); if (v.conflict) stats.sameSourceConflicts = (stats.sameSourceConflicts || 0) + 1; } return v; };
+  const freshOf = g => g.copies.filter(c => !c.stale);
+  const handled = new Set();   // source groups settled in pass 1: pass 2 never looks at them again
+
+  // PASS 1. A URL already stored by the SAME source, under an item policy, is decided again from ALL of that source's copies,
+  // so that an item whose organisation has changed, or has become excluded or unresolved, cannot be kept by deduplication.
+  // Only the record of the SAME source is touched: a copy from another feed never replaces the stored record's source,
+  // owner or provenance.
+  for (const [id, bySource] of seen) {
+    const stored = state.items[id];
+    if (!stored) continue;
+    const g = bySource.get(stored.sourceId);
+    if (!g || !itemPolicy.sources.has(g.s.id)) continue;
+    handled.add(g);
+    stats.duplicates += freshOf(g).length;
+    const v = verdictOf(id, g);
+    const gone = reason => { delete state.items[id]; grouper.detach(id); stats.removedOnRecheck = (stats.removedOnRecheck || 0) + 1; stats.excludedByReason[reason] = (stats.excludedByReason[reason] || 0) + 1; const key = `removed:${reason}`; state.quarantine[key] = (state.quarantine[key] || 0) + 1; };
+    if (v.decision === 'exclude') { gone(v.reason); continue; }
+    // The feed now says what it says: record it, read by the current rule, and narrow what is kept to it.
+    const res = applyDecisionToRecord(state, { ...stored, org: v.org, orgFrom: v.orgFrom }, g.s, itemPolicy, now, () => grouper.allocateId());
+    if (res.drop) { gone(res.drop); continue; }
+    state.items[id] = res.rec;
+    // An item that may no longer be grouped must leave the index too: its fingerprint, its URL association and its
+    // place in (and ownership of) the group it was in.
+    if (!mayGroup(res.rights)) grouper.detach(id);
+  }
+
+  // PASS 2. Decide every remaining source group, then admit in the order the admitted copies were read.
+  const admits = [];
+  for (const [id, bySource] of seen) {
+    let admitted = null;
+    for (const g of bySource.values()) {
+      if (handled.has(g)) continue;
+      const fresh = freshOf(g);
+      if (!fresh.length) continue;
+      const v = verdictOf(id, g);
+      // Item-level permission, BEFORE rights are applied, grouping, storage or anything is counted. An excluded item
+      // leaves only a count by reason: no text, link or title is kept.
+      if (v.decision === 'exclude') {
+        stats.excluded += fresh.length; stats.excludedByReason[v.reason] = (stats.excludedByReason[v.reason] || 0) + fresh.length;
+        const key = `excluded:${v.reason}`; state.quarantine[key] = (state.quarantine[key] || 0) + fresh.length;
+        continue;
+      }
+      // Another source's copy (or the same source's stored one) already holds this URL: this one is a duplicate. Whether an
+      // independently permitted copy of another source is admitted never depends on what a different source decided.
+      if (state.items[id] || admitted) { stats.duplicates += fresh.length; continue; }
+      admitted = { id, g, v, copy: fresh[0] };
+      stats.duplicates += fresh.length - 1;
+    }
+    if (admitted) admits.push(admitted);
+  }
+  admits.sort((a, b) => a.copy.seq - b.copy.seq);
+  for (const { g, v, copy } of admits) {
+    const s = g.s, n = copy.n;
+    const item = applyRights(n.item, s, v.rights);
+    const existingGroups = grouper.created;
+    const groupId = grouper.add(item);
+    if (grouper.created > existingGroups) stats.groupsCreated++; else stats.joinedExisting++;
+    state.items[item.id] = compact(item, groupId, grouper.lastHash, itemPolicy.sources.has(s.id) ? v.org : null, itemPolicy.sources.has(s.id) ? v.orgFrom : null); stats.newItems++;
+  }
   stats.comparisons = grouper.comparisons;
-  state.nextGroupId = grouper.next;
+  state.nextGroupId = Math.max(state.nextGroupId || 1, grouper.next);   // one counter hands out every id in a run, so this never regresses
 
   // Prune old items, then recount every group's summary from the reports the
   // state still holds. A group's itemCount, publishers (independent
@@ -137,6 +181,6 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
   stats.pruned = pruned;
   stats.groupsTotal = Object.keys(state.groups).length;
   stats.itemsTotal = Object.keys(state.items).length;
-  stats.newGroupsThisRun = grouper.groups.size - before;
+  stats.newGroupsThisRun = grouper.created;
   return { state, stats };
 }
