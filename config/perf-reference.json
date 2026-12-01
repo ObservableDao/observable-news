@@ -1,0 +1,14 @@
+{
+  "purpose": "Pinned comparable reference for the cumulative build-time budget. Same-runner relative comparison only; absolute seconds are never compared across runners.",
+  "reference": {
+    "commit": "4ee872cfd9a2d9160f3a214248a731cc529c27ba",
+    "label": "M1 merge (PR #10): the first full-volume Astro build",
+    "recordedP95Seconds": 43.11,
+    "recordedOn": "GitHub-hosted runner, 3 runs, 7,021 files (informational only)"
+  },
+  "cumulativeBudgetPercent": 10,
+  "warningPercent": 7,
+  "howToRun": "Actions > site > Run workflow, tick 'reference'. It builds the pinned commit and the selected ref on the same runner, interleaved, at full volume.",
+  "cadence": "Before each milestone gate and after every fifth merged change that touches site/, src/ or fixtures/site/. Not on every pull request: the per-pull-request compare job already guards each step.",
+  "pinPolicy": "The reference commit is changed only by a reviewed pull request that states why, and the old pin stays listed in docs/BENCHMARKS.md."
+}
