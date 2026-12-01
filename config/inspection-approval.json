@@ -1,0 +1,5 @@
+{
+  "_comment": "Records an approval of ONE structure-only inspection of the GOV.UK Atom feed, bound to the exact plan hash (see docs/sources/GOVUK-ATOM-INSPECTION.md). null means no approval: the tool refuses to run. This file is not an approval of anything while it is null, and the inspection PR does not set it.",
+  "version": 1,
+  "approval": null
+}
