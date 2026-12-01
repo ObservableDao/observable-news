@@ -4,6 +4,10 @@
 
 **Validation** (`src/sources/verify-record.mjs`, tests `R-V1` to `R-V5`): the plan hash is unchanged and recomputes offline to the same value at the approval commit and on `main` (23 requests); approval id, window, request count (23), ids and order of the 6 feeds, 10 pages and 7 robots origins all match; no gate refusals; closed shape (no unexpected field, no URL, no long text). The file holds metadata only: status codes, counts, newest-item day, hashes and comparison states. It contains no title, link, summary or page text, and is preserved byte for byte in `docs/sources/verification-records/` with a provenance sidecar.
 
+**What the validator is, and is not.** It checks the supplied file against the approved plan and the recorded provenance: plan hash, approval id and window, request count, ids and order, closed shape, no gate refusals. It does **not** independently authenticate the HTTP responses. Nothing in this repository can show that the servers answered as the file says; the file is Dream's own manual run, trusted as such, and the SHA-256 shows only that the preserved bytes are the bytes supplied.
+
+**Currency of the evidence (distinct from the approval).** The approval was **consumed** by the run and is retired. That is a separate matter from how long the operational evidence stays current. Checked on 1 December 2026, the result counts as recently verified under the 7-day, inclusive whole-UTC-day rule through **8 December 2026**, and is historical from **9 December 2026**. Retiring the approval does not extend or shorten that, and no replacement approval is authorised: nothing is re-verified while the launch is blocked.
+
 **Outcome (as recorded, nothing inferred):**
 
 | Feed | Result | Newest item | Items |

@@ -1,5 +1,6 @@
 // Validation of a verification result file against the approval it was run under. Pure; no network. A result is accepted as
-// a record only if it matches the approved plan exactly and holds metadata only (closed shape, short values, no text).
+// a record only if it matches the approved plan exactly and holds metadata only (closed shape, short values, no text). It does
+// NOT authenticate the HTTP responses the file reports: it validates the supplied result against the plan and the provenance.
 import { TOOL, HASH_METHOD } from './verify.mjs';
 const HEX64 = /^[0-9a-f]{64}$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
 const FEED_STATUS = ['active', 'stale', 'blocked', 'moved', 'not-found', 'unreachable', 'unverifiable'];
