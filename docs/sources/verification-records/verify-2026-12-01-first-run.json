@@ -1,0 +1,349 @@
+{
+  "tool": "verify-feeds/2",
+  "checkedAt": "2026-12-01",
+  "planHash": "3b798a60a4d1522cb3920e42e35b94e54e31c33ecd043683748edea4b5c303ab",
+  "policy": {
+    "activityWindowDays": 30,
+    "verificationMaxAgeDays": 7
+  },
+  "refused": [],
+  "robots": [
+    {
+      "origin": "https://globalvoices.org",
+      "outcome": "rules",
+      "reason": "robots.txt"
+    },
+    {
+      "origin": "https://news.mongabay.com",
+      "outcome": "rules",
+      "reason": "robots.txt"
+    },
+    {
+      "origin": "https://libertyinvestigates.org.uk",
+      "outcome": "rules",
+      "reason": "robots.txt"
+    },
+    {
+      "origin": "https://www.gov.uk",
+      "outcome": "rules",
+      "reason": "robots.txt"
+    },
+    {
+      "origin": "https://www.ons.gov.uk",
+      "outcome": "allow-all",
+      "reason": "robots.txt 404"
+    },
+    {
+      "origin": "https://www.nasa.gov",
+      "outcome": "rules",
+      "reason": "robots.txt"
+    },
+    {
+      "origin": "https://www.nationalarchives.gov.uk",
+      "outcome": "rules",
+      "reason": "robots.txt"
+    }
+  ],
+  "feeds": [
+    {
+      "id": "global-voices",
+      "proposed": {
+        "status": "active",
+        "checkedAt": "2026-12-01",
+        "newestItemAt": "2026-12-01",
+        "note": "fetched and parsed; the newest dated item is 0 days old"
+      },
+      "http": {
+        "status": 200,
+        "ms": 267,
+        "contentType": "application/rss+xml; charset=UTF-8",
+        "itemCount": 15,
+        "datedItemCount": 15
+      }
+    },
+    {
+      "id": "mongabay",
+      "proposed": {
+        "status": "active",
+        "checkedAt": "2026-12-01",
+        "newestItemAt": "2026-12-01",
+        "note": "fetched and parsed; the newest dated item is 0 days old"
+      },
+      "http": {
+        "status": 200,
+        "ms": 100,
+        "contentType": "text/xml; charset=UTF-8",
+        "itemCount": 32,
+        "datedItemCount": 32
+      }
+    },
+    {
+      "id": "liberty-investigates",
+      "proposed": {
+        "status": "stale",
+        "checkedAt": "2026-12-01",
+        "newestItemAt": "2020-01-21",
+        "note": "fetched and parsed; every item is dated and the newest is 2506 days old (window 30)"
+      },
+      "http": {
+        "status": 200,
+        "ms": 59,
+        "contentType": "application/rss+xml; charset=UTF-8",
+        "itemCount": 4,
+        "datedItemCount": 4
+      }
+    },
+    {
+      "id": "gov-uk",
+      "proposed": {
+        "status": "active",
+        "checkedAt": "2026-12-01",
+        "newestItemAt": "2026-12-01",
+        "note": "fetched and parsed; the newest dated item is 0 days old"
+      },
+      "http": {
+        "status": 200,
+        "ms": 30,
+        "contentType": "application/atom+xml; charset=utf-8",
+        "itemCount": 20,
+        "datedItemCount": 20
+      }
+    },
+    {
+      "id": "ons",
+      "proposed": {
+        "status": "active",
+        "checkedAt": "2026-12-01",
+        "newestItemAt": "2026-12-01",
+        "note": "fetched and parsed; the newest dated item is 0 days old"
+      },
+      "http": {
+        "status": 200,
+        "ms": 68,
+        "contentType": "application/rss+xml",
+        "itemCount": 10,
+        "datedItemCount": 10
+      }
+    },
+    {
+      "id": "nasa",
+      "proposed": {
+        "status": "active",
+        "checkedAt": "2026-12-01",
+        "newestItemAt": "2026-12-01",
+        "note": "fetched and parsed; the newest dated item is 0 days old"
+      },
+      "http": {
+        "status": 200,
+        "ms": 45,
+        "contentType": "application/rss+xml; charset=UTF-8",
+        "itemCount": 10,
+        "datedItemCount": 10
+      }
+    }
+  ],
+  "pages": [
+    {
+      "id": "global-voices-terms",
+      "sourceId": "global-voices",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 161947,
+      "sha256": "8b8ae3b87c3d19d3ae871a43bff08b92e588ce69fcee16739eb5ceee487cead3",
+      "textSha256": "deaf24b2ab5d9c87abd145e0d03a187468364d60513d08b57a4358e0c66b6a23",
+      "markers": "1 of 1",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "text-changed",
+        "rawHashMatches": false,
+        "textHashMatches": false,
+        "archivedAt": "2026-11-28T00:55:55Z",
+        "method": "htmlToText-v1",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    },
+    {
+      "id": "mongabay-terms",
+      "sourceId": "mongabay",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 56741,
+      "sha256": "0e151180285eabfa972443d0176461c8c22106dcf9859e9c990e68d3043ea529",
+      "textSha256": "de0f5caabf0b8cf209b3d205d38c5f1ad6ca778242444a35fa0761a75faf8185",
+      "markers": "1 of 1",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "markup-changed-text-same",
+        "rawHashMatches": false,
+        "textHashMatches": true,
+        "archivedAt": "2026-11-28T00:56:06Z",
+        "method": "htmlToText-v1",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    },
+    {
+      "id": "liberty-investigates-terms",
+      "sourceId": "liberty-investigates",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 41580,
+      "sha256": "a4d0aac9b1cd684f5ddc29042b764a999036f1351c27b6d69ce13174b1dc4fd5",
+      "textSha256": "585d06b35570ca7d5e1bff8cb8b39d93be2c45d55553d4fdead793be16f1545c",
+      "markers": "2 of 2",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "markup-changed-text-same",
+        "rawHashMatches": false,
+        "textHashMatches": true,
+        "archivedAt": "2026-11-28T00:56:14Z",
+        "method": "htmlToText-v1",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    },
+    {
+      "id": "gov-uk-terms",
+      "sourceId": "gov-uk",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 64661,
+      "sha256": "b20071a5a1865e9be9daeeaa0c55b29e63845a5afbad5d6cc578b3386e8f7b72",
+      "textSha256": "478182c9d7cf27cc02c3331b7098f57d14f18bfcfd3c2c0e8b00e4cbd416c123",
+      "markers": "1 of 1",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "markup-changed-text-same",
+        "rawHashMatches": false,
+        "textHashMatches": true,
+        "archivedAt": "2026-11-28T00:56:14Z",
+        "method": "htmlToText-v1",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    },
+    {
+      "id": "ons-terms",
+      "sourceId": "ons",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 29043,
+      "sha256": "662c1aa6b09fac8a00454072f646afbbfc99b93531358fccc9b1ab83eda951bb",
+      "textSha256": "6b75932fe29e7e7c1228a091c30a27ae4b3b289b2ee095ba59f89d5947f70971",
+      "markers": "1 of 1",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "markup-changed-text-same",
+        "rawHashMatches": false,
+        "textHashMatches": true,
+        "archivedAt": "2026-11-28T00:56:15Z",
+        "method": "htmlToText-v1",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    },
+    {
+      "id": "nasa-terms",
+      "sourceId": "nasa",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 316618,
+      "sha256": "8a4627928e7023a3adf02db91569c3e99e362a5e8c0c24a52a31201d232fdd96",
+      "textSha256": "4d80cc97b5a512f28ff9bc4d7305f58151cebd0fd4d2152968193ff313707b3e",
+      "markers": "1 of 1",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "text-changed",
+        "rawHashMatches": false,
+        "textHashMatches": false,
+        "archivedAt": "2026-11-28T00:56:15Z",
+        "method": "htmlToText-v1",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    },
+    {
+      "id": "national-archives-ogl-v3",
+      "sourceId": "gov-uk",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 10450,
+      "sha256": "f5b2b9f2af63647cde889fa6c3508f5705925295b74912c68caa28dd37e64aa5",
+      "textSha256": "98ae9f8e495b81dd0b16c550dbe7d1584a5427512d34cfa47e3b8136dafecf88",
+      "markers": "1 of 1",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "incompatible",
+        "reason": "the archived copy was taken from a different url",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    },
+    {
+      "id": "mod-copyright-licensing-info",
+      "sourceId": "gov-uk",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 144187,
+      "sha256": "76bdd0875413fcb1a0ffc1e7da2ec113fd4e48a27323d59da2f8ca4344a7de98",
+      "textSha256": "cc4726700f0ea66cf219f1515825997824fa83221c25873e0b3b05320517e202",
+      "markers": "2 of 2",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "incompatible",
+        "reason": "the archived copy was taken from a different url",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    },
+    {
+      "id": "mod-news-editorial-licence",
+      "sourceId": "gov-uk",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 88889,
+      "sha256": "b113d3fd9d3e3d3598d718a49e4fcf34e2ab58be8f0a0f04c14c7bdbc456335d",
+      "textSha256": "1bedc2b0e54c34dac68c9cc11c5c935e0fa836d2e2ef48f025dcefce38e547e9",
+      "markers": "2 of 2",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "incompatible",
+        "reason": "the archived copy was taken from a different url",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    },
+    {
+      "id": "gov-uk-terms-conditions",
+      "sourceId": "gov-uk",
+      "retrievedAt": "2026-12-01",
+      "status": 200,
+      "outcome": "hash-only-check",
+      "bytes": 80624,
+      "sha256": "44000058785f285d429e892460838441272c82ea264328c24ec3ce1cbdee9a99",
+      "textSha256": "dc3026d47ca8abef519e0816de90ce11046bae4c34fd0a6b0cc170b19576568a",
+      "markers": "1 of 1",
+      "evidence": "none",
+      "hashMethod": "htmlToText-v1",
+      "comparison": {
+        "state": "incompatible",
+        "reason": "the archived copy was taken from a different url",
+        "effect": "none: a changed or unchanged hash does not confirm, renew, narrow or withdraw any permission; a person reads the page"
+      }
+    }
+  ],
+  "requestsMade": 23,
+  "notice": "Proposed records only. Nothing here changes a right, evidence or the register, and a hash-only check is not licensing evidence. A person reviews this and any change goes in an ordinary pull request.",
+  "approvalId": "verify-2026-12-01-first-run",
+  "gateRefusals": 0
+}
