@@ -1,0 +1,15 @@
+{
+  "record": "verify-2026-12-01-first-run.json",
+  "sha256": "ed0cbca389a4098d64a13d7c5a084d9e81a8e730efaf160e6dad7879be6af396",
+  "sha256CheckedBy": "Claude (sandbox), against the checksum Dream stated, on 1 December 2026; they matched",
+  "generatedBy": "scripts/verify-feeds.mjs (tool verify-feeds/2) run with --run",
+  "executedBy": "the project owner (Dream), manually, on their own Windows computer. Not run by Claude, not run in CI, not run from the sandbox",
+  "nodeVersion": "v24.13.1 (as stated by the owner)",
+  "repositoryCommit": "63d4711cc7a91fb39131397ebd9ac07deca35984 (the approval commit, as stated by the owner)",
+  "approvalId": "verify-2026-12-01-first-run",
+  "planHash": "3b798a60a4d1522cb3920e42e35b94e54e31c33ecd043683748edea4b5c303ab",
+  "planHashRecomputed": "Recomputed offline with plan-only mode at 63d4711c and at main (5dcf6cd7 lineage): both give 3b798a60..., 23 requests",
+  "checkedAt": "2026-12-01",
+  "content": "metadata only: status codes, counts, newest-item day, hashes, comparison states. No title, link, summary or page text; validated by src/sources/verify-record.mjs",
+  "notAnEvidenceArchive": "A hash-only check is not licensing evidence and does not confirm, renew, narrow or withdraw any permission."
+}

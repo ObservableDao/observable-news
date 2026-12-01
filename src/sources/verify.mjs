@@ -103,6 +103,8 @@ export function loadApproval(raw) {
   const errors = [];
   const a = raw && typeof raw === 'object' ? raw.approval : null;
   if (a == null) return { approval: null, errors };
+  // A retired approval can never be approved again: its id is on the `retired` list of the same file.
+  if (raw && Array.isArray(raw.retired) && raw.retired.some(x => x && x.id === a.id)) { errors.push(`approval ${a.id} has been retired and cannot be used again; a new run needs a new approval id`); return { approval: null, errors }; }
   const strs = k => Array.isArray(a[k]) && a[k].length && a[k].every(x => typeof x === 'string' && x);
   if (!/^[a-z0-9][a-z0-9-]{5,63}$/.test(a.id || '')) errors.push('approval.id must be a run id (lower-case letters, digits and hyphens, 6 to 64 characters)');
   if (!a.by || typeof a.by !== 'string') errors.push('approval.by is required');
