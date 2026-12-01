@@ -29,7 +29,7 @@ Liberty Investigates is **verified stale** by a completed check (every item date
 
 The independent count is unchanged: Global Voices and Mongabay are display-eligible and recently verified active; Liberty Investigates is display-eligible but its feed is stale. ONS and NASA are active and rights-confirmed, but they are government and institutional sources and **do not count as independent journalism**; GOV.UK is active but unresolved and excluded, so it is not usable coverage. Section-coverage requirements are unchanged and unmet. The Global Voices terms review (PR #29) is still open, so its display-right count is "subject to review".
 
-Five of the six feeds are verified active **for one day**. The policy treats a verification as current for 7 days, so on 8 December these records become historical unless re-verified under a new approval. No replacement approval is issued.
+Five of the six feeds were checked on 1 December 2026 and are recorded active. The policy treats a verification as current for 7 days, counted in inclusive whole UTC days: these records are **recently verified active through 8 December 2026** and become **historical from 9 December 2026** unless a new verification is made under a new approval (`node scripts/source-readiness.mjs --as-of 2026-12-08` counts five, `--as-of 2026-12-09` counts none). That is a statement about how long the operational evidence stays current. It is separate from the approval, which was **consumed** by the single run and is retired (PR #30). No replacement approval is authorised, and no routine re-verification is arranged while the launch remains blocked.
 
 ## Liberty Investigates: replacement feed (permitted desk research only)
 
