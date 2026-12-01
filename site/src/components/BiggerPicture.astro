@@ -3,6 +3,7 @@
 // never generated per reader. Every answer states its source basis. Shown only
 // when a reviewed entry exists for the story group.
 import Icon from './Icon.astro';
+import { SYNTHETIC } from '../lib/data';
 import type { Group, Lib } from '../lib/data';
 interface Props { bp: Lib; group: Group; variant: 'summary' | 'full' }
 const { bp, group: g, variant } = Astro.props;
@@ -13,6 +14,7 @@ const STATE: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclea
 <div class="stack gap4">
 <h2 id="bp-h" class="bp-h"><Icon name="bigger" />The Bigger Picture</h2>
 <p class="bp-sub">Five questions, answered from the reporting so far.</p>
+{SYNTHETIC && <p class="bp-fic"><span class="demo">Fictional editorial example</span>: written for this demonstration, not an assessment of real events.</p>}
 </div>
 <ol>
 {bp.questions.map((q: any, k: number) => (
@@ -31,6 +33,7 @@ const STATE: Record<string, string> = { confirmed: 'Confirmed', unclear: 'Unclea
 <div class="rule-blu"></div>
 <div class="sec-head pt10 pb6"><div><h2 id="bpf-h" class="sech">The Bigger Picture</h2></div><a class="lnk c-blu" href="/about/bigger-picture/"><span class="hl">How this is written</span></a></div>
 <p class="ser italic dek-s mb8">Five questions, answered from the reports collected so far. Each answer says which reports it rests on.</p>
+{SYNTHETIC && <p class="bp-fic mb8"><span class="demo">Fictional editorial example</span>: written for this demonstration, not an assessment of real events.</p>}
 <ol class="bpfull">
 {bp.questions.map((q: any, k: number) => (
 <li><span class="n" aria-hidden="true">{k + 1}</span><div class="stack gap4">

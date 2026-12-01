@@ -93,7 +93,8 @@ for (const f of html) {
   if (/^\/(?:history-impact|library)\//.test(r)) { const m = s.match(NOT_TODAY); if (m) errs.push(`${r}: says "${m[0]}" but its news is recent, not filtered to today`); }
   if (synthetic) {
     if (!/name="robots" content="noindex, nofollow"/.test(s)) errs.push(`${r}: synthetic page without noindex`);
-    if (!/synthetic sample content|Sample content/.test(s)) errs.push(`${r}: synthetic page without its sample label`);
+    // One consolidated label: the demonstration banner (Base.astro) states that the content is fictional on every page.
+    if (!/class="demo-banner"[\s\S]*Fictional content only/.test(s)) errs.push(`${r}: synthetic page without its fictional-content banner`);
   }
 }
 for (const [t, list] of titles) if (list.length > 1 && !/^Page not found/.test(t)) warn.push(`duplicate title "${t}" on ${list.length} pages`);
