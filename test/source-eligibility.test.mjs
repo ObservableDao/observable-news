@@ -11,7 +11,7 @@ import { activityState, COVERAGE_POLICY } from '../src/sources/coverage-policy.m
 
 const REAL = JSON.parse(readFileSync(new URL('../config/sources.json', import.meta.url), 'utf8'));
 const TEMPLATE = REAL.sources.find(s => s.id === 'mongabay');
-const AS_OF = '2026-11-30';
+const AS_OF = '2026-12-01';
 
 // Five distinct independent owners, fully eligible and recently active, spread over three sections.
 function register(edit = () => {}) {
@@ -161,15 +161,15 @@ test('E9 only a check that worked and found the feed stale is evidence of inacti
   assert.equal(validateRegister(reg).ok, true, 'the register accepts the new status words');
 });
 
-test('E10 Liberty Investigates: an unverifiable feed is not recorded as inactive, and the history is kept', () => {
+test('E10 Liberty Investigates: a completed check found the feed stale, which is not evidence the publisher stopped, and the earlier unverifiable history is kept', () => {
   const lib = REAL.sources.find(s => s.id === 'liberty-investigates');
   const a = activityState(lib, AS_OF);
-  assert.equal(lib.operational.status, 'unverifiable');
-  assert.equal(a.state, 'unreachable');
-  assert.notEqual(a.state, 'verified-inactive');
-  assert.match(lib.operational.note, /2020-01-21/, 'the old feed evidence is preserved');
-  assert.match(lib.operational.note, /2026-09-29/, 'the site evidence is preserved');
-  assert.match(lib.operational.note, /not evidence of inactivity/);
+  assert.equal(lib.operational.status, 'stale');
+  assert.equal(a.state, 'verified-inactive');
+  assert.match(lib.operational.note, /2020-01-21/, 'the newest item date is preserved');
+  assert.match(lib.operational.note, /unverifiable/, 'the earlier unverifiable record is kept in the history');
+  assert.match(lib.operational.note, /2026-09-29/, 'the earlier site evidence is preserved');
+  assert.match(lib.operational.note, /Not evidence the publisher stopped publishing/);
 });
 
 test('E11 the approved interim restriction: GOV.UK excerpts are held, and no right was added or upgraded to do it', () => {

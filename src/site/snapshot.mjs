@@ -9,7 +9,7 @@ import { describeGroup, rankGroups, homepage, RANK_RULES_VERSION } from './rank.
 import { buildEdition } from './edition.mjs';
 import { usableLibrary, definitionsFor, backgroundFor, contextFor, oneThing } from './library.mjs';
 import { londonToUtc, londonDate } from './time.mjs';
-import { decideItem, sourceRightsMap, productionItemPolicy } from '../ingest/item-policy.mjs';
+import { decideItem, sourceRightsMap, productionItemPolicy, mayGroup } from '../ingest/item-policy.mjs';
 
 // /2 (M2A A2): `publishers` now counts distinct publishing organisations (it counted feeds); groups gain articles, feeds, coverage and byOwner.
 export const SNAPSHOT_SCHEMA = 'observable-site-snapshot/2';
@@ -25,7 +25,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
   const nowIso = new Date(now).toISOString();
 
   // 1. Displayable items.
-  const items = [], hidden = { noHeadlineRight: 0, unknownSource: 0, excludedByItemPolicy: 0, fetchNotPermitted: 0, ungrouped: 0 };
+  const analysableIds = new Set(), items = [], hidden = { noHeadlineRight: 0, unknownSource: 0, excludedByItemPolicy: 0, fetchNotPermitted: 0, ungrouped: 0 };
   for (const it of Object.values(state.items)) {
     const s = sources.get(it.sourceId);
     if (!s) { hidden.unknownSource++; continue; }
@@ -41,11 +41,15 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     const rok = r => rights[r] === 'confirmed';   // item-level: the source's right narrowed by any profile
     if (!rok('headline') || !it.title) { hidden.noHeadlineRight++; continue; }
     const excerpt = rok('excerpt') && it.excerpt ? it.excerpt : null;
-    const { section } = sectionFor(it, s, T);
-    const tags = rok('analyse') ? tagsFor(`${it.title} ${excerpt || ''}`, T) : [];
+    // Classification reads the item's EFFECTIVE analysis right: without it neither the stored categories nor the headline are
+    // inspected, here or for any attachment below, however the stored record came to carry them.
+    const analysable = rok('analyse');
+    const { section } = sectionFor(it, s, T, rights);
+    const tags = analysable ? tagsFor(`${it.title} ${excerpt || ''}`, T) : [];
+    if (analysable) analysableIds.add(it.id);
     // An item whose group right is no longer confirmed but still carries a stored hash (state not yet swept) does not take
     // part in a group here: it stands alone, so withdrawn grouping is not displayed.
-    const stale = it.sh !== undefined && !rok('group');
+    const stale = it.sh !== undefined && !mayGroup(rights);
     if (stale) hidden.ungrouped++;
     const rec = { id: it.id, src: s.id, url: it.url, title: it.title, excerpt, at: it.publishedAt, sec: section, tags, gid: stale ? `u-${it.id}` : it.groupId };
     const img = rok('images') ? imageFor(it, s) : null;
@@ -58,6 +62,8 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
   }
   items.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1);
   const itemsById = new Map(items.map(i => [i.id, i]));
+  // Text is offered to phrase matching only for an item whose effective analysis right is confirmed.
+  const textOf = i => analysableIds.has(i.id) ? `${i.title} ${i.excerpt || ''}` : '';
 
   // 2. Groups from displayable items.
   const byGroup = new Map();
@@ -91,7 +97,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
   }
   for (const g of groups) {
     const lead = itemsById.get(g.lead);
-    const att = { definitions: definitionsFor(`${lead.title} ${lead.excerpt || ''}`, lib), background: backgroundFor(g.tags, lib), context: contextFor(g.tags, lib) };
+    const att = { definitions: definitionsFor(textOf(lead), lib), background: backgroundFor(g.tags, lib), context: contextFor(g.tags, lib) };
     if (att.definitions.length || att.background || att.context) g.attachments = att;
   }
 
@@ -122,7 +128,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     const ctxPerSection = new Set();
     for (const e of ed.items) {
       const lead = itemsById.get(e.lead), g = groupsById.get(e.group);
-      const defs = definitionsFor(`${lead.title} ${lead.excerpt || ''}`, lib);
+      const defs = definitionsFor(textOf(lead), lib);
       const bg = backgroundFor(g.tags, lib);
       let ctx = null;
       if (!ctxPerSection.has(e.launch)) { ctx = contextFor(g.tags, lib); if (ctx) ctxPerSection.add(e.launch); }

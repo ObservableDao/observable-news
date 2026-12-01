@@ -26,7 +26,7 @@ const snap = JSON.parse(readFileSync('src/data/snapshot.json', 'utf8'));
 const leadStory = `/story/${snap.home.lead}/`;
 const olderEdition = snap.editions.map(e => e.date).sort().reverse()[1];
 const PAGES = ['/', '/latest/', '/uk/', '/world/', '/business/', '/technology/', '/ai/', '/science/', '/space/', leadStory, '/briefing/', olderEdition ? `/briefing/${olderEdition}/` : null,
-  '/explore/', '/search/?q=observatory', '/library/hist-launches/', '/history-impact/', '/history-impact/space/', '/history-impact/ai/', '/history-impact/defence-aerospace/', '/about/', '/about/sources/', '/status/', '/no-such-page/'].filter(Boolean);
+  '/explore/', '/search/?q=observatory', '/library/hist-launches/', '/history-impact/', '/history-impact/space/', '/history-impact/ai/', '/history-impact/defence-aerospace/', '/about/', '/about/sources/', '/contact/', '/removal/', '/status/', '/no-such-page/'].filter(Boolean);
 const VIEWS = { desktop: { width: 1440, height: 900 }, tablet: { width: 1024, height: 800 }, phone: { width: 390, height: 844 } };
 const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
 
@@ -156,7 +156,7 @@ await check('Pages work without JavaScript', async () => {
 // ---------- screenshots ----------
 if (shotsDir) {
   mkdirSync(shotsDir, { recursive: true });
-  const SHOTS = [['home', '/'], ['latest', '/latest/'], ['story', leadStory], ['briefing', '/briefing/'], ['section-uk', '/uk/'], ['ai', '/ai/'], ['history', '/history-impact/'], ['history-space', '/history-impact/space/'], ['history-ai', '/history-impact/ai/'], ['history-empty', '/history-impact/defence-aerospace/'], ['history-piece', '/library/hist-carrington/'], ['explore', '/explore/'], ['library', '/library/hist-launches/'], ['sources', '/about/sources/']];
+  const SHOTS = [['home', '/'], ['latest', '/latest/'], ['story', leadStory], ['briefing', '/briefing/'], ['section-uk', '/uk/'], ['ai', '/ai/'], ['history', '/history-impact/'], ['history-space', '/history-impact/space/'], ['history-ai', '/history-impact/ai/'], ['history-empty', '/history-impact/defence-aerospace/'], ['history-piece', '/library/hist-carrington/'], ['explore', '/explore/'], ['library', '/library/hist-launches/'], ['sources', '/about/sources/'], ['contact', '/contact/'], ['removal', '/removal/']];
   const combos = [['desktop', 'light'], ['phone', 'light'], ['desktop', 'dark'], ['phone', 'dark'], ['tablet', 'light']];
   for (const [name, path] of SHOTS) for (const [view, theme] of combos) {
     if ((theme === 'dark' || view === 'tablet') && !['home', 'story', 'briefing', 'latest', 'history', 'history-space'].includes(name)) continue;

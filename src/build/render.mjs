@@ -6,7 +6,7 @@
 // Rights are enforced here: an item without a display headline is never rendered.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { decideItem, sourceRightsMap, productionItemPolicy } from '../ingest/item-policy.mjs';
+import { decideItem, sourceRightsMap, productionItemPolicy, mayGroup } from '../ingest/item-policy.mjs';
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SECTIONS = { uk: 'UK', world: 'World', 'science-space': 'Science & Space', 'technology-ai': 'Technology & AI', business: 'Business' };
@@ -51,7 +51,10 @@ export function renderLive(state, register, outDir, now = Date.now(), itemPolicy
   const items = Object.values(state.items).filter(shown).sort((a, b) => a.publishedAt < b.publishedAt ? 1 : -1);
   const card = it => itemCard(it, src.get(it.sourceId), rightsOf(it));
   const byGroup = new Map();
-  for (const it of items) { const l = byGroup.get(it.groupId) || []; l.push(it); byGroup.set(it.groupId, l); }
+  // An item whose group right is no longer confirmed, but which still carries a stored fingerprint (state not yet swept),
+  // stands alone: stored state is never trusted to have been swept, exactly as in the site snapshot.
+  const groupKey = it => (it.sh !== undefined && !mayGroup(rightsOf(it))) ? `u-${it.id}` : it.groupId;
+  for (const it of items) { const k = groupKey(it), l = byGroup.get(k) || []; l.push(it); byGroup.set(k, l); }
   const active = Object.values(state.groups).filter(g => now - Date.parse(g.lastSeen) <= 7 * 86400_000 && byGroup.has(g.id));
   const ranked = [...active].sort((a, b) => (b.publishers - a.publishers) || (a.lastSeen < b.lastSeen ? 1 : -1));
   const lead = g => byGroup.get(g.id)[0];
