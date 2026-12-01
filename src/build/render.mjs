@@ -6,6 +6,7 @@
 // Rights are enforced here: an item without a display headline is never rendered.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { decideItem, sourceRightsMap, productionItemPolicy } from '../ingest/item-policy.mjs';
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SECTIONS = { uk: 'UK', world: 'World', 'science-space': 'Science & Space', 'technology-ai': 'Technology & AI', business: 'Business' };
@@ -17,9 +18,10 @@ const chrome = (title, body) => `<!doctype html><html lang="en-GB"><head><meta c
 
 // Defence in depth: rights are checked again here from the register, so a
 // stored title is never shown unless the source's headline right is confirmed.
-function itemCard(it, source) {
-  if (!source || source.rights.headline.status !== 'confirmed' || !it.title) return '';
-  const ex = it.excerpt && source.rights.excerpt.status === 'confirmed' ? `<p class="ex">${esc(it.excerpt)}</p>` : '';
+function itemCard(it, source, rights = null) {
+  const eff = rights || (source ? sourceRightsMap(source) : null);
+  if (!source || !eff || eff.fetch !== 'confirmed' || eff.headline !== 'confirmed' || !it.title) return '';
+  const ex = it.excerpt && eff.excerpt === 'confirmed' ? `<p class="ex">${esc(it.excerpt)}</p>` : '';
   return `<article class="item"><h3><a href="${esc(it.url)}" rel="noopener">${esc(it.title)}</a></h3>${ex}<p class="meta"><span class="src">${esc(source.name)}</span> · <span class="type">${esc(source.sourceType)}</span> · <time datetime="${esc(it.publishedAt)}">${esc(it.publishedAt.slice(0, 16).replace('T', ' '))}</time></p></article>`;
 }
 
@@ -34,12 +36,20 @@ function write(dir, rel, html, acc) {
 // story groups active in the last 7 days.
 export const MIN_GROUP_PUBLISHERS = 2;  // a page for each group with two or more independent publishers
 
-export function renderLive(state, register, outDir, now = Date.now()) {
+// itemPolicy: the item-level permission (A4) is applied here as well, from the item's recorded organisation, because this
+// renderer reads stored state directly. The default is the production policy.
+export function renderLive(state, register, outDir, now = Date.now(), itemPolicy = productionItemPolicy()) {
   const acc = { files: 0, bytes: 0 };
   const src = new Map(register.sources.map(s => [s.id, s]));
-  const shown = it => { const s = src.get(it.sourceId); return s && s.rights.headline.status === 'confirmed' && it.title; };
+  const rightsOf = it => {
+    const s = src.get(it.sourceId); if (!s) return null;
+    if (!itemPolicy.sources.has(s.id)) return sourceRightsMap(s);
+    const d = decideItem({ source: s, org: Array.isArray(it.org) ? it.org : [], orgFrom: it.orgFrom ?? null, policy: itemPolicy, now });
+    return d.decision === 'allow' ? d.rights : null;
+  };
+  const shown = it => { const r = rightsOf(it); return r && r.fetch === 'confirmed' && r.headline === 'confirmed' && it.title; };
   const items = Object.values(state.items).filter(shown).sort((a, b) => a.publishedAt < b.publishedAt ? 1 : -1);
-  const card = it => itemCard(it, src.get(it.sourceId));
+  const card = it => itemCard(it, src.get(it.sourceId), rightsOf(it));
   const byGroup = new Map();
   for (const it of items) { const l = byGroup.get(it.groupId) || []; l.push(it); byGroup.set(it.groupId, l); }
   const active = Object.values(state.groups).filter(g => now - Date.parse(g.lastSeen) <= 7 * 86400_000 && byGroup.has(g.id));

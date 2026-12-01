@@ -1,5 +1,6 @@
 // Checks the built site (dist/) before anything else uses it. Fails on any problem.
-//  * rights: no canary text (items without display rights) anywhere, Pagefind index included
+//  * rights: no canary text (items without display rights, or excluded by the item-level policy) anywhere,
+//    Pagefind index included
 //  * CSP: no inline <script>, <style> or style="" attributes; scripts only from this site
 //  * links: every internal link and asset resolves; external links carry rel="noopener"
 //  * pages: lang, title, a skip link, one <main id="main">, alt text on every image
@@ -20,6 +21,8 @@ import { findRetiredPhrases, checkStoryCount } from '../../src/site/wording.mjs'
 const dir = process.argv[2] || 'dist';
 const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
 const CANARY = 'CANARY-NO-DISPLAY-RIGHTS';
+// A4: text of items the item-level permission policy excludes. Same rule: nowhere in the site or its search index.
+const ITEM_CANARY = 'CANARY-ITEM-EXCLUDED';
 // The news beside History & Impact pieces is chosen with no date filter (any
 // retained story), so these pages must not call it today's or current news.
 const NOT_TODAY = /today[’']s (?:reporting|coverage|headlines|news on)|In the news now|Current reporting|current reporting|Nothing current/;
@@ -39,6 +42,7 @@ for (const f of files) {
   let buf = readFileSync(f);
   if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { try { buf = gunzipSync(buf); } catch { /* not gzip */ } }
   if (buf.includes(CANARY)) errs.push(`canary found in ${rel(f)}`);
+  if (buf.includes(ITEM_CANARY)) errs.push(`item-policy canary found in ${rel(f)}`);
 }
 const synthetic = existsSync(join(dir, 'status.json')) && JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).synthetic;
 const resolveLink = (from, href) => {

@@ -9,28 +9,46 @@ import { describeGroup, rankGroups, homepage, RANK_RULES_VERSION } from './rank.
 import { buildEdition } from './edition.mjs';
 import { usableLibrary, definitionsFor, backgroundFor, contextFor, oneThing } from './library.mjs';
 import { londonToUtc, londonDate } from './time.mjs';
+import { decideItem, sourceRightsMap, productionItemPolicy } from '../ingest/item-policy.mjs';
 
 // /2 (M2A A2): `publishers` now counts distinct publishing organisations (it counted feeds); groups gain articles, feeds, coverage and byOwner.
 export const SNAPSHOT_SCHEMA = 'observable-site-snapshot/2';
-const ok = (s, r) => s.rights[r] && s.rights[r].status === 'confirmed';
+const ok = (s, r) => s.rights[r] && s.rights[r].status === 'confirmed';   // source-level
 const mode = list => { const n = new Map(); for (const x of list) if (x) n.set(x, (n.get(x) || 0) + 1); return [...n.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? null; };
 
-export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null }) {
+// itemPolicy (A4): a second, independent check at the last gate before anything is rendered or indexed. Stored state is
+// never trusted to have been filtered: an item of a policy source is re-decided here from its recorded organisation,
+// and one that cannot be allowed (or has no recorded organisation) is left out whatever state says.
+export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy() }) {
   const T = loadTaxonomy(taxonomy);
   const sources = new Map(register.sources.map(s => [s.id, s]));
   const nowIso = new Date(now).toISOString();
 
   // 1. Displayable items.
-  const items = [], hidden = { noHeadlineRight: 0, unknownSource: 0 };
+  const items = [], hidden = { noHeadlineRight: 0, unknownSource: 0, excludedByItemPolicy: 0, fetchNotPermitted: 0, ungrouped: 0 };
   for (const it of Object.values(state.items)) {
     const s = sources.get(it.sourceId);
     if (!s) { hidden.unknownSource++; continue; }
-    if (!ok(s, 'headline') || !it.title) { hidden.noHeadlineRight++; continue; }
-    const excerpt = ok(s, 'excerpt') && it.excerpt ? it.excerpt : null;
+    // Stored state is never trusted to have been swept: the CURRENT permission is applied here to every item, for ordinary
+    // sources and policy sources alike, so a withdrawal shows at once even if no collector run has happened since.
+    let rights = sourceRightsMap(s);
+    if (itemPolicy.sources.has(s.id)) {
+      const d = decideItem({ source: s, org: Array.isArray(it.org) ? it.org : [], orgFrom: it.orgFrom ?? null, policy: itemPolicy, now });
+      if (d.decision === 'exclude') { hidden.excludedByItemPolicy++; continue; }
+      rights = d.rights;
+    }
+    if (rights.fetch !== 'confirmed') { hidden.fetchNotPermitted++; continue; }
+    const rok = r => rights[r] === 'confirmed';   // item-level: the source's right narrowed by any profile
+    if (!rok('headline') || !it.title) { hidden.noHeadlineRight++; continue; }
+    const excerpt = rok('excerpt') && it.excerpt ? it.excerpt : null;
     const { section } = sectionFor(it, s, T);
-    const tags = ok(s, 'analyse') ? tagsFor(`${it.title} ${excerpt || ''}`, T) : [];
-    const rec = { id: it.id, src: s.id, url: it.url, title: it.title, excerpt, at: it.publishedAt, sec: section, tags, gid: it.groupId };
-    const img = ok(s, 'images') ? imageFor(it, s) : null;
+    const tags = rok('analyse') ? tagsFor(`${it.title} ${excerpt || ''}`, T) : [];
+    // An item whose group right is no longer confirmed but still carries a stored hash (state not yet swept) does not take
+    // part in a group here: it stands alone, so withdrawn grouping is not displayed.
+    const stale = it.sh !== undefined && !rok('group');
+    if (stale) hidden.ungrouped++;
+    const rec = { id: it.id, src: s.id, url: it.url, title: it.title, excerpt, at: it.publishedAt, sec: section, tags, gid: stale ? `u-${it.id}` : it.groupId };
+    const img = rok('images') ? imageFor(it, s) : null;
     if (img) {
       const L = img.licence || {};
       const complete = L.licence && L.licenceUrl && L.creator && img.alt;
@@ -128,7 +146,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     sections: T.sections.map(s => ({ id: s.id, name: s.name, token: s.token, launch: s.launch, priority: s.priority, kind: s.kind || 'news', editorial: !!s.editorial, dek: s.dek })),
     launchSections: T.launchSections,
     tags: T.tags.map(t => ({ id: t.id, label: t.label })),
-    sources: register.sources.filter(s => ok(s, 'headline')).map(s => ({ id: s.id, name: s.name, ownerGroup: s.ownerGroup, sourceType: s.sourceType, typeLabel: s.typeLabel || null, homepage: s.homepage, excerpt: ok(s, 'excerpt'), images: ok(s, 'images'), licence: s.licence || null })),
+    sources: register.sources.filter(s => ok(s, 'headline') && ok(s, 'fetch')).map(s => ({ id: s.id, name: s.name, ownerGroup: s.ownerGroup, sourceType: s.sourceType, typeLabel: s.typeLabel || null, homepage: s.homepage, excerpt: ok(s, 'excerpt'), images: ok(s, 'images'), licence: s.licence || null })),
     items, groups, home, latest, sectionIndex, editions, library: lib, historySubjects, health,
     counts: { items: items.length, groups: groups.length, pages: groups.filter(g => g.page).length, hidden },
   };
