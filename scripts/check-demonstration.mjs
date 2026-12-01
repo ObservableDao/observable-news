@@ -10,7 +10,7 @@ import { fixtureSnapshot } from './build-site-data.mjs';
 const args = process.argv.slice(2);
 const jsonAt = args.indexOf('--json');
 const jsonOut = jsonAt >= 0 ? args[jsonAt + 1] : null;
-const dir = args.find((a, i) => !a.startsWith('--') && i !== jsonAt + 1) || 'site/dist';
+const dir = args.find((a, i) => !a.startsWith('--') && (jsonAt < 0 || i !== jsonAt + 1)) || 'site/dist';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const config = JSON.parse(readFileSync(`${root}config/demonstration.json`, 'utf8'));
 const register = JSON.parse(readFileSync(`${root}config/sources.json`, 'utf8'));

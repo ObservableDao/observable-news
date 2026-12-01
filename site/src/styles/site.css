@@ -563,4 +563,5 @@ html.cmp .comfy-only { display:none; }
 .demo-in { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; padding-top:8px; padding-bottom:8px; }
 .demo-tag { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--vert); }
 .demo-msg { flex:1 1 320px; }
-.demo-links { display:flex; flex-wrap:wrap; gap:2px 14px; font-weight:600; }
+.demo-links { display:flex; flex-wrap:wrap; gap:4px 18px; font-weight:600; }
+.demo-links a { display:inline-flex; align-items:center; min-height:28px; padding:2px 0; }
