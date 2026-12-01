@@ -10,7 +10,7 @@ import { COVERAGE_POLICY, activityState } from '../src/sources/coverage-policy.m
 const REAL = JSON.parse(readFileSync(new URL('../config/sources.json', import.meta.url), 'utf8'));
 const TAX = JSON.parse(readFileSync(new URL('../config/taxonomy.json', import.meta.url), 'utf8'));
 const CAND = JSON.parse(readFileSync(new URL('../config/source-candidates.json', import.meta.url), 'utf8'));
-const AS_OF = '2026-11-30';
+const AS_OF = '2026-12-01';
 const base = id => structuredClone(REAL.sources.find(s => s.id === id));
 
 // A one-source register built from a real, fully-confirmed entry, then edited per test.

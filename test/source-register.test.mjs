@@ -50,19 +50,19 @@ test('S13 the gate counts only sources with their evidence; the recorded-status 
 });
 
 test('S14 the M0 verdict from the committed register (after the live check and the Tech Policy Press review)', () => {
-  const asOf = '2026-11-30';
+  const asOf = '2026-12-01';
   const legal = coverage(REAL, { recordedOnly: true }), strict = coverage(REAL), active = coverage(REAL, { operational: true, asOf });
   assert.equal(legal.independent.organisations, 3, 'Global Voices, Mongabay, Liberty Investigates');
   assert.equal(legal.independent.meets, false, 'two short of the 5 required');
   assert.deepEqual(legal.sectionsMeeting, ['uk', 'world', 'science-space']);
   assert.equal(strict.independent.organisations, 3);
   // Activity needs a recent check AND a newest-item date inside the 30-day window. Two independent sources carry both
-  // (newest items transcribed from the 2026-11-28 live check); Liberty Investigates is stale and Tech Policy Press has no
+  // (newest items from the 2026-12-01 verification run); Liberty Investigates is verified stale and Tech Policy Press has no
   // confirmed headline right. Nothing is counted on a recorded status alone.
   assert.equal(active.independent.organisations, 2, 'Global Voices and Mongabay');
   assert.equal(active.asOf, asOf);
   // The same record ten days later: the verification is older than the 7-day limit, so it is historical, not active.
-  assert.equal(coverage(REAL, { operational: true, asOf: '2026-12-10' }).independent.organisations, 0, 'a stale check does not establish readiness');
+  assert.equal(coverage(REAL, { operational: true, asOf: '2026-12-12' }).independent.organisations, 0, 'a stale check does not establish readiness');
   assert.equal(legal.informationalGate, 'not-met');
   for (const c of [strict, active]) assert.equal(c.gate, 'not-met');
 });

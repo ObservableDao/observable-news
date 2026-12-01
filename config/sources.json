@@ -93,9 +93,9 @@
       "nextReviewAt": "2027-05-28",
       "operational": {
         "status": "active",
-        "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27",
-        "newestItemAt": "2026-11-27"
+        "checkedAt": "2026-12-01",
+        "note": "verification run 2026-12-01 (manual, by the owner; docs/sources/verification-records): fetched and parsed; 15 entries, all dated, newest 2026-12-01. Activity only; not a permission.",
+        "newestItemAt": "2026-12-01"
       }
     },
     {
@@ -179,9 +179,9 @@
       "nextReviewAt": "2027-05-28",
       "operational": {
         "status": "active",
-        "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27",
-        "newestItemAt": "2026-11-27"
+        "checkedAt": "2026-12-01",
+        "note": "verification run 2026-12-01 (manual, by the owner; docs/sources/verification-records): fetched and parsed; 32 entries, all dated, newest 2026-12-01. Activity only; not a permission.",
+        "newestItemAt": "2026-12-01"
       }
     },
     {
@@ -507,9 +507,10 @@
       "reviewedAt": "2026-11-30",
       "nextReviewAt": "2027-05-28",
       "operational": {
-        "status": "unverifiable",
-        "checkedAt": "2026-11-30",
-        "note": "Not verified: the registered /feed/ (newest item seen: 2020-01-21) could not be re-fetched from the desk. Separately, the site's articles page lists nothing after 2026-09-29. Feed liveness is unverified, not disproved; this is not evidence of inactivity."
+        "status": "stale",
+        "checkedAt": "2026-12-01",
+        "note": "Verified stale 2026-12-01 (manual run by the owner): 4 entries, all dated, newest 2020-01-21. Earlier, 2026-11-30: recorded unverifiable (desk could not fetch; articles page listed nothing after 2026-09-29). Not evidence the publisher stopped publishing.",
+        "newestItemAt": "2020-01-21"
       }
     },
     {
@@ -1381,8 +1382,9 @@
       "nextReviewAt": "2027-05-28",
       "operational": {
         "status": "active",
-        "checkedAt": "2026-11-28",
-        "note": "registered Atom feed; 20 newest items, about one day"
+        "checkedAt": "2026-12-01",
+        "note": "verification run 2026-12-01 (manual, by the owner; docs/sources/verification-records): fetched and parsed; 20 entries, all dated, newest 2026-12-01. Activity only; not a permission.",
+        "newestItemAt": "2026-12-01"
       }
     },
     {
@@ -1545,9 +1547,9 @@
       "nextReviewAt": "2027-05-28",
       "operational": {
         "status": "active",
-        "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27",
-        "newestItemAt": "2026-11-27"
+        "checkedAt": "2026-12-01",
+        "note": "verification run 2026-12-01 (manual, by the owner; docs/sources/verification-records): fetched and parsed; 10 entries, all dated, newest 2026-12-01. Activity only; not a permission.",
+        "newestItemAt": "2026-12-01"
       }
     },
     {
@@ -1630,9 +1632,9 @@
       "nextReviewAt": "2027-05-28",
       "operational": {
         "status": "active",
-        "checkedAt": "2026-11-28",
-        "note": "registered feed; newest item 2026-11-27",
-        "newestItemAt": "2026-11-27"
+        "checkedAt": "2026-12-01",
+        "note": "verification run 2026-12-01 (manual, by the owner; docs/sources/verification-records): fetched and parsed; 10 entries, all dated, newest 2026-12-01. Activity only; not a permission.",
+        "newestItemAt": "2026-12-01"
       }
     },
     {
