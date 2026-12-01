@@ -51,7 +51,10 @@ export function renderLive(state, register, outDir, now = Date.now(), itemPolicy
   const items = Object.values(state.items).filter(shown).sort((a, b) => a.publishedAt < b.publishedAt ? 1 : -1);
   const card = it => itemCard(it, src.get(it.sourceId), rightsOf(it));
   const byGroup = new Map();
-  for (const it of items) { const l = byGroup.get(it.groupId) || []; l.push(it); byGroup.set(it.groupId, l); }
+  // An item whose group right is no longer confirmed, but which still carries a stored fingerprint (state not yet swept),
+  // stands alone: stored state is never trusted to have been swept, exactly as in the site snapshot.
+  const groupKey = it => (it.sh !== undefined && rightsOf(it).group !== 'confirmed') ? `u-${it.id}` : it.groupId;
+  for (const it of items) { const k = groupKey(it), l = byGroup.get(k) || []; l.push(it); byGroup.set(k, l); }
   const active = Object.values(state.groups).filter(g => now - Date.parse(g.lastSeen) <= 7 * 86400_000 && byGroup.has(g.id));
   const ranked = [...active].sort((a, b) => (b.publishers - a.publishers) || (a.lastSeen < b.lastSeen ? 1 : -1));
   const lead = g => byGroup.get(g.id)[0];

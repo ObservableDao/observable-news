@@ -226,7 +226,7 @@ export function narrowRecord(rec, rights) {
 // right is no longer confirmed leaves its group: it takes a group of its own, so its stored hash and group id stop
 // carrying a use that is no longer permitted. The other members of the group are not regrouped (group ids stay stable);
 // that limit is documented in docs/attribution/A4-ITEM-PERMISSIONS.md.
-export function applyDecisionToRecord(state, rec, source, policy, now) {
+export function applyDecisionToRecord(state, rec, source, policy, now, allocateGroupId = null) {
   const entry = policy && policy.sources.get(source.id);
   if (sourceRightsMap(source).fetch !== 'confirmed') return { drop: 'fetch-withdrawn' };   // use stops at once, before anything else is read
   let rights;
@@ -239,8 +239,13 @@ export function applyDecisionToRecord(state, rec, source, policy, now) {
   if (rights.fetch !== 'confirmed') return { drop: 'fetch-withdrawn' };
   let next = narrowRecord(rec, rights);
   let changed = Object.keys(next).length !== Object.keys(rec).length;
-  if (rec.sh !== undefined && rights.group !== 'confirmed' && rec.groupId) { const gid = state.nextGroupId || 1; state.nextGroupId = gid + 1; next.groupId = `g${gid}`; changed = true; }
-  return { rec: next, changed };
+  // The new group id comes from `allocateGroupId` when the caller owns a live grouping index (the collector's Grouper), so
+  // that one counter hands out every id in a run; otherwise from the stored counter (the sweep, before any index exists).
+  if (rec.sh !== undefined && rights.group !== 'confirmed' && rec.groupId) {
+    if (allocateGroupId) next.groupId = allocateGroupId(); else { const gid = state.nextGroupId || 1; state.nextGroupId = gid + 1; next.groupId = `g${gid}`; }
+    changed = true;
+  }
+  return { rec: next, changed, rights };
 }
 
 // Re-decides every stored item against the CURRENT register and policy. Mutates state.items and returns counts only.

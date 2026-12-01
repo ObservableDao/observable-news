@@ -28,10 +28,14 @@ export function phraseIn(text, phrase) {
 }
 
 // Returns { section, how } or { section: null }.
-export function sectionFor(item, source, T) {
-  for (const c of item.cats || []) { const id = T.byCategory.get(c.toLowerCase().trim()); if (id) return { section: id, how: 'category' }; }
-  if (item.title && source.rights.analyse.status === 'confirmed') {
-    for (const r of T.titleRules) if (r.patterns.some(p => phraseIn(item.title, p))) return { section: r.section, how: 'title' };
+// `rights` are the item's EFFECTIVE rights (the source's, narrowed by any item-level profile). Where analysis is not
+// confirmed neither the retained publisher categories nor the headline are read: only the register's own section default
+// for a one-section source applies, or the item stays unclassified. The default for `rights` is the source-level right.
+export function sectionFor(item, source, T, rights = null) {
+  const analyse = rights ? rights.analyse === 'confirmed' : (source.rights.analyse && source.rights.analyse.status === 'confirmed');
+  if (analyse) {
+    for (const c of item.cats || []) { const id = T.byCategory.get(c.toLowerCase().trim()); if (id) return { section: id, how: 'category' }; }
+    if (item.title) for (const r of T.titleRules) if (r.patterns.some(p => phraseIn(item.title, p))) return { section: r.section, how: 'title' };
   }
   const launch = (source.sections || []);
   if (launch.length === 1 && T.launchDefaults[launch[0]]) return { section: T.launchDefaults[launch[0]], how: 'source' };
