@@ -104,8 +104,12 @@ Design changes from these runs:
 ## M2A step A2: a valid comparison of the build time (1 December 2026)
 
 **The approved budget** is the M1 full-volume build plus at most 10 per cent. Dream's review quoted an M1 baseline of 27.2 s p95
-(limit 29.92 s). That figure is not in this repository, its docs or any CI log. The M1 figure recorded here is 43.11 s p95 over
-3 runs (table above), measured on a GitHub runner.
+(limit 29.92 s). **The 27.2 s figure is part of the project record:** it appears in the historical M2 planning document, in the
+performance description ("full-volume site build 27.2 s p95") and in the acceptance table ("within 10% of today (27.2 s p95)").
+It was not found in this repository, its docs or any CI log, so it cannot be traced to a run here; this file does not claim it
+was never recorded, and the planning document is left as written. The M1 figure measured and recorded in this repository is
+43.11 s p95 over 3 runs (table above), on a GitHub runner. The two figures come from different environments and cannot be
+compared with each other (next paragraph), so the budget is enforced as a relative comparison instead.
 
 **Why the two cannot be compared directly.** GitHub-hosted runners differ in speed by up to 2x between jobs. The same
 full-volume build, with identical code, has been recorded at 21.8 s (PR #18's run), 41.9 s and 42.2 s (runs on the same
@@ -147,3 +151,30 @@ of runner takes about 42 s.
 
 Story-grouping accuracy is measured separately, on a labelled synthetic corpus: see
 [GROUPING-BENCHMARK.md](GROUPING-BENCHMARK.md) and `docs/grouping/baseline.json`.
+
+## Cumulative build-time budget: pinned reference (1 December 2026)
+
+Each pull request is compared with the branch it targets, so a series of small, individually acceptable increases could add up
+(+4.5% at A2, then more at each later step) without any single comparison failing. Two things guard against that.
+
+1. **A pinned reference.** `config/perf-reference.json` names the commit every cumulative check is measured against: the M1
+   merge `4ee872cf` (PR #10, the first full-volume Astro build). Its 43.11 s p95 is kept for the record only. The check never
+   compares seconds; it builds the pinned commit and the current ref on the same runner, interleaved, at full volume, and applies
+   the approved +10% to total p50 and p95. Above +7% (but within +10%) the run passes with a warning, so the budget is reviewed
+   before it is exhausted. The pin changes only by a reviewed pull request that says why; the old pin stays listed here.
+2. **Periodic end-to-end checks, not per-PR load.** The check is the manual `reference` option of the `site` workflow (Actions >
+   site > Run workflow > reference). Run it before each milestone gate and after every fifth merged change touching `site/`,
+   `src/` or `fixtures/site/`. It is one job of about 10 to 15 minutes, never triggered by pull requests or a schedule, and
+   its result is kept for 90 days as `site-reference-<run id>`.
+
+Ledger of measured same-runner increases (each against its own base, so they compound rather than add):
+
+| Change | Head | Total p50 | Total p95 |
+|---|---|---|---|
+| A2 (PR #20) | 36ad108 | +2.0% | +4.5% |
+| A4 (PR #23) | a0d9bc25 | recorded when the `compare` job completes | |
+
+Pins: `4ee872cf` (M1 merge), from 1 December 2026.
+
+Limit of the method: the build is compared at full synthetic volume. A change that only affects live collection or the
+12-month archive is not exercised by this check; those need their own measurements at their gates.
