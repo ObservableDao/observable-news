@@ -1,0 +1,15 @@
+{
+  "_comment": "Item-level permissions (M2A step A4). A source listed here needs an applicable PROFILE for each item; an item with no applicable profile is excluded before it is stored, grouped, counted or shown. A profile can only narrow the source's recorded rights, never widen them. See docs/attribution/A4-ITEM-PERMISSIONS.md.",
+  "version": 1,
+  "sources": {
+    "gov-uk": {
+      "requires": "profile",
+      "organisation": {
+        "from": "author",
+        "status": "unresolved",
+        "note": "Which field of the real GOV.UK Atom feed names an item's publishing organisation is NOT established. Until a person records where it was observed (a separate, approved inspection: docs/attribution/A4-GOVUK-ATOM-INSPECTION-PROPOSAL.md), no item can be matched, every item is excluded, and GOV.UK contributes nothing. The value of `from` above is a placeholder and is not used while the status is unresolved."
+      },
+      "profiles": []
+    }
+  }
+}
