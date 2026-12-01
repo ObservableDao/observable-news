@@ -10,7 +10,9 @@ const SECS = ['World', 'UK', 'Politics', 'Economy', 'Business', 'AI', 'Technolog
 
 export function scaleItems({ days = 14, perDay = 2000, seed = 42 } = {}) {
   const r = rng(seed), end = Date.parse(NOW), start = end - days * 86400_000, n = days * perDay, out = [];
-  const srcs = register.sources;
+  // The 13 original fixture publishers, in their original order, so the benchmark workload is byte-for-byte what it was
+  // before the mixed-organisation portal was added to the preview world (builds are compared across commits).
+  const srcs = register.sources.filter(s => s.id !== 'sample-gov-portal');
   let story = null;
   for (let k = 0; k < n; k++) {
     const t = start + Math.floor((k / n) * (end - start));
