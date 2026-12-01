@@ -57,11 +57,21 @@ function allGood() {
 }
 
 // ---- planning ----
-test('V1 the proposed allow-list is valid, lists only tier-1 sources, and the approval file records no approval', () => {
+test('V1 the proposed allow-list is valid, lists only tier-1 sources, and the approval file records nothing or exactly the one reviewed approval', () => {
   const allow = loadAllowList(ALLOW_RAW);
-  assert.equal(APPROVAL_RAW.approval, null);
-  assert.equal(loadApproval(APPROVAL_RAW).approval, null);
   const plan = fullPlan(allow);
+  if (APPROVAL_RAW.approval === null) assert.equal(loadApproval(APPROVAL_RAW).approval, null);
+  else {
+    // The recorded approval (1 Dec 2026) is bound to the exact plan Dream approved, a window of at most 7 days, and one run.
+    const { approval, errors } = loadApproval(APPROVAL_RAW);
+    assert.deepEqual(errors, []);
+    assert.equal(approval.planHash, '3b798a60a4d1522cb3920e42e35b94e54e31c33ecd043683748edea4b5c303ab');
+    assert.equal(approval.planHash, plan.planHash, 'the approved hash is still the plan hash');
+    assert.equal(approval.by, 'Dream');
+    assert.equal(approval.id, 'verify-2026-12-01-first-run');
+    assert.ok((Date.parse(approval.validUntil) - Date.parse(approval.validFrom)) / 86_400_000 + 1 <= 7);
+    assert.deepEqual(preflight({ register: REGISTER, allow, approval, plan, now: new Date(`${approval.validFrom}T12:00:00Z`) }), []);
+  }
   assert.deepEqual(plan.refused, []);
   assert.equal(plan.feeds.length, 6);
   assert.equal(plan.pages.length, 10);
@@ -308,9 +318,10 @@ test('V12 the command plans by default with no request, and refuses to run witho
   assert.deepEqual(plan.requests.map(r => r.kind), ['robots', 'feed']);
   assert.equal(plan.refused.length, 2);
   assert.ok(printed.includes('plan-only'));
-  await assert.rejects(main(['--run', '--out-dir', join(tmp(), 'o')], { makeFetcher: net.makeFetcher, out: () => {}, now: () => NOW }), /no approval is recorded/);
-  await assert.rejects(main(['--run', '--sources', 'global-voices'], { makeFetcher: net.makeFetcher, out: () => {} }), /not accepted with --run/);
-  await assert.rejects(main([], { makeFetcher: net.makeFetcher, out: () => {} }), /no "all" mode/);
+  const none = join(tmp(), 'none.json'); writeFileSync(none, JSON.stringify({ version: 1, approval: null }));
+  await assert.rejects(main(['--approval', none, '--run', '--out-dir', join(tmp(), 'o')], { makeFetcher: net.makeFetcher, out: () => {}, now: () => NOW }), /no approval is recorded/);
+  await assert.rejects(main(['--approval', none, '--run', '--sources', 'global-voices'], { makeFetcher: net.makeFetcher, out: () => {} }), /not accepted with --run/);
+  await assert.rejects(main(['--approval', none], { makeFetcher: net.makeFetcher, out: () => {} }), /no "all" mode/);
   assert.deepEqual(net.asked, [], 'no request was made');
 });
 

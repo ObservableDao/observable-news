@@ -1,5 +1,61 @@
 {
-  "_comment": "Records Dream's approval of ONE exact verification run. null means nothing is approved and verify-feeds.mjs will not run. See docs/sources/FEED-VERIFICATION.md for the fields and for what an approval does and does not enforce.",
+  "_comment": "Records Dream's approval of ONE exact verification run, given in writing on 1 December 2026 for plan hash 3b798a60a4d1522cb3920e42e35b94e54e31c33ecd043683748edea4b5c303ab. Single run; to be retired in a reviewed change after the run. See docs/sources/FEED-VERIFICATION.md.",
   "version": 1,
-  "approval": null
+  "approval": {
+    "id": "verify-2026-12-01-first-run",
+    "by": "Dream",
+    "at": "2026-12-01",
+    "validFrom": "2026-12-01",
+    "validUntil": "2026-12-03",
+    "planHash": "3b798a60a4d1522cb3920e42e35b94e54e31c33ecd043683748edea4b5c303ab",
+    "sourceIds": [
+      "global-voices",
+      "mongabay",
+      "liberty-investigates",
+      "gov-uk",
+      "ons",
+      "nasa"
+    ],
+    "pageIds": [
+      "global-voices-terms",
+      "mongabay-terms",
+      "liberty-investigates-terms",
+      "gov-uk-terms",
+      "ons-terms",
+      "nasa-terms",
+      "national-archives-ogl-v3",
+      "mod-copyright-licensing-info",
+      "mod-news-editorial-licence",
+      "gov-uk-terms-conditions"
+    ],
+    "feedUrls": [
+      "https://globalvoices.org/feed/",
+      "https://news.mongabay.com/feed/",
+      "https://libertyinvestigates.org.uk/feed/",
+      "https://www.gov.uk/search/news-and-communications.atom",
+      "https://www.ons.gov.uk/releasecalendar?rss",
+      "https://www.nasa.gov/news-release/feed/"
+    ],
+    "pageUrls": [
+      "https://globalvoices.org/about/global-voices-attribution-policy/",
+      "https://news.mongabay.com/copyright/creative-commons/",
+      "https://libertyinvestigates.org.uk/about-us/use-our-work/",
+      "https://www.gov.uk/help/reuse-govuk-content",
+      "https://www.ons.gov.uk/news/statementsandletters",
+      "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "https://www.gov.uk/government/publications/ministry-of-defence-copyright-and-merchandising-information-and-documents/ministry-of-defence-copyright-licensing-information",
+      "https://www.gov.uk/government/publications/crown-copyright-mod-news-licence/mod-crown-copyright-news-editorial-licence",
+      "https://www.gov.uk/help/terms-conditions"
+    ],
+    "robotsUrls": [
+      "https://globalvoices.org/robots.txt",
+      "https://news.mongabay.com/robots.txt",
+      "https://libertyinvestigates.org.uk/robots.txt",
+      "https://www.gov.uk/robots.txt",
+      "https://www.ons.gov.uk/robots.txt",
+      "https://www.nasa.gov/robots.txt",
+      "https://www.nationalarchives.gov.uk/robots.txt"
+    ]
+  }
 }
