@@ -1,7 +1,8 @@
 # A4: item-level permission enforcement
 
-Status, 1 December 2026: **merged** into `main` (pull request #23, merge commit `22da108d`). A targeted corrective follow-up
-(below, "Second corrective pass") is open for review and is **not merged**. Nothing is deployed, no real feed has been fetched for
+Status, 1 December 2026: **merged** into `main` (pull request #23, merge commit `22da108d`). A corrective follow-up (pull request
+#32: "Second corrective pass" and "Third corrective pass" below) is the last planned A4 change; see the pull request for its merge
+status. Nothing is deployed, no real feed has been fetched for
 A4, and no real GOV.UK item metadata has been inspected. All test content is fictional.
 
 ## Why
@@ -104,7 +105,7 @@ that is open for review. No threshold, no group id rule and no source right chan
 | Group membership and owner sets | Member removed; owners recomputed from remaining members; empty group dropped | G5, G6 |
 | Group id allocation | One counter; ids never reused, even after a group is dropped | G3, G6 |
 | `state.nextGroupId` and the active grouper | Never regresses: the stored counter is the maximum of both at the end of the run | G3 |
-| Several conflicting copies in one run | Pass 1 decides every stored copy of the same source before any new item; a copy from another feed is decided afresh under its own source's policy | G2 |
+| Several conflicting copies in one run | Superseded by the third pass below: the copies are gathered and decided together before any pass | S1 to S6 |
 | Cross-feed duplicates | A copy never replaces the stored record's source, owner or provenance (unchanged from the first pass) | R5, G2 |
 | An item seen before and after a permission change in one run | All changes precede all new grouping decisions | G1, G4 |
 
@@ -117,7 +118,7 @@ that is open for review. No threshold, no group id rule and no source right chan
 | Attachments (definitions from the lead headline and excerpt) | Only analysable items' text | Yes |
 | Backgrounds and history context | Tags only | No text read |
 | Daily Briefing editions | The same attachments logic | Yes |
-| M0 renderer | Effective headline and excerpt rights; group right now applied to unswept state | Yes |
+| M0 renderer | Effective headline and excerpt rights; the grouping purpose (fetch, analyse and group) applied to unswept state. Its item-level rights logic changed in A4; it is not "unchanged" | Yes |
 | Snapshot validator, search index | Built only from the snapshot | No change |
 
 ### Remaining limitations, stated plainly
@@ -129,6 +130,37 @@ that is open for review. No threshold, no group id rule and no source right chan
   real group is affected.
 - The `u-` standing-alone key in the snapshot and renderer is a display treatment for unswept state, not a group.
 - A re-decision runs only for items a feed lists again. An item that no feed lists is re-decided by the sweep at the start of the next run and by the snapshot at build time.
+
+## Third corrective pass (1 December 2026, review of the two-pass collector)
+
+Review of the corrected collector found one remaining boundary failure and one inconsistency. No threshold, no group id rule, no
+source right and no hash parameter changes.
+
+| Finding | Correction | Tests |
+| --- | --- | --- |
+| Pass 1 decided a retained item **copy by copy** and pass 2 skipped a URL as soon as it was stored, so copies of the same URL from the same source were decided in the order they arrived. If one copy was allowed and one excluded, the allowed copy could be admitted and the excluded copy ignored; and an item removed in pass 1 by one copy could be admitted again later in the run by another allowed copy of the same source | The collector first **gathers every copy** of every item, by item and by source. Same-source copies are decided **together** (`decideCopies`): an explicit exclusion, or any unresolved or unusable permission, on any copy excludes the item; where all copies are permitted the **narrowest right of each kind** applies, the record names the union of the organisations the copies named, and the combined rights must still leave a usable right. Reasons are ordered alphabetically, so counts by reason cannot depend on order either. Stale copies (older than retention) are never admitted but still count in the decision. A source group settled in pass 1 is skipped by pass 2, so a removed item cannot be reintroduced by a same-source copy | S1 to S6 |
+| Grouping used one set of prerequisites in the pipeline and another in readiness. The pipeline derived grouping text from the **group** right alone. Readiness (`PURPOSES.grouping`, `src/sources/eligibility.mjs`) requires **fetch, analyse and group**. A source or profile with the group right but no analyse right would therefore be grouped although readiness said it could not be | One definition, `mayGroup` / `GROUPING_REQUIRES` (`src/ingest/item-policy.mjs`), used by the grouping text (`applyRights`), the usable-right test, record narrowing, the in-run detach, the snapshot and the M0 renderer. A test asserts it equals the readiness purpose. No real source differs today (no register source has group and analyse unequal), so the change is a boundary correction with no effect on current grouping | S7, S7b |
+
+### Same-source and cross-source copies
+
+| Situation | Result | Test |
+| --- | --- | --- |
+| New URL, allowed copy then excluded copy | Excluded; nothing admitted, grouped or stored; both copies counted as excluded by reason | S1 |
+| New URL, excluded copy then allowed copy | The same | S2 |
+| Retained URL, excluded and allowed copies in either order | Removed and detached; not admitted again in the run | S3 |
+| Several allowed copies with different rights | The narrowest right of each kind; the same record in either order | S4, S4b |
+| The same URL from another source with its own permission | Admitted on that source's own rights and carrying only its own text, whatever the first source decided or the feed order; a stored record of one source is never replaced, narrowed or removed by another source's copies | S5, S5b |
+| An excluded same-source copy and later grouping | No fingerprint, URL association or group exists for it, so nothing can join it; group ids are not reused | S6 |
+| Every ordering of up to four copies | One answer | exhaustive test |
+
+### Remaining limitations
+
+- Where copies of one URL carry different titles, the first fresh copy's text is stored (the exact-URL behaviour already approved).
+  Updating a headline is A3.
+- A stored item is re-decided only from its own source's copies in the current response. The sweep and the snapshot still re-decide
+  every item against the current register and policy.
+- When one source's conflicting copies remove an item that another source independently lists, the other source's record is admitted
+  in the same run under its own permission. It is a separate record and carries nothing from the removed one.
 
 ## Stored-state compatibility
 

@@ -9,7 +9,7 @@ import { describeGroup, rankGroups, homepage, RANK_RULES_VERSION } from './rank.
 import { buildEdition } from './edition.mjs';
 import { usableLibrary, definitionsFor, backgroundFor, contextFor, oneThing } from './library.mjs';
 import { londonToUtc, londonDate } from './time.mjs';
-import { decideItem, sourceRightsMap, productionItemPolicy } from '../ingest/item-policy.mjs';
+import { decideItem, sourceRightsMap, productionItemPolicy, mayGroup } from '../ingest/item-policy.mjs';
 
 // /2 (M2A A2): `publishers` now counts distinct publishing organisations (it counted feeds); groups gain articles, feeds, coverage and byOwner.
 export const SNAPSHOT_SCHEMA = 'observable-site-snapshot/2';
@@ -49,7 +49,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     if (analysable) analysableIds.add(it.id);
     // An item whose group right is no longer confirmed but still carries a stored hash (state not yet swept) does not take
     // part in a group here: it stands alone, so withdrawn grouping is not displayed.
-    const stale = it.sh !== undefined && !rok('group');
+    const stale = it.sh !== undefined && !mayGroup(rights);
     if (stale) hidden.ungrouped++;
     const rec = { id: it.id, src: s.id, url: it.url, title: it.title, excerpt, at: it.publishedAt, sec: section, tags, gid: stale ? `u-${it.id}` : it.groupId };
     const img = rok('images') ? imageFor(it, s) : null;
