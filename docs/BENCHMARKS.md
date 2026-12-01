@@ -101,6 +101,48 @@ Design changes from these runs:
 * Older stories keep their story pages and stay in search.
 * Page budgets apply to compressed size (80 kB), the size readers download.
 
+## M2A step A2: a valid comparison of the build time (1 December 2026)
+
+**The approved budget** is the M1 full-volume build plus at most 10 per cent. Dream's review quoted an M1 baseline of 27.2 s p95
+(limit 29.92 s). That figure is not in this repository, its docs or any CI log. The M1 figure recorded here is 43.11 s p95 over
+3 runs (table above), measured on a GitHub runner.
+
+**Why the two cannot be compared directly.** GitHub-hosted runners differ in speed by up to 2x between jobs. The same
+full-volume build, with identical code, has been recorded at 21.8 s (PR #18's run), 41.9 s and 42.2 s (runs on the same
+code a few minutes apart, and PR #19's), and 44.5 s (PR #20's first run). A fixed seconds figure cannot be enforced across
+such a spread: a 27.2 s limit would fail unchanged code on most runners, and a 43 s limit would pass a large regression on a
+fast one. The earlier benchmark did not enforce any budget; it printed timings.
+
+**The valid comparison.** `site/scripts/bench-compare.mjs` builds the target branch and this change on the **same runner in
+the same job**, interleaved (base, head, head, base, ...) so drift hits both equally, with the same stages and timing
+boundaries as `bench-site.mjs` (snapshot, `astro build`, Pagefind), at full volume (2,000 items a day for 14 days). The
+integrity check is timed separately. It fails the job when head's total p50 or p95 exceeds base's by more than 10 per cent,
+or when build plus checks exceed six minutes. The `compare` job in `site.yml` runs it on every pull request. The budget is
+unchanged; what changed is that it is now enforced, relative to a base measured under the same conditions.
+
+**Result for PR #20** (head 36ad108 against main 44a95a3, same runner, 5 interleaved pairs, full volume):
+
+| Stage (seconds) | main p50 | PR #20 p50 | p50 change | p95 change |
+|---|---|---|---|---|
+| Snapshot generation | 6.8 | 7.2 | +5.6% | +3.6% |
+| Astro build | 29.3 | 29.8 | +1.9% | +4.5% |
+| Pagefind | 4.9 | 5.1 | +3.5% | +0.4% |
+| **Total (build)** | 41.3 | 42.1 | **+2.0%** | **+4.5%** |
+| Integrity check (separate, not in the total) | 5.4 | 8.2 | +52% (+2.8 s) | +52% |
+
+Individual totals, main: 41.4, 41.4, 40.7, 41.3, 40.9 s. PR #20: 42.1, 42.3, 41.5, 43.3, 41.8 s. With 5 runs per tree p95 is the
+slowest run, so read it with p50. Files: 7,042 on main, 7,044 on PR #20 (3,444 HTML pages on both, Pagefind 3,553 and 3,555).
+Size: 174.82 MB and 177.4 MB (+1.5%).
+
+**Attribution-related cost.** The extra snapshot time is `describeAttribution` and `ownerRows` per group (about 0.3 s over
+18,195 groups). The extra Astro time is the owner headings and the added markup on 3,387 story pages. The integrity check
+rose because every page now has its publisher text stripped for the wording scan (D2) and, on story pages, again for the
+publisher-count check (D3). It is 2.8 s, outside the build total and well inside the six-minute ceiling.
+
+**Conclusion.** The A2 build is 2 per cent slower at p50 and 4.5 per cent at p95 than main under equal conditions, within the
+10 per cent budget. The absolute ~43 s in the first A2 run reflected a slower runner, not a regression: main on the same kind
+of runner takes about 42 s.
+
 ## Grouping accuracy (M2)
 
 Story-grouping accuracy is measured separately, on a labelled synthetic corpus: see

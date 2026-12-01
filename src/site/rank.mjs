@@ -4,24 +4,33 @@
 // never the lead."). Arithmetic on metadata only; the same inputs always give
 // the same order, with ties broken by a stable hash of the group id.
 import { createHash } from 'node:crypto';
+import { describeAttribution, ownerRows } from './attribution.mjs';
+import { coverageLabel, hasLaterReports } from './wording.mjs';
 
 export const RANK_RULES_VERSION = 'rank-1';
 export const TIER = { 'independent-news': 1, institution: 2, government: 2, company: 3 };
 export const stableHash = s => parseInt(createHash('sha256').update(String(s)).digest('hex').slice(0, 8), 16);
 
 // Summary of a group from its displayable items (items sorted oldest first).
+// COUNTS (M2A A2): every count a reader sees is derived by the shared attribution rule (attribution.mjs):
+//   articles   reports in the group
+//   feeds      distinct register sources (kept for audit; never shown as a publisher count)
+//   publishers distinct publishing organisations (distinct ownerGroup)
+//   owners     the same number as publishers, kept so earlier consumers keep working
+//   independent distinct independent-news organisations
 export function describeGroup(id, items, sources) {
   const src = it => sources.get(it.src);
-  const owners = new Set(items.map(it => src(it).ownerGroup));
-  const independentOwners = new Set(items.filter(it => src(it).sourceType === 'independent-news').map(it => src(it).ownerGroup));
-  const publishers = new Set(items.map(it => it.src));
+  const a = describeAttribution(items, sources);
+  const rows = ownerRows(items, sources);
   // Lead: the highest-tier source, then the earliest report.
   const lead = [...items].sort((a, b) => (TIER[src(a).sourceType] - TIER[src(b).sourceType]) || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))[0];
   return {
     id, items: items.map(it => it.id), lead: lead.id, first: items[0].id,
-    publishers: publishers.size, owners: owners.size, independent: independentOwners.size,
+    articles: items.length, feeds: a.feeds, publishers: a.publishers, owners: a.publishers, independent: a.independent,
+    coverage: coverageLabel({ articles: items.length, publishers: a.publishers, publisherName: rows.length === 1 ? rows[0].single : null }),
+    byOwner: rows.map(r => ({ owner: r.owner, label: r.label, items: r.itemIds })),
     firstSeen: items[0].at, lastSeen: items[items.length - 1].at,
-    updated: items.length > 1 && Date.parse(items[items.length - 1].at) - Date.parse(items[0].at) >= 30 * 60_000,
+    updated: hasLaterReports(items),
   };
 }
 

@@ -10,7 +10,8 @@ import { buildEdition } from './edition.mjs';
 import { usableLibrary, definitionsFor, backgroundFor, contextFor, oneThing } from './library.mjs';
 import { londonToUtc, londonDate } from './time.mjs';
 
-export const SNAPSHOT_SCHEMA = 'observable-site-snapshot/1';
+// /2 (M2A A2): `publishers` now counts distinct publishing organisations (it counted feeds); groups gain articles, feeds, coverage and byOwner.
+export const SNAPSHOT_SCHEMA = 'observable-site-snapshot/2';
 const ok = (s, r) => s.rights[r] && s.rights[r].status === 'confirmed';
 const mode = list => { const n = new Map(); for (const x of list) if (x) n.set(x, (n.get(x) || 0) + 1); return [...n.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? null; };
 

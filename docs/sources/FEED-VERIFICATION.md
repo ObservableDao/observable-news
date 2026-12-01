@@ -1,73 +1,96 @@
-# Feed verification: a safe, read-only method (proposal)
+# Feed verification: a safe, read-only method
 
-Prepared 30 November 2026 for PR #16; status updated after Dream's review the same evening. **Approved (30 Nov):** the read-only method for **tiers 1 and 2**, subject to review of its implementation and explicit source and page allow-lists; and the **7-day verification limit**, alongside the 30-day newest-item requirement. **Not authorised:** tier 3, any live run before its first run is approved, any schedule, credential or write-capable token. **Nothing has been run.** The tool is a separate small PR (`scripts/verify-feeds.mjs`), opened for review and not merged.
+Status, 1 December 2026. **Approved by Dream (30 Nov):** the read-only method for tiers 1 and 2, subject to review of the implementation and explicit lists; the 7-day verification limit beside the 30-day newest-item requirement; the six registered feeds and six registered terms pages in principle, subject to the final reviewed request list. **Not authorised:** tier 3; any live run; any schedule, credential or write-capable token. **Nothing has been run.** The tool is `scripts/verify-feeds.mjs` with `src/sources/verify.mjs`, `src/sources/verify-output.mjs` and `src/util/entrypoint.mjs`, in PR #19, **not merged**. The exact first request list and its hash are in `VERIFICATION-FIRST-RUN-PROPOSAL.md`.
 
 ## Why
 
-The desk's fetch tool can read only pages that a web search has surfaced, and it cannot fetch feed URLs. That is a limit of the tool. It says nothing about whether a feed is alive, so no feed has been recorded as inactive on that basis. The approved launch requirement is five independent organisations with confirmed rights **and active feeds**, where active means at least one item in the last 30 days. The readiness report now enforces that, so the register needs dated, repeatable evidence instead of recorded status words.
+The desk's fetch tool cannot fetch feed URLs, so no feed has been recorded as inactive on that basis. The launch requirement is five independent organisations with confirmed rights and **active** feeds (at least one item in the last 30 days). The register therefore needs dated, repeatable evidence instead of status words.
 
-## What already protects a live check
+## What already protects a live check (reused unchanged)
 
-These exist in the repository today (`src/ingest/netguard.mjs`, `src/ingest/fetcher.mjs`, `.github/workflows/benchmark.yml`) and the method reuses them unchanged:
+`src/ingest/netguard.mjs` and `src/ingest/fetcher.mjs`: every request and hop must go to a public address, and the connection is made to the address that was checked; one identified user agent; a size cap and a timeout; robots.txt checked per origin before every request. The existing live workflow is manual-dispatch, `contents: read`, no secrets, no schedule. The production collector's behaviour is **unchanged** by this PR: the fetcher gained two opt-in options that default off (below).
 
-- Every request and every redirect hop is checked against a public-address allowlist, and the connection is made to the address that was checked, so internal addresses and DNS rebinding are refused.
-- `robots.txt` is read before every request and redirect, per origin, under RFC 9309 rules. A server error or timeout on `robots.txt` means no access.
-- One identified user agent, a size cap, a timeout, no redirects followed automatically, conditional requests.
-- The existing live workflow is manual-dispatch only, runs on a GitHub-hosted runner with `contents: read`, holds no secrets, writes nothing back and has no schedule.
+## How the tool works
 
-## Method
+1. **Plan (default, no network).** `node scripts/verify-feeds.mjs` prints the exact request list, including every robots.txt request, in order, with a SHA-256 **plan hash**. With no names on the command line it plans the approved selection and says whether a run would be allowed now and, if not, why not. There is no "all" mode.
+2. **Approve (a person).** Dream records an approval in `config/verification-approval.json` in a reviewed pull request. It is bound to the exact plan:
 
-A new script, `scripts/verify-feeds.mjs`, built on that fetcher. It does only these things:
+   | Field | Meaning |
+   | --- | --- |
+   | `id` | One run id. One approval is one run |
+   | `by`, `at` | Who approved, and when |
+   | `validFrom`, `validUntil` | Dates (UTC), at most 7 days in total |
+   | `sourceIds`, `pageIds` | The exact ids, in order |
+   | `feedUrls`, `pageUrls`, `robotsUrls` | The exact URLs, in order |
+   | `planHash` | Hash of the policy, the ordered requests, each feed source's owner and fetch-right state, and every page's marker phrases |
 
-1. **Read the register and the candidates file; contact nobody not on an explicit list.** The list is a command-line argument naming source ids. There is no "all" mode.
-2. **One request per feed URL** (plus `robots.txt`), conditional where the server supports it. No crawling, no discovery by following links, no article pages, no images.
-3. **Keep only metadata.** From the response it records the HTTP status, content type, the count of items, and the newest item date. It discards every title, link and text body when it exits. It never writes content to disk, to an artifact, or to the register.
-4. **Emit a proposed `operational` record** per source, in the register's own shape:
-   `{ status, checkedAt, newestItemAt, note }`, where `status` is `active` only if the feed parsed and its newest item is within the policy window, and otherwise `stale`, `blocked`, `moved` or `not-found` with the reason in `note`. A parse failure or a robots refusal is `blocked` or `unchecked`, never `active`.
-5. **Never change rights, evidence or conditions.** The output is an artifact of proposed records only.
+   The allow-list (`config/verification-allowlist.json`) only names what could be asked; it approves nothing. Editing it can never edit an approval.
+3. **Run (a person, by hand).** `node scripts/verify-feeds.mjs --run --out-dir <dir>`. Nothing may be named on the command line with `--run`: the approved selection is the only selection.
 
-## Isolation
+### Everything is checked before the first request
 
-- The workflow has `permissions: contents: read`, no secrets, no deploy step, no schedule, and cannot push. It uploads its result as an artifact.
-- A human reviews the artifact. Records enter `config/sources.json` through an ordinary pull request that the usual tests (the register validator and the readiness tests) check. Public-repository code is never run with a write-capable token, and nothing is pushed to the private desk repository's `main`.
-- `newestItemAt` must not be later than `checkedAt`; the validator already rejects that.
+The register must validate; the allow-list must validate; the approval must be complete, real-dated and inside its window; the plan must contain no refused item; and the source ids, page ids, feed URLs, page URLs, robots.txt URLs **and** plan hash must equal the approval's. Any difference stops the run with the reasons and **contacts nothing**. This is the answer to "an approval silently extending": a changed URL, a feed moved to another host (a new robots.txt destination), an edited marker phrase, a source whose fetch right changed, or a later or shorter list all change what is compared, and a run refuses.
 
-## Three tiers, because the right to fetch differs
+### Even after approval, the fetcher can only ask for approved URLs
+
+The run builds its fetcher with two opt-in options, both off by default everywhere else:
+
+- `requestGate(url)`: called before **every** request, robots.txt included. A URL not in the approved list is not sent.
+- `robotsMode: 'verification'`: robots.txt redirects are **not followed** (production follows up to five, per RFC 9309, and could end on a host nobody approved).
+
+### robots.txt: conservative handling in verification mode
+
+| robots.txt answer | Production (unchanged) | Verification |
+| --- | --- | --- |
+| 2xx | rules applied | rules applied |
+| 404, 410 | no restrictions | no restrictions |
+| 401, 403, 429 and every other 4xx | no restrictions | **disallowed**: run stops for that origin |
+| 3xx | followed (max 5) | **disallowed**: not followed, reason recorded |
+| 5xx, timeout, network error | disallowed | disallowed |
+
+Why stricter: RFC 9309 lets a crawler treat "unavailable" 4xx answers as no restrictions, which is right for ordinary polite collection. But a 401 or 403 on robots.txt usually means a bot-blocking layer, and 429 means we are being rate-limited. Neither tells us the site welcomes a request, and a verification run can stop and ask a person at no cost. A feed refused this way is recorded `blocked` with the reason; it says nothing about activity. (The National Archives page returned 403 when Dream opened it by hand; if its robots.txt behaves the same, it will be reported `blocked`, not retried.)
+
+### Where results go
+
+A run writes **one new file** with a name the tool chooses (`verify-<run id>.json`) into a dedicated directory. Paths are resolved first (a string check on `config/` was not enough). The directory must be either `verification-runs/` (git-ignored) or one folder under it, or a directory **outside** the repository that does not contain it; it must contain no symbolic link anywhere in its path; and it must be empty or hold only earlier results. The file is created exclusively and without following links, so nothing is overwritten and a planted link is refused. The tool cannot write to source, config, credentials, workflows or repository metadata, and it never edits the register. Checked on Linux; on macOS give real paths (`/private/tmp`, not `/tmp`).
+
+### Limits of the single-use rule (stated plainly)
+
+The tool creates the result file **before** any request, so a second run with the same approval id in the same output directory stops before contacting anyone, even if the first run failed part-way. That is **all** it enforces. It cannot know about another clone, another machine, a different output directory or a deleted results file, and a test records that a different directory is not stopped. The real controls are the 7-day window and process: after a run, a reviewed pull request should record the result and retire the approval (set `approval` back to `null`). This repository makes no claim of technical enforcement beyond the one directory.
+
+## What a result means
+
+A failed or incomplete check is never evidence of inactivity.
+
+| Outcome | Recorded as | Notes |
+| --- | --- | --- |
+| Fetched, parsed, newest dated item inside 30 days | `active` | Positive evidence even if some items are undated (the note says how many) |
+| Fetched, parsed, **every** item dated, newest older than 30 days | `stale` | The only inactive outcome |
+| Some items undated and the newest dated item is old | `unverifiable` | An undated item could be newer; inactivity is not established |
+| Parsed, no usable dates; HTML or unparseable body; 304; a newest date after the check | `unverifiable` | No evidence either way |
+| robots.txt disallows or is unresolved (see table); 401, 403, 429 | `blocked` | Says nothing about activity |
+| 404, 410 | `not-found` | |
+| A redirect (not followed) | `moved` | |
+| Timeout, DNS or TLS error, 5xx, size cap, unapproved URL | `unreachable` | |
+
+### Terms and licence pages (tier 2): hash-only checks
+
+A page is fetched once. Only sizes, two hashes, a marker count and a comparison state are kept; no text. **A hash-only check is not licensing evidence** and the output says so (`evidence: "none"`). A 200 response counts only if it passes all of: an HTML content type; no password field; at least 200 characters of text; not a short login, challenge or access-denied page; and every marker phrase for that page present. Otherwise the outcome is `content-not-as-expected` with a reason (no hashes are then compared). Marker phrases are chosen from each page's URL and title, not its text (nothing has been fetched); a live page lacking them gets that safe outcome and a person looks.
+
+**Comparison with the archived copy.** The register's archived hashes were made by `scripts/bench-live.mjs` as the SHA-256 of the body bytes and of `htmlToText(body)`. The tool makes both hashes the same way (method id `htmlToText-v1`, pinned by a test, so a change that would make hashes incomparable fails a test). The comparison reports `unchanged`, `markup-changed-text-same`, `text-changed`, `no-archive`, or `incompatible` (the archive was taken from a different URL, or lacks one of the two hashes; the archive records no method id, so this cannot be verified beyond the URL and hashes). **No hash result confirms, renews, narrows or withdraws any permission.** A changed text hash means a person re-reads the page.
+
+## Three tiers
 
 | Tier | Who may be contacted | What is requested | Approval |
 | --- | --- | --- | --- |
-| 1 | Registered sources whose **fetch** right is confirmed AND which are on an explicit allow-list (six today: Global Voices, Mongabay, Liberty Investigates, GOV.UK, ONS and NASA) | The feed URL, once, plus `robots.txt` | Approved in principle; the first run's list needs Dream's approval |
-| 2 | An explicit allow-list of official terms and licensing evidence pages | The page, once, plus `robots.txt`, to store its hash as evidence. No feed | Approved in principle; the page list needs Dream's approval |
-| 3 | Sources whose fetch right is **pending** or **absent**, to learn only whether a feed is alive | The published feed URL, once, metadata discarded | **Needs an explicit decision.** Fetching a feed is the act whose permission is pending, so this tier is held until Dream decides it is acceptable as a one-request liveness check, or until permission is granted |
+| 1 | Registered sources whose **fetch** right is confirmed and evidenced, and which are on the allow-list | The feed URL once, plus the origin's robots.txt once | Approved in principle; the final list is bound by the approval record |
+| 2 | An explicit allow-list of official terms and licence pages | The page once (robots.txt once per origin) | Same |
+| 3 | Sources whose fetch right is pending or absent | Nothing | **Prohibited.** Refused by the tool even if listed |
 
-Tier 3 is the only tier that would touch a source before its fetch right is confirmed, and it is not authorised. Such sources stay `unchecked`, which the readiness report counts as unchecked, never as inactive.
+## Cadence
 
-## Cadence and the 7-day limit
-
-The readiness report treats a recorded check older than `verificationMaxAgeDays` (proposed: **7 days**) as historical, and a recorded newest item older than 30 days as not active. A weekly manual run keeps the five-organisation target measurable. Scheduling it would be unattended collection, so it is **not** proposed until Dream approves it. Raising or lowering the limit is a one-line change in `src/sources/coverage-policy.mjs`.
+Checks older than 7 days are historical and a newest item older than 30 days is not active. A weekly manual run would keep the target measurable; scheduling it would be unattended collection and is **not** proposed.
 
 ## What this does not do
 
-- It does not change any right, and finding a feed alive is never treated as permission.
-- It does not collect, store or show any article content.
-- It does not contact any publisher by email or form; it is a technical request an ordinary feed reader makes.
-- It does not use a paid service, a new credential or a new repository.
-
-## Approval gates
-
-Still to approve: the implementation (after review), the first run's source list and page list (proposed in the verification PR), and the run itself. Tier 3 stays unauthorised. Nothing has been run.
-
-## How a result is classified (revised)
-
-A failed check is never evidence of inactivity. Only a check that fetched and parsed the feed can say it is stale.
-
-| Outcome | Recorded as | Counts as |
-| --- | --- | --- |
-| Fetched, parsed, newest item inside the window | `active` with `newestItemAt` | Active, while the check is within 7 days |
-| Fetched, parsed, newest item older than the window | `stale` | Inactive (the only inactive outcome) |
-| robots.txt disallows, or 401/403 | `blocked` | Blocked; says nothing about activity |
-| 404 or 410 | `not-found` | Unreachable |
-| A redirect to another URL (not followed) | `moved` | Unreachable at the registered URL |
-| Timeout, DNS or TLS error, 5xx, size cap | `unreachable` | Unreachable |
-| Parsed to nothing usable, or no dated items | `unverifiable` | Unreachable; no evidence either way |
-| **304 Not Modified** | The earlier record is kept unchanged; no new `newestItemAt` | A 304 proves the feed did not change since a prior response, not that it has a recent item. It may be recorded as active only if the **same** run holds a reliable earlier record of that feed's newest-item date; otherwise it is `unverifiable`. The first run sends no conditional headers, so this arises only on a repeat run |
+Change any right (finding a feed alive is never permission); collect, store or show article content; contact any publisher by email or form; use a paid service, a new credential or a new repository.

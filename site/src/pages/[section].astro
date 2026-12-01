@@ -11,7 +11,7 @@ import Evidence from '../components/Evidence.astro';
 import SaveButton from '../components/SaveButton.astro';
 import Time from '../components/Time.astro';
 import Icon from '../components/Icon.astro';
-import { newsSections, inSection, snap, item, group, library, storyHref, othersLine, sourcesWord, source, NOW, subjectForSection, subjectHref, piecesOf } from '../lib/data';
+import { newsSections, inSection, snap, item, group, library, storyHref, othersLine, coverageInline, source, NOW, subjectForSection, subjectHref, piecesOf } from '../lib/data';
 import { hm } from '../lib/format';
 export function getStaticPaths() {
   return newsSections.map(s => ({ params: { section: s.id }, props: { s } }));
@@ -44,7 +44,7 @@ const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedA
 <h1 class="sr">AI</h1>
 <p class="dek np-dek c-ink">Models, rules and real-world use, without the hype. Where an editor has checked a claim, it is rated by how well it is evidenced; everything else is marked as not classified.</p>
 <div class="ev-legend"><Evidence level="Demonstrated" note="in published tests or documents" /><Evidence level="Reported" note="by credible sources, not yet shown" /><Evidence level="Claimed" note="with no independent check" /></div>
-<span class="meta">{todayCount} {todayCount === 1 ? 'story' : 'stories'} today{last ? ` · Updated ${hm(last)}` : ''}</span>
+<span class="meta">{todayCount} {todayCount === 1 ? 'story' : 'stories'} today{last ? ` · Page updated ${hm(last)}` : ''}</span>
 </div>
 </div>
 </div>
@@ -55,7 +55,7 @@ const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedA
 <div class="rule-k"></div>
 <div class="ph-row">
 <div><span class={`kk k-${s.token}`}>{launch && launch !== s.name ? `Section · part of ${launch}` : 'Section'}</span><h1 class="h1p">{s.name}</h1><p class="dek">{s.dek}</p></div>
-<p class="meta lh16">{todayCount} {todayCount === 1 ? 'story' : 'stories'} today{last ? ` · updated ${hm(last)}` : ''}<br><span class="label-auto">Selected automatically · <a href="/about/sources/#tagging">how stories are sorted</a></span></p>
+<p class="meta lh16">{todayCount} {todayCount === 1 ? 'story' : 'stories'} today{last ? ` · page updated ${hm(last)}` : ''}<br><span class="label-auto">Selected automatically · <a href="/about/sources/#tagging">how stories are sorted</a></span></p>
 </div>
 </header>
 )}
@@ -63,12 +63,12 @@ const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedA
 <article class="grid g-75 ai-feature bt2-none">
 {fimg && fimg.img && <Figure img={fimg.img} ratio="3/2" eager />}
 <div class="stack gap10">
-<Kicker section="ai" extra={sourcesWord(feature.publishers)} />
+<Kicker section="ai" extra={coverageInline(feature)} />
 <Headline item={fi} group={feature} class="hA" tag="h2" />
-{fi.excerpt && <p class="dek-s">{fi.excerpt}</p>}
+{fi.excerpt && <p class="dek-s" data-pub>{fi.excerpt}</p>}
 {fi.evidence && library.get(fi.evidence) ? <Evidence level={library.get(fi.evidence)!.level} by={library.get(fi.evidence)!.by} /> : <span class="meta">Not classified: automated coverage, not yet checked by an editor.</span>}
-<span class="meta">First reported by <b class="c-ink2 w6">{source(item(feature.first).src).name}</b> at {hm(feature.firstSeen)} · {sourcesWord(feature.publishers)}{feature.updated ? ` · Updated ${hm(feature.lastSeen)}` : ''}</span>
-<div class="lead-actions">{feature.page && <a class="lnk" href={`/story/${feature.id}/`}><span class="hl">Read the story</span><Icon name="arrow" size={16} /></a>}{feature.page && <a class="lnk c-ink2" href={`/story/${feature.id}/#compare`}><span class="hl">Compare {sourcesWord(feature.publishers)}</span></a>}<SaveButton id={feature.id} title={fi.title} href={storyHref(feature, fi).href} section="ai" meta={othersLine(feature)} variant="text" /></div>
+<span class="meta">First reported by <b class="c-ink2 w6">{source(item(feature.first).src).name}</b> at {hm(feature.firstSeen)} · {coverageInline(feature)}{feature.updated ? ` · New reports ${hm(feature.lastSeen)}` : ''}</span>
+<div class="lead-actions">{feature.page && <a class="lnk" href={`/story/${feature.id}/`}><span class="hl">Read the story</span><Icon name="arrow" size={16} /></a>}{feature.page && <a class="lnk c-ink2" href={`/story/${feature.id}/#compare`}><span class="hl">Compare coverage</span></a>}<SaveButton id={feature.id} title={fi.title} href={storyHref(feature, fi).href} section="ai" meta={othersLine(feature)} variant="text" /></div>
 </div>
 </article>
 )}
