@@ -4,9 +4,9 @@
 import raw from '../data/snapshot.json';
 
 export type Img = { src: string; srcset: string; ratio: string; alt: string; credit: string; licence: { kind: string; creator: string; licence: string; licenceUrl: string; note?: string } };
-export type Item = { id: string; src: string; url: string; title: string; excerpt: string | null; at: string; sec: string | null; tags: string[]; gid: string; img?: Img; evidence?: string };
+export type Item = { id: string; src: string; url: string; title: string; excerpt: string | null; at: string; sec: string | null; tags: string[]; gid: string; img?: Img; evidence?: string; stated?: string; seenAt?: string; rev?: { n: number; earlier: { t: string; seen?: string; stated?: string; first: boolean }[] }; corr?: { kind: 'correction' | 'retraction'; seen: string } };
 export type Group = { id: string; items: string[]; lead: string; first: string; articles: number; feeds: number; publishers: number; owners: number; independent: number; coverage: string; byOwner: { owner: string; label: string; items: string[] }[]; firstSeen: string; lastSeen: string; updated: boolean; section: string | null; tags: string[]; page: boolean; score: number; biggerPicture?: string; attachments?: { definitions: string[]; background: string | null; context: string | null } };
-export type Source = { id: string; name: string; ownerGroup: string; sourceType: string; typeLabel: string | null; homepage: string; excerpt: boolean; images: boolean };
+export type Source = { id: string; name: string; ownerGroup: string; sourceType: string; typeLabel: string | null; homepage: string; excerpt: boolean; images: boolean; history?: boolean; signals?: boolean };
 export type Section = { id: string; name: string; token: string; launch: string | null; priority: number; kind: string; editorial: boolean; dek: string };
 export type EditionItem = { group: string; lead: string; launch: string; owners: number; alsoCovered: string[]; attachments?: { definitions: string[]; background: string | null; context: string | null } };
 export type Edition = { date: string; status: string; builtAt: string; rulesVersion: string; window: { from: string; to: string }; consulted: { items: number; sources: number }; items: EditionItem[]; also: EditionItem[]; oneThing: string | null };
@@ -18,6 +18,7 @@ export const snap = S as {
   sections: Section[]; launchSections: Record<string, string>; tags: { id: string; label: string }[];
   sources: Source[]; items: Item[]; groups: Group[]; home: { lead: string | null; top: string[]; justIn: string | null };
   latest: string[]; sectionIndex: Record<string, { items: string[]; groups: string[] }>; editions: Edition[]; library: Lib[]; health: Record<string, string>;
+  wording: Record<string, string>;
   collection?: { at: string };
 };
 

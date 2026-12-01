@@ -5,6 +5,7 @@
 import { SNAPSHOT_SCHEMA } from './snapshot.mjs';
 import { CAP } from './edition.mjs';
 import { coverageLabel, hasLaterReports } from './wording.mjs';
+import { titleKey } from '../ingest/revisions.mjs';
 
 const KINDS = new Set(['definition', 'explainer', 'history', 'bigger-picture', 'ai-evidence', 'context']);
 const host = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
@@ -66,6 +67,28 @@ export function validateSnapshot(snap) {
     if (!u || !/^https?:$/.test(new URL(it.url).protocol)) E(`item ${it.id}: bad url`);
     else if (u !== host(s.homepage)) E(`item ${it.id}: link host ${u} is not ${s.name}'s`);
     if (it.excerpt && !s.excerpt) E(`item ${it.id}: excerpt without an excerpt right`);
+    // A3: previous headlines only under the history right; observed times only with them; a publisher-stated time must be
+    // valid and after publication; a correction signal only for a source with a reviewed mapping.
+    const iso = v => typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(Date.parse(v)).toISOString() === v;
+    if (it.rev) {
+      if (!s.history) E(`item ${it.id}: previous headlines without a history right`);
+      if (!Number.isInteger(it.rev.n) || it.rev.n < 1 || it.rev.n > 99) E(`item ${it.id}: revision count ${it.rev.n}`);
+      if (!Array.isArray(it.rev.earlier) || !it.rev.earlier.length || it.rev.earlier.length > 4) E(`item ${it.id}: ${it.rev.earlier?.length ?? 0} earlier headlines (1 to 4 allowed: the first and at most three more)`);
+      else {
+        const keys = it.rev.earlier.map(e => titleKey(e.t));
+        if (new Set(keys).size !== keys.length) E(`item ${it.id}: an earlier headline is listed twice`);
+        if (keys.includes(titleKey(it.title))) E(`item ${it.id}: an earlier headline equals the current one`);
+        for (const e of it.rev.earlier) {
+          if (!e.t || typeof e.t !== 'string') E(`item ${it.id}: an earlier headline is empty`);
+          if (e.seen !== undefined && !iso(e.seen)) E(`item ${it.id}: an earlier headline has an invalid observed time`);
+          if (e.stated !== undefined && !iso(e.stated)) E(`item ${it.id}: an earlier headline has an invalid publisher time`);
+          if (snap.synthetic && !/^sample: /i.test(e.t)) E(`item ${it.id}: synthetic earlier headline without the "Sample:" label`);
+        }
+      }
+    }
+    if (it.seenAt !== undefined && (!s.history || !iso(it.seenAt))) E(`item ${it.id}: observed time without a history right, or invalid`);
+    if (it.stated !== undefined && (!iso(it.stated) || Date.parse(it.stated) <= Date.parse(it.at))) E(`item ${it.id}: publisher-stated time invalid or not after publication`);
+    if (it.corr !== undefined && (!s.signals || !['correction', 'retraction'].includes(it.corr.kind) || !iso(it.corr.seen))) E(`item ${it.id}: correction signal without a reviewed mapping, or malformed`);
     if (it.img) {
       if (!s.images) E(`item ${it.id}: image without an image right`);
       const L = it.img.licence || {};

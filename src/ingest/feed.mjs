@@ -47,6 +47,7 @@ function rssItem(n) {
     link: textOf(child(n, 'link')),
     guid: textOf(child(n, 'guid')) || null,
     published: date(rawDate),
+    updated: date(textOf(child(n, 'updated')) || textOf(child(n, 'modified')) || null),   // publisher-stated time of this version (A3); validated later
     summary: htmlToText(textOf(child(n, 'description')) || textOf(child(n, 'encoded'))),
     author: htmlToText(textOf(child(n, 'creator')) || textOf(child(n, 'author'))) || null,
     categories: cats(childrenNamed(n, 'category').map(c => textOf(c)).concat(childrenNamed(n, 'subject').map(c => textOf(c)))),
@@ -64,6 +65,7 @@ function atomItem(n) {
     link: alt ? (alt.attrs.href || '').trim() : '',
     guid: textOf(child(n, 'id')) || null,
     published: date(rawDate),
+    updated: date(textOf(child(n, 'updated')) || null),
     summary: htmlToText(textOf(child(n, 'summary')) || textOf(child(n, 'content'))),
     author: author ? htmlToText(textOf(child(author, 'name'))) || null : null,
     categories: cats(childrenNamed(n, 'category').map(c => c.attrs.label || c.attrs.term || textOf(c))),

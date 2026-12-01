@@ -4,13 +4,15 @@ import { parseFeed } from './feed.mjs';
 import { normaliseItem } from './normalise.mjs';
 import { applyRights } from './rights.mjs';
 import { Grouper, WINDOW_MS } from './group.mjs';
-import { decideCopies, sweepState, applyDecisionToRecord, productionItemPolicy, mayGroup } from './item-policy.mjs';
+import { decideCopies, sweepState, applyDecisionToRecord, productionItemPolicy, mayGroup, effectiveHistory } from './item-policy.mjs';
+import { applyTitle, newRecordExtras, enforceHistoryBudget, productionSignals } from './revisions.mjs';
 
+export const STATE_BYTE_LIMIT = 25 * 1024 * 1024;   // the M0 state limit; previous headlines are dropped first if it would be exceeded
 export const RETENTION_DAYS = 14;   // M0 benchmark decision: 30 days exceeded the 25 MB state limit
 // The stored record keeps only what later steps need. Text is kept only where a
 // right allows it: the title for display or grouping, the excerpt already cut to
 // its licensed length. Source type, sections and owner come from the register.
-export function compact(item, groupId, hash, org = null, orgFrom = null) {
+export function compact(item, groupId, hash, org = null, orgFrom = null, extras = null) {
   const rec = { id: item.id, sourceId: item.sourceId, url: item.url, publishedAt: item.publishedAt, groupId, ownerGroup: item.ownerGroup };
   if (item.display.headline || item.groupText) rec.title = item.title;
   if (item.display.excerpt) rec.excerpt = item.display.excerpt;
@@ -19,6 +21,8 @@ export function compact(item, groupId, hash, org = null, orgFrom = null) {
   // Only for sources under an item policy: the organisation(s) the item named, and the rule they were read by, so that a
   // later run can re-decide this item and never mistake a value read one way for evidence under another.
   if (org) { rec.org = org; rec.orgFrom = orgFrom; }
+  // A3: time fields and a correction signal, each only where the caller found it permitted and supported (see collect()).
+  if (extras && rec.title !== undefined && item.display.headline) Object.assign(rec, extras);
   return rec;
 }
 
@@ -33,14 +37,14 @@ async function pool(list, n, fn) {
 // fetchSource(source, { etag, lastModified }) → { status: 200|304|error code, body?, etag?, lastModified? }
 // itemPolicy: per-item permissions (item-policy.mjs). The default is the PRODUCTION policy (config/item-policy.json), so a
 // caller that says nothing is protected; only an explicit NO_ITEM_POLICY (tests) applies source-level rights alone.
-export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy() }) {
+export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy(), signals = productionSignals() }) {
   const stats = { feeds: 0, ok: 0, notModified: 0, blocked: 0, failed: 0, parsed: 0, newItems: 0, duplicates: 0, stale: 0, quarantined: 0, groupsCreated: 0, joinedExisting: 0, comparisons: 0, excluded: 0, excludedByReason: {} };
   const oldest = now - retentionDays * 86400_000;
   const sources = register.sources.filter(s => s.rights.fetch.status === 'confirmed');
 
   // Retained items first follow the CURRENT permissions: anything narrowed is stripped, anything withdrawn or no longer
   // decidable is removed, before it can seed grouping, be counted or reach a snapshot.
-  stats.sweep = sweepState(state, register, itemPolicy, now);
+  stats.sweep = sweepState(state, register, itemPolicy, now, signals);
 
   // Rebuild the grouping index from items still inside the window.
   // Group ids must stay unique across all retained history, even when nothing
@@ -95,6 +99,30 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
   const verdictOf = (id, g) => { let v = verdicts.get(g); if (!v) { v = decideCopies({ source: g.s, raws: g.copies.map(c => c.raw), policy: itemPolicy, now }); verdicts.set(g, v); if (v.conflict) stats.sameSourceConflicts = (stats.sameSourceConflicts || 0) + 1; } return v; };
   const freshOf = g => g.copies.filter(c => !c.stale);
   const handled = new Set();   // source groups settled in pass 1: pass 2 never looks at them again
+  const nowIso = new Date(now).toISOString();
+  // A3. The same source lists a stored item again: its CURRENT headline follows what the feed now says, exactly, and the
+  // optional extras follow their own permissions. Only the headline right is needed to keep the current wording up to date;
+  // previous wording is kept only under the separate history right (applyTitle). Copies that disagree with one another
+  // change nothing, so the order of copies never decides. Group membership is never touched: a title change does not
+  // regroup (the stored fingerprint and group id stay).
+  const refresh = (rec, g, rights, history) => {
+    if (rec.title === undefined || rights.headline !== 'confirmed') return rec;
+    const fresh = freshOf(g); if (!fresh.length) return rec;
+    let out = rec;
+    const titles = new Set(fresh.map(c => c.n.item.title));
+    const times = new Set(fresh.map(c => c.n.item.stated || ''));
+    if (titles.size === 1) {
+      const before = rec;
+      out = applyTitle(rec, [...titles][0], { now, history, stated: times.size === 1 ? ([...times][0] || null) : null });
+      if (out.title !== before.title) { stats.titleUpdates = (stats.titleUpdates || 0) + 1; if (out.rev && out.rev !== before.rev) stats.revisions = (stats.revisions || 0) + 1; }
+    }
+    const reads = fresh.map(c => signals.read(g.s.id, c.raw.categories, now));
+    if (reads.every(r => JSON.stringify(r) === JSON.stringify(reads[0]))) {
+      if (reads[0]) out = { ...out, corr: { ...reads[0], seen: nowIso } };
+      else if (out.corr) { out = { ...out }; delete out.corr; }
+    }
+    return out;
+  };
 
   // PASS 1. A URL already stored by the SAME source, under an item policy, is decided again from ALL of that source's copies,
   // so that an item whose organisation has changed, or has become excluded or unresolved, cannot be kept by deduplication.
@@ -113,7 +141,7 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
     // The feed now says what it says: record it, read by the current rule, and narrow what is kept to it.
     const res = applyDecisionToRecord(state, { ...stored, org: v.org, orgFrom: v.orgFrom }, g.s, itemPolicy, now, () => grouper.allocateId());
     if (res.drop) { gone(res.drop); continue; }
-    state.items[id] = res.rec;
+    state.items[id] = refresh(res.rec, g, res.rights, res.history);
     // An item that may no longer be grouped must leave the index too: its fingerprint, its URL association and its
     // place in (and ownership of) the group it was in.
     if (!mayGroup(res.rights)) grouper.detach(id);
@@ -137,7 +165,12 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
       }
       // Another source's copy (or the same source's stored one) already holds this URL: this one is a duplicate. Whether an
       // independently permitted copy of another source is admitted never depends on what a different source decided.
-      if (state.items[id] || admitted) { stats.duplicates += fresh.length; continue; }
+      if (state.items[id] || admitted) {
+        stats.duplicates += fresh.length;
+        const stored = state.items[id];
+        if (stored && stored.sourceId === g.s.id) state.items[id] = refresh(stored, g, v.rights, effectiveHistory({ source: g.s, decision: v, policy: itemPolicy }));
+        continue;
+      }
       admitted = { id, g, v, copy: fresh[0] };
       stats.duplicates += fresh.length - 1;
     }
@@ -150,7 +183,11 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
     const existingGroups = grouper.created;
     const groupId = grouper.add(item);
     if (grouper.created > existingGroups) stats.groupsCreated++; else stats.joinedExisting++;
-    state.items[item.id] = compact(item, groupId, grouper.lastHash, itemPolicy.sources.has(s.id) ? v.org : null, itemPolicy.sources.has(s.id) ? v.orgFrom : null); stats.newItems++;
+    const history = effectiveHistory({ source: s, decision: v, policy: itemPolicy });
+    const extras = newRecordExtras({ history, stated: n.item.stated || null, now });
+    const fresh = freshOf(g), reads = fresh.map(c => signals.read(s.id, c.raw.categories, now));
+    if (reads[0] && reads.every(r => JSON.stringify(r) === JSON.stringify(reads[0]))) extras.corr = { ...reads[0], seen: nowIso };
+    state.items[item.id] = compact(item, groupId, grouper.lastHash, itemPolicy.sources.has(s.id) ? v.org : null, itemPolicy.sources.has(s.id) ? v.orgFrom : null, extras); stats.newItems++;
   }
   stats.comparisons = grouper.comparisons;
   state.nextGroupId = Math.max(state.nextGroupId || 1, grouper.next);   // one counter hands out every id in a run, so this never regresses
@@ -179,6 +216,7 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
     state.groups[id] = { id, firstSeen: s.firstSeen, lastSeen: s.lastSeen, itemCount: s.itemCount, publishers };
   }
   stats.pruned = pruned;
+  if (Object.values(state.items).some(r => r.rev)) { const dropped = enforceHistoryBudget(state, STATE_BYTE_LIMIT); if (dropped) stats.historyDropped = dropped; }
   stats.groupsTotal = Object.keys(state.groups).length;
   stats.itemsTotal = Object.keys(state.items).length;
   stats.newGroupsThisRun = grouper.created;

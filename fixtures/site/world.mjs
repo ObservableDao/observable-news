@@ -13,12 +13,12 @@ export const CANARY = 'CANARY-NO-DISPLAY-RIGHTS';
 export const ITEM_CANARY = 'CANARY-ITEM-EXCLUDED';
 
 const C = (ok, extra = {}) => ok ? { status: 'confirmed', basis: 'synthetic fixture', clause: 'synthetic', ...extra } : { status: 'pending', basis: 'none', clause: 'synthetic' };
-export function makeSource(id, name, { type = 'independent-news', label, owner = id, sections, excerpt = false, images = false, headline = true }) {
+export function makeSource(id, name, { type = 'independent-news', label, owner = id, sections, excerpt = false, images = false, headline = true, history = false }) {
   return {
     id, name, ownerGroup: owner, sourceType: type, typeLabel: label, sections,
     homepage: `https://${id}.example/`, termsUrl: `https://${id}.example/terms`, licence: null,
     feeds: [{ url: `https://${id}.example/feed.xml`, verified: true }],
-    rights: { fetch: C(true), analyse: C(true), group: C(true), headline: C(headline), excerpt: C(excerpt, { maxChars: 240 }), images: C(images), embed: C(false) },
+    rights: { fetch: C(true), analyse: C(true), group: C(true), headline: C(headline), excerpt: C(excerpt, { maxChars: 240 }), images: C(images), embed: C(false), ...(history ? { 'headline-history': C(true) } : {}) },
     conditions: [], evidence: { termsArchive: { status: 'synthetic' }, writtenPermission: { status: 'synthetic' } },
     summary: 'Fictional publisher for the synthetic preview.', reviewedBy: 'fixture', reviewedAt: '2026-11-25', nextReviewAt: '2027-05-25',
   };
@@ -29,8 +29,8 @@ export const register = {
   version: 1, synthetic: true,
   sections: ['uk', 'world', 'science-space', 'technology-ai', 'business'],
   sources: [
-    makeSource('example-wire', 'Example Wire', { label: 'News agency', sections: ['uk', 'world'] }),
-    makeSource('demo-dispatch', 'Demo Dispatch', { label: 'National daily', sections: ['uk', 'world', 'business'] }),
+    makeSource('example-wire', 'Example Wire', { label: 'News agency', sections: ['uk', 'world'], history: true }),
+    makeSource('demo-dispatch', 'Demo Dispatch', { label: 'National daily', sections: ['uk', 'world', 'business'], history: true }),
     makeSource('specimen-times', 'Specimen Times', { label: 'National daily', owner: 'sample-media-group', sections: ['uk', 'world', 'business'] }),
     makeSource('placeholder-post', 'Placeholder Post', { label: 'National daily', owner: 'sample-media-group', sections: ['uk', 'business', 'technology-ai'] }),
     makeSource('sample-gazette', 'Sample Gazette', { label: 'Regional daily', sections: ['uk', 'science-space'] }),
@@ -179,9 +179,41 @@ export function feedItems() {
   return out.filter(i => Date.parse(i.published) <= Date.parse(NOW));
 }
 
+// ---- A3: the fictional headline-revision scenario (fixtures only; no real source has any of this) ----
+// The feeds are recorded at STAGES moments, STAGE_MINUTES apart, ending at NOW. Stage 0 carries each revised item's FIRST
+// wording (chosen so grouping is unchanged); the last stage carries today's wording. Example Wire and Demo Dispatch have the
+// fictional `headline-history` right; Trial Tribune and Specimen Times do not, so their earlier wording must never appear
+// anywhere (it carries a canary). A fictional reviewed mapping marks one Trial Tribune item as the publisher's own correction.
+// Built from two-letter parts so the grouping tokeniser (words of three or more letters) ignores it: the earlier wording
+// groups exactly as before, and the marker still shows up anywhere the wording is leaked.
+export const HISTORY_CANARY = '[NH-XQ]';
+export const STAGES = 7, STAGE_MINUTES = 9;
+const H = {
+  'lead|example-wire': ['Sample: Deep-space observatory, built to warn of solar storms, is ready for launch', 'Sample: Observatory built to warn of solar storms is ready for launch', 'Sample: Solar-storm warning observatory is ready for launch, officials say', 'Sample: Solar-storm warning observatory moved to launch pad, ready for launch', 'Sample: Solar-storm observatory ready for launch after pad move', 'SAMPLE: The deep-space observatory built to warn of solar storms is Ready For Launch'],
+  'ai1|demo-dispatch': ['Sample: What the new AI safety code actually asks of developers?'],
+  'world|specimen-times': [`Sample: Regional trade ministers meet in Beijing as tariff talks resume ${HISTORY_CANARY}`],
+  'tech2|trial-tribune': [`Sample: Mobile operators agree to share rural masts ${HISTORY_CANARY}`],
+};
+export const correctionSignals = { version: 1, sources: { 'trial-tribune': [{ id: 'sample-corrections-category', version: 1, field: 'category', values: ['sample-correction'], kind: 'correction', evidence: { ref: 'fixture: fictional mapping, no real publisher', reviewedAt: '2026-11-25' } }] } };
+export function feedItemsAt(stage) {
+  const last = STAGES - 1;
+  return feedItems().map(it => {
+    const k = `${it.story}|${it.sourceId}`, steps = H[k];
+    const out = { ...it };
+    if (steps) {
+      // steps lists the wordings BEFORE the current one, oldest first, spread over the stages; the last stage is today's.
+      const idx = stage >= last ? -1 : Math.min(steps.length - 1, Math.floor(stage * steps.length / last));
+      if (idx >= 0) out.title = steps[idx];
+    }
+    if (stage === last && k === 'lead|example-wire') out.updated = new Date(at('25 14:02')).toISOString();
+    if (stage === last && it.sourceId === 'trial-tribune' && it.story === 'coast') out.extraCategories = ['sample-correction'];
+    return out;
+  });
+}
+
 const escXml = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 export function rssFor(source, items) {
   return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${escXml(source.name)} (synthetic)</title><link>${source.homepage}</link>` +
-    items.map(it => `<item><title>${escXml(it.title)}</title><link>${escXml(it.link)}</link><guid isPermaLink="true">${escXml(it.link)}</guid><pubDate>${new Date(it.published).toUTCString()}</pubDate>${it.author ? `<author>${escXml(it.author)}</author>` : ''}<category>${escXml(it.category)}</category><description>${escXml(it.summary)}</description></item>`).join('') +
+    items.map(it => `<item><title>${escXml(it.title)}</title><link>${escXml(it.link)}</link><guid isPermaLink="true">${escXml(it.link)}</guid><pubDate>${new Date(it.published).toUTCString()}</pubDate>${it.author ? `<author>${escXml(it.author)}</author>` : ''}<category>${escXml(it.category)}</category>${(it.extraCategories || []).map(c => `<category>${escXml(c)}</category>`).join('')}${it.updated ? `<updated>${new Date(it.updated).toUTCString()}</updated>` : ''}<description>${escXml(it.summary)}</description></item>`).join('') +
     '</channel></rss>';
 }

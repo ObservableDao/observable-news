@@ -17,7 +17,10 @@ test('H1 the loop with SimHash reproduces production\'s recorded baseline exactl
   assert.deepEqual(r.corpus, baseline.corpus);
   assert.deepEqual(r.determinism, baseline.determinism);
   assert.deepEqual(r.stability, baseline.stability);
-  assert.deepEqual(r.integrity, baseline.integrity);
+  // A3: production now keeps a stored item's current headline up to date, so its recorded `revisionsShown` is 2. The research
+  // loop is a grouping comparison and does not model headline display; everything else must still match exactly.
+  const { revisionsShown: _r, ...integrity } = r.integrity, { revisionsShown: _b, ...recordedIntegrity } = baseline.integrity;
+  assert.deepEqual(integrity, recordedIntegrity);
   assert.deepEqual(r.runs.incremental.comparisons, baseline.runs.incremental.comparisons, 'same SimHash comparisons: same candidates examined');
 });
 

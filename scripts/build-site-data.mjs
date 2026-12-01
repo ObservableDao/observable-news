@@ -12,6 +12,7 @@ import { collect, emptyState } from '../src/ingest/collect.mjs';
 import { buildSiteSnapshot } from '../src/site/snapshot.mjs';
 import { validateSnapshot } from '../src/site/validate.mjs';
 import { loadItemPolicy } from '../src/ingest/item-policy.mjs';
+import { loadSignals } from '../src/ingest/revisions.mjs';
 import * as W from '../fixtures/site/world.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -19,15 +20,25 @@ const now = Date.parse(W.NOW);
 
 export async function fixtureSnapshot({ scale = !!process.env.OBS_SCALE } = {}) {
   const register = W.register;
-  const bySource = new Map();
-  const feedItems = scale ? (await import('../fixtures/site/scale.mjs')).scaleItems() : W.feedItems();
-  for (const it of feedItems) { const l = bySource.get(it.sourceId) || []; l.push(it); bySource.set(it.sourceId, l); }
   const sources = new Map(register.sources.map(s => [s.id, s]));
-  // Recorded responses: each feed lists its items newest first, as publishers do.
-  const fetchSource = async s => ({ status: 200, body: Buffer.from(W.rssFor(s, (bySource.get(s.id) || []).sort((a, b) => a.published < b.published ? 1 : -1))), etag: `"${s.id}"` });
   // The fictional item policy for the fictional mixed-organisation portal; it never touches real configuration.
   const itemPolicy = loadItemPolicy(JSON.parse(readFileSync(join(root, 'fixtures/site/item-policy.json'), 'utf8')), register);
-  const { state, stats } = await collect({ register, state: emptyState(), fetchSource, now, itemPolicy });
+  // Fictional, reviewed-style mapping of one fictional publisher's own correction marking (A3). Real config has none.
+  const signals = loadSignals(W.correctionSignals);
+  // Recorded responses: each feed lists its items newest first, as publishers do. The benchmark-volume build is one run. The
+  // preview build is a short series of runs (A3): the same feeds recorded at STAGES moments ending at NOW, so a few fictional
+  // headlines change over time and the pipeline's own revision handling produces what the story pages show.
+  const stageCount = scale ? 1 : W.STAGES;
+  let state = emptyState(), stats = null;
+  for (let k = 0; k < stageCount; k++) {
+    const feedItems = scale ? (await import('../fixtures/site/scale.mjs')).scaleItems() : W.feedItemsAt(k);
+    const bySource = new Map();
+    for (const it of feedItems) { const l = bySource.get(it.sourceId) || []; l.push(it); bySource.set(it.sourceId, l); }
+    const fetchSource = async s => ({ status: 200, body: Buffer.from(W.rssFor(s, (bySource.get(s.id) || []).sort((a, b) => a.published < b.published ? 1 : -1))), etag: `"${s.id}-${k}"` });
+    const at = now - (stageCount - 1 - k) * W.STAGE_MINUTES * 60_000;
+    const r = await collect({ register, state, fetchSource, now: at, itemPolicy, signals });
+    state = r.state; if (k === 0) stats = r.stats;   // the first run is the one that admits items: its counts are the collection's
+  }
   // Images: generated sample illustrations, attached to the reporting source named in the story table.
   const storyByUrl = new Map(W.feedItems().map(i => [i.link, i]));
   const imageFor = (it, s) => {
@@ -40,7 +51,7 @@ export async function fixtureSnapshot({ scale = !!process.env.OBS_SCALE } = {}) 
   const taxonomy = JSON.parse(readFileSync(join(root, 'config/taxonomy.json'), 'utf8'));
   const library = JSON.parse(readFileSync(join(root, 'fixtures/site/library.json'), 'utf8'));
   const dates = scale ? Array.from({ length: 14 }, (_, i) => new Date(now - (13 - i) * 86400_000).toISOString().slice(0, 10)) : ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'];
-  const snap = buildSiteSnapshot({ register, state, taxonomy, library, imageFor, now, synthetic: true, editionDates: dates, itemPolicy });
+  const snap = buildSiteSnapshot({ register, state, taxonomy, library, imageFor, now, synthetic: true, editionDates: dates, itemPolicy, signals });
   if (scale) snap.notice += ' Benchmark volume.';
   snap.collection = { at: W.NOW, stats };
   snap.buildId = createHash('sha256').update(JSON.stringify(snap)).digest('hex').slice(0, 12);

@@ -97,5 +97,7 @@ test('G3 the SimHash baseline is reproduced exactly from the recorded benchmark'
   assert.ok(Object.values(r.determinism).every(d => d.samePartition !== false && d.stateUnchanged !== false), 'same groups under every scenario; replay changes nothing');
   // Known baseline gaps, recorded so that PR 2 changes them knowingly:
   assert.equal(r.determinism['shuffled-1'].sameGroupIds, false, 'group ids depend on processing order');
-  assert.equal(r.integrity.revisionsShown, 0, 'headline revisions at the same URL are dropped');
+  // A3 (headline revisions): the current headline now follows the publisher's wording, so both revisions are shown. Grouping,
+  // its metrics and its thresholds are unchanged: the group a revised item belongs to is stable.
+  assert.equal(r.integrity.revisionsShown, 2, 'both headline revisions at the same URL are shown as the current headline');
 });

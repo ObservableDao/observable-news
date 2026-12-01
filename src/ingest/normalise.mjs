@@ -1,6 +1,7 @@
 // Canonical URLs, validation and quarantine reasons (architecture: missing title,
 // bad URL, future date, oversized, parse error, licence mismatch).
 import { createHash } from 'node:crypto';
+import { validStated } from './revisions.mjs';
 
 const TRACKING = /^(utm_[a-z]+|fbclid|gclid|mc_cid|mc_eid|ref|cmpid|ocid)$/i;
 const FUTURE_TOLERANCE_MS = 60 * 60 * 1000;
@@ -46,5 +47,8 @@ export function normaliseItem(raw, source, now) {
   const published = Date.parse(raw.published ?? rawDate);
   if (!Number.isFinite(published) || published < Date.UTC(1990, 0, 1)) return { quarantine: 'invalid-date' };
   if (published > now + FUTURE_TOLERANCE_MS) return { quarantine: 'future-date' };
-  return { item: { id: urlHash(url), sourceId: source.id, url, title: raw.title, summary: raw.summary || '', publishedAt: new Date(published).toISOString(), fetchedAt: new Date(now).toISOString(), categories: raw.categories || [] } };
+  const publishedAt = new Date(published).toISOString();
+  // A publisher-stated time is carried only if it validates (after publication, not in the future); otherwise it is dropped here.
+  const stated = validStated(raw.updated, publishedAt, now);
+  return { item: { id: urlHash(url), sourceId: source.id, url, title: raw.title, summary: raw.summary || '', publishedAt, fetchedAt: new Date(now).toISOString(), categories: raw.categories || [], ...(stated ? { stated } : {}) } };
 }

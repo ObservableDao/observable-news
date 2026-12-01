@@ -30,6 +30,10 @@ import { readFileSync } from 'node:fs';
 // eligibility); a test asserts the two lists are identical.
 export const RIGHTS = ['fetch', 'analyse', 'group', 'headline', 'excerpt', 'images', 'embed'];
 
+// A3: the right to RETAIN and show previous headlines. It is deliberately NOT in RIGHTS above: it is not a purpose
+// prerequisite, never counts towards a usable right, readiness or coverage, and is absent for every source and profile unless a
+// reviewer records it. It is effective only where the item's headline right is effective (see effectiveHistory).
+export const HISTORY_RIGHT = 'headline-history';
 export const POLICY_VERSION = 1;
 // Order of strictness. Narrowing takes the lesser of two statuses.
 export const RIGHT_RANK = Object.freeze({ 'not-permitted': 0, absent: 1, pending: 2, confirmed: 3 });
@@ -50,6 +54,9 @@ const lesser = (a, b) => (RIGHT_RANK[a] <= RIGHT_RANK[b] ? a : b);
 // The source's own right as recorded in the register. Evidence for a confirmed right is a register-level invariant, checked
 // for the real register in CI (test A4-22) and by the launch gate; the pipeline reads the recorded status.
 const srcStatus = (source, r) => statusOf(source.rights, r);
+// A3: the default for any caller that passes no reviewed correction-signal mappings: nothing is supported, so a stored
+// signal is dropped. The production mappings are config/correction-signals.json (src/ingest/revisions.mjs).
+export const NO_SIGNALS = Object.freeze({ supports: () => false });
 
 // ---------- validation ----------
 
@@ -94,7 +101,7 @@ export function validateItemPolicy(raw, register = null) {
         if (realDay(p.expires) && ev && realDay(ev.reviewedAt) && p.expires < ev.reviewedAt) errs.push(`${pa}.expires is before the evidence was reviewed`);
         if (!p.rights || typeof p.rights !== 'object') errs.push(`${pa}.rights must say, right by right, what is kept`);
         else for (const [r, st] of Object.entries(p.rights)) {
-          if (!RIGHTS.includes(r)) errs.push(`${pa}.rights.${r}: not a register right`);
+          if (!RIGHTS.includes(r) && r !== HISTORY_RIGHT) errs.push(`${pa}.rights.${r}: not a register right`);
           if (!STATUSES.includes(st)) errs.push(`${pa}.rights.${r}: unknown status "${st}"`);
         }
       }
@@ -151,6 +158,24 @@ function narrowed(source, profileRights) {
   return out;
 }
 export function sourceRightsMap(source) { const out = {}; for (const r of RIGHTS) out[r] = srcStatus(source, r); return out; }
+
+// A3. Whether previous headlines may be kept and shown for an item, given the decision made for it. The lesser of the
+// source's and every applicable profile's `headline-history`; a profile that does not name the right gives none. It is
+// 'absent' unless the item is allowed, its feed is fetched and its HEADLINE right is effective, so it can never keep or show
+// anything the headline right does not, and it widens nothing A4 grants. `decision` is a decideItem / decideCopies result.
+export function effectiveHistory({ source, decision, policy }) {
+  if (!decision || decision.decision !== 'allow' || !decision.rights) return 'absent';
+  if (decision.rights.fetch !== 'confirmed' || decision.rights.headline !== 'confirmed') return 'absent';
+  let h = statusOf(source.rights, HISTORY_RIGHT);
+  const entry = policy && policy.sources.get(source.id);
+  if (entry) {
+    const ids = new Set(decision.profile || []);
+    const used = entry.profiles.filter(p => ids.has(p.id));
+    if (!used.length) return 'absent';
+    for (const p of used) h = lesser(h, statusOf(p.rights, HISTORY_RIGHT));
+  }
+  return h;
+}
 
 const exclude = reason => ({ decision: 'exclude', reason, rights: null, profile: null, org: [], orgFrom: null });
 
@@ -243,8 +268,12 @@ export function itemPolicyStatus(source, policy, asOf = Date.now()) {
 
 // What a stored record may keep under a decision: the text fields follow the rights, exactly as compact() does at
 // ingest. Returns the record with anything no longer permitted removed.
-export function narrowRecord(rec, rights) {
+export function narrowRecord(rec, rights, history = 'absent') {
   const out = { ...rec };
+  // A3: previous titles (and the time each was seen) need the history right; the publisher-stated time and any correction
+  // signal need the headline right they are displayed under.
+  if (history !== 'confirmed') { delete out.rev; delete out.ts; }
+  if (rights.headline !== 'confirmed') { delete out.stated; delete out.corr; }
   if (rights.headline !== 'confirmed' && !mayGroup(rights)) delete out.title;
   if (!mayGroup(rights)) delete out.sh;
   if (rights.excerpt !== 'confirmed') delete out.excerpt;
@@ -256,18 +285,21 @@ export function narrowRecord(rec, rights) {
 // right is no longer confirmed leaves its group: it takes a group of its own, so its stored hash and group id stop
 // carrying a use that is no longer permitted. The other members of the group are not regrouped (group ids stay stable);
 // that limit is documented in docs/attribution/A4-ITEM-PERMISSIONS.md.
-export function applyDecisionToRecord(state, rec, source, policy, now, allocateGroupId = null) {
+export function applyDecisionToRecord(state, rec, source, policy, now, allocateGroupId = null, signals = NO_SIGNALS) {
   const entry = policy && policy.sources.get(source.id);
   if (sourceRightsMap(source).fetch !== 'confirmed') return { drop: 'fetch-withdrawn' };   // use stops at once, before anything else is read
-  let rights;
+  let rights, decision;
   if (entry) {
     if (!Array.isArray(rec.org)) return { drop: 'organisation-not-recorded' };
     const d = decideItem({ source, org: rec.org, orgFrom: rec.orgFrom ?? null, policy, now });
     if (d.decision === 'exclude') return { drop: d.reason };
-    rights = d.rights;
-  } else rights = sourceRightsMap(source);
+    rights = d.rights; decision = d;
+  } else { rights = sourceRightsMap(source); decision = { decision: 'allow', rights, profile: null }; }
   if (rights.fetch !== 'confirmed') return { drop: 'fetch-withdrawn' };
-  let next = narrowRecord(rec, rights);
+  const history = effectiveHistory({ source, decision, policy });
+  let next = narrowRecord(rec, rights, history);
+  // A stored correction signal stays only while the reviewed mapping that produced it is still evidenced and current.
+  if (next.corr && !signals.supports(next.corr, source.id, now)) delete next.corr;
   let changed = Object.keys(next).length !== Object.keys(rec).length;
   // The new group id comes from `allocateGroupId` when the caller owns a live grouping index (the collector's Grouper), so
   // that one counter hands out every id in a run; otherwise from the stored counter (the sweep, before any index exists).
@@ -275,21 +307,21 @@ export function applyDecisionToRecord(state, rec, source, policy, now, allocateG
     if (allocateGroupId) next.groupId = allocateGroupId(); else { const gid = state.nextGroupId || 1; state.nextGroupId = gid + 1; next.groupId = `g${gid}`; }
     changed = true;
   }
-  return { rec: next, changed, rights };
+  return { rec: next, changed, rights, history };
 }
 
 // Re-decides every stored item against the CURRENT register and policy. Mutates state.items and returns counts only.
 // A source that is gone, or whose fetch right is no longer confirmed, loses all its items (use stops at once). An item
 // of a policy source with no recorded organisation, or read by a different rule, is removed: its permission cannot be
 // established.
-export function sweepState(state, register, policy, now = Date.now()) {
+export function sweepState(state, register, policy, now = Date.now(), signals = NO_SIGNALS) {
   const sources = new Map(register.sources.map(s => [s.id, s]));
   const byReason = {}; let removed = 0, narrowedCount = 0, ungrouped = 0;
   const drop = (id, reason) => { delete state.items[id]; removed++; byReason[reason] = (byReason[reason] || 0) + 1; };
   for (const [id, rec] of Object.entries(state.items)) {
     const source = sources.get(rec.sourceId);
     if (!source) { drop(id, 'unknown-source'); continue; }
-    const r = applyDecisionToRecord(state, rec, source, policy, now);
+    const r = applyDecisionToRecord(state, rec, source, policy, now, null, signals);
     if (r.drop) { drop(id, r.drop); continue; }
     if (r.changed) { if (r.rec.groupId !== rec.groupId) ungrouped++; state.items[id] = r.rec; narrowedCount++; }
   }

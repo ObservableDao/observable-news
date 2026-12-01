@@ -1,0 +1,35 @@
+---
+// A3: what the snapshot says about an item's headline over time, shown in the story page's comparison table.
+//   * "Publisher time" (the publisher's own stated time for this version) and "Seen by Observable" (the time of an Observable
+//     run) are kept apart and always labelled; neither is ever a bare "updated at".
+//   * "Earlier headline": only when the snapshot carries previous titles (the history right is effective for the item). Each
+//     is the publisher's own wording, whole, with the time and kind we hold. Observable draws no diff and says nothing about
+//     what changed. Excluded from the search index.
+//   * The correction/retraction label appears only when the snapshot carries a signal from a reviewed mapping; its wording is
+//     fixed (src/site/wording.mjs) and it links to the original.
+import { hm, zone, dayMonth } from '../lib/format';
+import { source, snap, type Item } from '../lib/data';
+interface Props { item: Item }
+const { item: it } = Astro.props;
+const W = snap.wording;
+const fill = (t: string, v: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_, k) => String(v[k]));
+const when = (iso: string) => `${dayMonth(iso)}, ${hm(iso)} ${zone(iso)}`;
+const rev = it.rev;
+const label = it.corr ? (it.corr.kind === 'retraction' ? W.retraction : W.correction) : null;
+const has = !!(it.stated || it.seenAt || rev || it.corr);
+---
+{has && (
+<span class="hn">
+{label && <span class="hn-corr"><span data-tpl="correction-signal">{label}</span> <a class="hl" href={it.url} rel="noopener">Read the original at {source(it.src).name}<span class="sr"> (opens the publisher’s site)</span></a> <span class="meta-s">{fill(W.observedTime, { t: when(it.corr!.seen) })}</span></span>}
+{(it.stated || it.seenAt) && <span class="meta-s hn-t">{it.stated && <time datetime={it.stated}>{fill(W.publisherTime, { t: when(it.stated) })}</time>}{it.stated && it.seenAt && ' · '}{it.seenAt && <time datetime={it.seenAt}>{fill(W.observedTime, { t: when(it.seenAt) })}</time>}</span>}
+{rev && (
+<details class="rev" data-pagefind-ignore>
+<summary>{rev.earlier.length === 1 ? W.summaryOne : fill(W.summaryMany, { n: rev.earlier.length })}</summary>
+<ol class="rev-l">{rev.earlier.map(e => (
+<li><span class="hw" data-pub>“{e.t}”</span> <span class="meta-s">{e.first ? W.firstKept : W.previous}{e.stated ? ` · ${fill(W.publisherTime, { t: when(e.stated) })}` : ''}{e.seen ? ` · ${fill(W.observedTime, { t: when(e.seen) })}` : ''}</span></li>
+))}</ol>
+{rev.n > rev.earlier.length && <p class="meta-s">{fill(W.trimmed, { n: rev.n })}</p>}
+</details>
+)}
+</span>
+)}
