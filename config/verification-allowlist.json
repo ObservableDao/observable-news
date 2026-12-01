@@ -1,0 +1,107 @@
+{
+  "_comment": "PROPOSED first verification list (tiers 1 and 2 only). It names what could be asked; it approves nothing. An approval is a separate record (config/verification-approval.json, null until Dream approves) bound to the exact request plan and its hash. Tier 3 sources (fetch right not confirmed) are refused by the tool even if listed. Each page's `expect` words are markers chosen from the page's URL and title, not from its text (nothing here has been fetched): if the live page lacks them the result is 'content-not-as-expected', which is a safe outcome that asks a person to look.",
+  "version": 1,
+  "sources": [
+    "global-voices",
+    "mongabay",
+    "liberty-investigates",
+    "gov-uk",
+    "ons",
+    "nasa"
+  ],
+  "pages": [
+    {
+      "id": "global-voices-terms",
+      "sourceId": "global-voices",
+      "url": "https://globalvoices.org/about/global-voices-attribution-policy/",
+      "purpose": "hash-only check against the archived terms copy",
+      "expect": [
+        "creative commons"
+      ]
+    },
+    {
+      "id": "mongabay-terms",
+      "sourceId": "mongabay",
+      "url": "https://news.mongabay.com/copyright/creative-commons/",
+      "purpose": "hash-only check against the archived terms copy",
+      "expect": [
+        "creative commons"
+      ]
+    },
+    {
+      "id": "liberty-investigates-terms",
+      "sourceId": "liberty-investigates",
+      "url": "https://libertyinvestigates.org.uk/about-us/use-our-work/",
+      "purpose": "hash-only check against the archived terms copy",
+      "expect": [
+        "creative commons",
+        "liberty investigates"
+      ]
+    },
+    {
+      "id": "gov-uk-terms",
+      "sourceId": "gov-uk",
+      "url": "https://www.gov.uk/help/reuse-govuk-content",
+      "purpose": "hash-only check against the archived terms copy",
+      "expect": [
+        "open government licence"
+      ]
+    },
+    {
+      "id": "ons-terms",
+      "sourceId": "ons",
+      "url": "https://www.ons.gov.uk/news/statementsandletters",
+      "purpose": "hash-only check against the archived terms copy",
+      "expect": [
+        "office for national statistics"
+      ]
+    },
+    {
+      "id": "nasa-terms",
+      "sourceId": "nasa",
+      "url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "purpose": "hash-only check against the archived terms copy",
+      "expect": [
+        "nasa"
+      ]
+    },
+    {
+      "id": "national-archives-ogl-v3",
+      "sourceId": "gov-uk",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "expect": [
+        "open government licence"
+      ],
+      "purpose": "hash-only check of the licence text (no archived copy yet). Opened by hand it returned 403 and its accessibility is unverified"
+    },
+    {
+      "id": "mod-copyright-licensing-info",
+      "sourceId": "gov-uk",
+      "url": "https://www.gov.uk/government/publications/ministry-of-defence-copyright-and-merchandising-information-and-documents/ministry-of-defence-copyright-licensing-information",
+      "expect": [
+        "ministry of defence",
+        "copyright"
+      ],
+      "purpose": "hash-only check (no archived copy yet)"
+    },
+    {
+      "id": "mod-news-editorial-licence",
+      "sourceId": "gov-uk",
+      "url": "https://www.gov.uk/government/publications/crown-copyright-mod-news-licence/mod-crown-copyright-news-editorial-licence",
+      "expect": [
+        "editorial",
+        "crown copyright"
+      ],
+      "purpose": "hash-only check (no archived copy yet)"
+    },
+    {
+      "id": "gov-uk-terms-conditions",
+      "sourceId": "gov-uk",
+      "url": "https://www.gov.uk/help/terms-conditions",
+      "expect": [
+        "terms and conditions"
+      ],
+      "purpose": "hash-only check (no archived copy yet)"
+    }
+  ]
+}
