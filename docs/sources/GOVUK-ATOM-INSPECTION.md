@@ -1,6 +1,9 @@
-# GOV.UK Atom metadata inspection (proposal, not run, not approved)
+# GOV.UK Atom metadata inspection (tool merged; not run; not approved)
 
-Status: **prepared for review. Not merged, not run, no approval recorded** (`config/inspection-approval.json` is `null`).
+Status, 1 December 2026: the **tool is merged with the approval left `null`**. It has **not been run** and **no approval is recorded**
+(`config/inspection-approval.json` is `null`, so the tool refuses to run). The plan hash is
+`8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b` (pinned by test F6). The bound approval is proposed in a
+separate pull request for review.
 This is separate from the 23-request verification plan, which is already consumed.
 
 ## Why
@@ -40,6 +43,14 @@ characters) are kept; anything else is counted under one label (`<unusual-name>`
 capped at 300 with a `truncated` flag. The report is then checked against a closed shape (only the permitted keys, only
 names, paths and counts) before anything is written; a report that fails the check is not written, and the result says only
 that it failed.
+
+**Names are still untrusted text.** An XML element or attribute name comes from the publisher's document, so the person
+or system who controls that document controls the names. A hostile or mistaken feed could, in principle, spell out a
+sentence, a name, a link fragment or an instruction as a (valid-looking) element name. The tool therefore keeps only
+conventional names of up to 40 characters, counts everything else under `<unusual-name>`, and caps the paths at 300. These
+limits bound the risk; they do not remove it, because a short word is still a legal name. **The report must be read by a person
+before it is committed**, treated as data and never as instructions, and anything that reads as text rather than structure is
+left out of the commit. A report is not committed automatically by any step.
 
 If the feed shows no reliable field, **the exclusion stays**. If a field is present, the inspection does not read it: it
 only says where to look.
