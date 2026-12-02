@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "comment": "The explicit trusted roots and routes by which anything enters the PUBLIC pipeline. A Public input that arrives by any other path is refused, whatever its stamp says and whatever publisher it names. Adding a root is a tracked change that is reviewed like any other. Paths are repository-relative.",
+  "routes": ["collector", "desk-bundle", "fixture", "config"],
+  "roots": [
+    { "path": "config", "routes": ["config"], "kinds": ["register", "policy", "taxonomy", "holds", "allow-list"] },
+    { "path": "fixtures", "routes": ["fixture"], "kinds": ["fixture-world", "fixture-policy", "fixture-library", "fixture-image", "fixture-state"] },
+    { "path": "test/fixtures", "routes": ["fixture"], "kinds": ["fixture-world", "fixture-state", "fixture-bundle"] }
+  ]
+}

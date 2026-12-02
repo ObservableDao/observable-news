@@ -274,7 +274,9 @@ test('A4-14 the fictional mixed-organisation feed behaves end to end: allowed sh
 test('A4-15 old stored state and the state schema are compatible: no version change, no new required field, non-policy sources untouched', async () => {
   const s = emptyState();
   assert.equal(s.version, 1);
-  assert.deepEqual(Object.keys(s).sort(), ['groups', 'items', 'nextGroupId', 'quarantine', 'sources', 'version']);
+  // P1 adds one field, the product stamp; state written before it (no stamp) is still accepted by the Public run (P1-8).
+  assert.deepEqual(Object.keys(s).sort(), ['groups', 'items', 'nextGroupId', 'product', 'quarantine', 'sources', 'version']);
+  assert.equal(s.product, 'public');
   const src = mk('plain', { type: 'independent-news', owner: 'plain' });
   const old = emptyState();
   old.items.p1 = { id: 'p1', sourceId: 'plain', url: 'https://plain.example/1', publishedAt: new Date(NOW - 3600e3).toISOString(), groupId: 'g1', ownerGroup: 'plain', title: 'Sample: old stored item', sh: 'abc' };

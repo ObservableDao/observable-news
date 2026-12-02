@@ -14,15 +14,20 @@ import { validateSnapshot } from '../src/site/validate.mjs';
 import { loadItemPolicy } from '../src/ingest/item-policy.mjs';
 import { loadSignals } from '../src/ingest/revisions.mjs';
 import * as W from '../fixtures/site/world.mjs';
+import { createProductContext } from '../src/product/context.mjs';
+import { admitPublicInput } from '../src/product/intake.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const now = Date.parse(W.NOW);
+// This script builds the PUBLIC product. Its inputs are the tracked fictional fixtures and config, and the state its own collector made.
+const ctx = createProductContext({ product: 'public' });
 
 export async function fixtureSnapshot({ scale = !!process.env.OBS_SCALE } = {}) {
   const register = W.register;
   const sources = new Map(register.sources.map(s => [s.id, s]));
   // The fictional item policy for the fictional mixed-organisation portal; it never touches real configuration.
-  const itemPolicy = loadItemPolicy(JSON.parse(readFileSync(join(root, 'fixtures/site/item-policy.json'), 'utf8')), register);
+  const fixturePath = (f, kind) => (admitPublicInput(ctx, { route: 'fixture', path: join(root, f), kind }), join(root, f));
+  const itemPolicy = loadItemPolicy(JSON.parse(readFileSync(fixturePath('fixtures/site/item-policy.json', 'fixture-policy'), 'utf8')), register);
   // Fictional, reviewed-style mapping of one fictional publisher's own correction marking (A3). Real config has none.
   const signals = loadSignals(W.correctionSignals);
   // Recorded responses: each feed lists its items newest first, as publishers do. The benchmark-volume build is one run. The
@@ -48,8 +53,9 @@ export async function fixtureSnapshot({ scale = !!process.env.OBS_SCALE } = {}) 
     const im = W.images[st.key];
     return { src: `/media/fixtures/${im.file}-800.webp`, srcset: `/media/fixtures/${im.file}-800.webp 800w, /media/fixtures/${im.file}-1600.webp 1600w`, ratio: im.ratio, alt: im.alt, credit: 'Sample illustration (computer-generated)', licence: W.imageLicence };
   };
-  const taxonomy = JSON.parse(readFileSync(join(root, 'config/taxonomy.json'), 'utf8'));
-  const library = JSON.parse(readFileSync(join(root, 'fixtures/site/library.json'), 'utf8'));
+  const taxonomy = JSON.parse(readFileSync((admitPublicInput(ctx, { route: 'config', path: join(root, 'config/taxonomy.json'), kind: 'taxonomy' }), join(root, 'config/taxonomy.json')), 'utf8'));
+  const library = JSON.parse(readFileSync(fixturePath('fixtures/site/library.json', 'fixture-library'), 'utf8'));
+  admitPublicInput(ctx, { route: 'collector', artefact: state });
   const dates = scale ? Array.from({ length: 14 }, (_, i) => new Date(now - (13 - i) * 86400_000).toISOString().slice(0, 10)) : ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'];
   // The synthetic preview renders the credit of its fictional attributed sources: the site checks (check-dist, browser checks) verify
   // every surface in this build, which is the evidence the production gate (config/credit-rendering.json) is later opened on.

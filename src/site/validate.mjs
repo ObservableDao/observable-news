@@ -54,6 +54,10 @@ export function validateSnapshot(snap) {
   const errs = [];
   const E = m => errs.push(m);
   if (snap.schema !== SNAPSHOT_SCHEMA) E(`schema is ${snap.schema}`);
+  // Stamp (defence in depth, src/product/stamp.mjs): a snapshot says which product it is for, and a Personal one names its home.
+  if (snap.product === 'public') { if (snap.homeId !== undefined) E('a public snapshot names a home'); }
+  else if (snap.product === 'personal') { if (typeof snap.homeId !== 'string' || !snap.homeId) E('a personal snapshot names no home'); }
+  else E(`snapshot is not stamped for a product (${snap.product})`);
   if (!Number.isFinite(Date.parse(snap.generatedAt))) E('generatedAt missing');
   const sources = new Map(snap.sources.map(s => [s.id, s]));
   const items = new Map(snap.items.map(i => [i.id, i]));

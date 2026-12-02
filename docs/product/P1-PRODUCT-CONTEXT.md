@@ -1,0 +1,26 @@
+# P1: product context and isolation scaffolding (2 December 2026)
+
+Implements milestone P1 of `docs/proposals/DUAL-PRODUCT-PROPOSAL.md`. **Fictional data only.** No Personal feature, no Personal register, no real home, no collection, no probe, no deployment. Public behaviour, defaults, group ids, source policies, budgets and site output are unchanged apart from the product stamp (below).
+
+## What exists
+
+| Module | Purpose |
+|---|---|
+| `src/product/context.mjs` | `createProductContext({ product, home })`. Public has no home. Personal needs an explicit, initialised home (`initPersonalHome` writes `.observable-personal-home.json`) that is outside the repository worktree, not a link or junction, and not in a synced folder (OneDrive, Dropbox, iCloud, Google Drive, Documents, Desktop). In CI only a home made by the test harness in a temporary directory opens; real homes and the default location are refused. `resolveWrite` / `resolveRead` are the only ways a Personal tool turns a path into a place it may touch. `personalHomeOf` lets Public tools recognise a Personal home by its marker, with no environment variable. |
+| `src/product/paths.mjs` | Resolved-path decisions: real path of the deepest existing ancestor (links, junctions, short names), Windows case, separator and `\\?\` normalisation, refusal of NUL, device paths, UNC shares and alternate data streams, link detection, synced-folder detection. |
+| `src/product/stamp.mjs` | `requireStamp` / `requireProduct`. A stamp is defence in depth and is not proof of provenance. Unstamped is refused, except Public state written before P1 (`legacyPublic`); Personal has no legacy. |
+| `src/product/intake.mjs`, `config/public-input-manifest.json` | How anything enters the Public pipeline: the collector (state produced in this process by a Public `collect()`, recorded by object identity so a file cannot forge it), a desk bundle that `acceptBundle` verified, or a fixture/config file whose real path is under a root the tracked manifest lists for that route and kind. Anything else is refused, including an item stamped `public` that names a registered Public publisher. A path under a Personal home is refused on every route. |
+| `src/product/workspace.mjs` | The Personal build workspace: a copy of the tracked `site/` tree under `<home>/build/site` with the Personal snapshot as that copy's own `src/data/snapshot.json`. The repository is only read; Personal never writes `site/src/data/snapshot.json`, `.astro/` or `dist/` in the worktree. |
+
+Wiring into existing code (Public defaults unchanged): `collect()` and `buildSiteSnapshot()` take an optional `stamp` (default `{ product: 'public' }`) and check the state's stamp; `emptyState()` and the snapshot carry the stamp; `validateSnapshot` requires a consistent stamp; `scripts/build-site-data.mjs` admits its inputs through the intake rules; `source-readiness`, `source-coverage`, `verify-feeds` and `publish-run` refuse a path under a Personal home.
+
+## Tests (`test/product-isolation.test.mjs`, P1-1 to P1-18)
+
+Path forms and Windows comparisons; contexts and refusal cases (inside or containing the repository, link or junction on the home, synced folders); write guards (direct, `..`, junction into the repository, junction elsewhere); CI refusal; stamps and legacy state; snapshot stamps; manifest validation; **forged provenance** on every route; a **link inside a trusted root** leading outside it; **the same fictional publisher in both products**, including deliberately relabelled Personal state; the Public snapshot byte-identical with a populated Personal home present, with the home variable set, and after removal; the Public readiness report unchanged by a Personal register that grants everything; a tracked-file scan for canaries and Personal paths; and the workspace test: after a synthetic Personal build, `git status --porcelain --ignored` is identical. Personal homes in the tests are temporary directories made by the test; nothing real is read or written. These run in the existing `test` job, so the synthetic isolation tests are part of CI, while the tooling refuses real homes there.
+
+## What differs from the proposal, and what is not yet shown
+
+* **Test 10 (local server: Host, Origin, token) is not in P1**, because no server exists until P3. The hardening rules stay as written in section 4.5 and become tests with the server.
+* **The Astro build inside the workspace has not been run.** This sandbox cannot install the site's dependencies. P1 proves what the isolation requires (tracked tree copied, snapshot written into the copy, worktree unchanged, copy reproducible by hash). Running `astro build` and Pagefind in the workspace, and measuring it, belongs to P3; the fallback (a product-aware data input) remains available if it proves unsuitable.
+* **The stamp changes Public output in exactly two places.** `product: "public"` is added to the snapshot and state, so the snapshot's `buildId` (a hash of its content) changes and `collection.stats.stateBytes` grows by 19 bytes. Compared against the same fixture build on the previous main, every other field is identical.
+* **The legacy rule.** Public keeps reading state written before P1. The intake rules, not the stamp, decide what is trusted, so this does not weaken the boundary.

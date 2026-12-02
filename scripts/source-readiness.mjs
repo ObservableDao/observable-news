@@ -1,6 +1,7 @@
 // Source-readiness report. Keeps candidate, accessible, activity state, per-purpose eligibility and
 // unregistered research candidates apart. Read-only: it never fetches, never edits a register.
 // Usage: node scripts/source-readiness.mjs [--json] [--as-of YYYY-MM-DD] [config/sources.json]    (npm run sources:readiness)
+import { refusePersonalPath } from '../src/product/intake.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { validateRegister } from '../src/sources/register.mjs';
 import { readiness, PURPOSES, NOT_RECORDED } from '../src/sources/readiness.mjs';
@@ -14,6 +15,7 @@ const ai = args.indexOf('--as-of');
 const asOf = ai >= 0 ? args[ai + 1] : today();
 if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf)) { console.error('--as-of needs a date like 2026-11-30'); process.exit(1); }
 const path = args.find((a, k) => !a.startsWith('--') && k !== ai + 1) || 'config/sources.json';
+refusePersonalPath(path);   // Public tooling never reads a Personal home
 const reg = JSON.parse(readFileSync(path, 'utf8'));
 const v = validateRegister(reg);
 if (!v.ok) { console.error('register invalid:\n  ' + v.errors.join('\n  ')); process.exit(1); }

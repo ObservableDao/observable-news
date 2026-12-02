@@ -1,5 +1,6 @@
 // Prints the M0 source-coverage verdict computed from config/sources.json.
 // Usage: node scripts/source-coverage.mjs [--json] [config/sources.json]
+import { refusePersonalPath } from '../src/product/intake.mjs';
 import { readFileSync } from 'node:fs';
 import { validateRegister, coverage, SECTION_NAMES } from '../src/sources/register.mjs';
 import { productionItemPolicy } from '../src/ingest/item-policy.mjs';
@@ -9,6 +10,7 @@ import { creditRenderable } from '../src/sources/attribution.mjs';
 
 const args = process.argv.slice(2);
 const path = args.find(a => !a.startsWith('--')) || 'config/sources.json';
+refusePersonalPath(path);   // Public tooling never reads a Personal home
 const reg = JSON.parse(readFileSync(path, 'utf8'));
 const v = validateRegister(reg);
 if (!v.ok) { console.error('register invalid:\n  ' + v.errors.join('\n  ')); process.exit(1); }
