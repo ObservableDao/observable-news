@@ -252,8 +252,8 @@ test('ATT-6 the snapshot fails closed: attributed sources are not displayed unti
   const s = mk('wire');
   const feed = rss([{ t: 'Sample A one', l: U('a'), creator: 'Ann Writer', d: 'A longer fictional summary for the excerpt.' }, { t: 'Sample B two', l: U('b') }]);
   const a = await run(regOf(s), feed, emptyState(), NOW - 30 * 60e3);
-  const off = snapOf(regOf(s), a.state);
-  assert.equal(off.items.length, 0, 'by default no credit-requiring source is displayed');
+  const off = snapOf(regOf(s), a.state, { creditRendering: false });
+  assert.equal(off.items.length, 0, 'with the gate closed no credit-requiring source is displayed');
   assert.equal(off.counts.hidden.creditNotRendered, 2); assert.equal(off.sources.length, 0); assert.deepEqual(off.attribution, {});
   const on = snapOf(regOf(s), a.state, { creditRendering: true });
   assert.equal(on.items.length, 1, 'the item with no author is left out');
@@ -282,4 +282,19 @@ test('ATT-7 a byline never stands in for an organisation or the organisation sel
   assert.ok(!('org' in r), 'the byline is not recorded as an organisation');
   assert.equal(creditFor(s, r).credit.by, 'Department for Sample Works');
   assert.equal(r.ownerGroup, s.ownerGroup, 'the owner group still comes from the register');
+});
+
+test('ATT-8 the snapshot default is the production credit gate, and a gate that records no verification cannot be open', async () => {
+  const { productionCreditRendering, productionCreditGate, validateCreditGate } = await import('../src/sources/credit-gate.mjs');
+  HOST = 'wire';
+  const s = mk('wire');
+  const a = await run(regOf(s), rss([{ t: 'Sample A one', l: U('a'), creator: 'Ann Writer' }]), emptyState(), NOW - 30 * 60e3);
+  const dflt = buildSiteSnapshot({ register: regOf(s), state: clone(a.state), taxonomy: TAX, library: LIB, now: NOW, synthetic: false, itemPolicy: P.NO_ITEM_POLICY, signals: R.NO_SIGNAL_MAPPINGS, holds: NO_HOLDS });
+  assert.equal(dflt.items.length, productionCreditRendering() ? 1 : 0, 'with no explicit setting the build follows config/credit-rendering.json');
+  const g = productionCreditGate();
+  if (g.enabled) {
+    assert.match(g.verified.commit, /^[0-9a-f]{40}$/); assert.ok(g.verified.run && g.verified.checks.length >= 1);
+    const stripped = JSON.parse(JSON.stringify(g)); delete stripped.verified;
+    assert.equal(validateCreditGate(stripped).ok, false, 'an enabled gate without its verification record is invalid');
+  }
 });

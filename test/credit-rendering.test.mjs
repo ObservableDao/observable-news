@@ -159,7 +159,7 @@ test('CR-8 the synthetic snapshot credits every attributed item, leaves out the 
   const t2 = clone(snap); const ex = t2.items.find(i => snap.attribution[i.src] && i.excerpt); delete ex.credit.modified;
   assert.ok(validateSnapshot(t2).length > 0);
   // Gate closed: nothing of an attributed source is in the snapshot.
-  const closed = buildSiteSnapshot({ register: W.register, state: emptyState(), taxonomy: TAX, library: LIB, now: NOW, synthetic: true, itemPolicy: P.NO_ITEM_POLICY, signals: R.NO_SIGNAL_MAPPINGS, holds: NO_HOLDS });
+  const closed = buildSiteSnapshot({ register: W.register, state: emptyState(), taxonomy: TAX, library: LIB, now: NOW, synthetic: true, itemPolicy: P.NO_ITEM_POLICY, signals: R.NO_SIGNAL_MAPPINGS, holds: NO_HOLDS, creditRendering: false });
   assert.deepEqual(closed.attribution, {});
   assert.ok(!closed.sources.some(s => ['open-ledger', 'fictional-space-agency'].includes(s.id)));
 });
