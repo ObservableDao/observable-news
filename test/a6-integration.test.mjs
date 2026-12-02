@@ -110,5 +110,5 @@ test('A6-8 the acceptance matrix cites only tests and checks that exist', () => 
       for (const id of m[2].split(',').map(x => x.trim()).filter(Boolean)) assert.ok(titles.get(file).some(t => t === id || t.startsWith(id + ' ')), `${file} has no test ${id}`);
     }
   }
-  for (const needle of ['Not the public launch gate', 'No real collection', 'recorded', 'effective']) assert.ok(doc.includes(needle), `the audit does not say "${needle}"`);
+  for (const needle of ['Not the public launch gate', 'No real collection', 'recorded', 'effective', 'publisher counts', 'Story eligibility', 'Stable group IDs', 'revision handling', 'Neutral editorial wording', 'Skipped and todo tests', 'not a proven cause']) assert.ok(doc.includes(needle), `the audit does not say "${needle}"`);
 });
