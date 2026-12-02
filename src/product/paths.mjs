@@ -79,6 +79,21 @@ export function hasLinkOnPath(p, { platform = process.platform } = {}) {
   return false;
 }
 
+// True when a link or junction appears on the way from `root` (exclusive) down to `p`: the part of the path that lies INSIDE the repository.
+export function hasLinkBelow(root, p, { platform = process.platform } = {}) {
+  const P = pathFor(platform);
+  const rel = P.relative(P.resolve(root), P.resolve(p));
+  if (rel.startsWith('..') || P.isAbsolute(rel)) return true;
+  let cur = P.resolve(root);
+  for (const part of rel.split(P.sep).filter(Boolean)) {
+    cur = P.join(cur, part);
+    const st = lstatOrNull(cur);
+    if (!st) return false;
+    if (st.isSymbolicLink()) return true;
+  }
+  return false;
+}
+
 // Locations that are commonly synchronised to a cloud account by default. Matched on whole path components, case-insensitively.
 const SYNCED = /^(onedrive(\b.*)?|dropbox|icloud ?drive|iclouddrive|google ?drive|googledrive|box sync|documents|desktop|pcloud ?drive|sync)$/i;
 export function syncedLocation(p, platform = process.platform) {

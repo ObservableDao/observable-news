@@ -1,0 +1,37 @@
+name: isolation-windows
+# P1. Runs ONLY the product-isolation tests on a real Windows filesystem (junctions, case-insensitive paths, extended-length and device
+# paths, UNC, alternate data streams, hard links, short names), because simulated Windows path strings do not prove real Windows behaviour.
+# Synthetic temporary homes only: no real Personal home or user data exists on the runner. Read-only: no secrets, no deploy, no schedule.
+on:
+  pull_request:
+    paths:
+      - 'src/product/**'
+      - 'src/ingest/collect.mjs'
+      - 'src/site/snapshot.mjs'
+      - 'site/src/lib/**'
+      - 'test/product-isolation*.test.mjs'
+      - 'config/public-input-manifest.json'
+      - '.github/workflows/isolation-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolation-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Product isolation tests on Windows
+        run: node --test test/product-isolation.test.mjs test/product-isolation-windows.test.mjs

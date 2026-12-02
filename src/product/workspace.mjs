@@ -13,6 +13,7 @@ import nodePath from 'node:path';
 import { validateSnapshot } from '../site/validate.mjs';
 import { requireProduct } from './stamp.mjs';
 import { ContextRefused } from './context.mjs';
+import { sealSnapshot, SEALS } from '../../site/src/lib/boundary.mjs';
 
 export const SNAPSHOT_REL = 'src/data/snapshot.json';
 
@@ -44,9 +45,14 @@ export function prepareBuildWorkspace(ctx, { snapshot, files } = {}) {
     mkdirSync(nodePath.dirname(to), { recursive: true });
     writeFileSync(to, bytes);
   }
+  // The copy's own boundary: it expects a Personal snapshot sealed by the Personal build (the tracked files say Public). The Public tree
+  // is never changed; only this copy.
+  const sealed = sealSnapshot(structuredClone(snapshot), SEALS.personal);
+  const expectedPath = ctx.resolveWrite(nodePath.join(next, 'src/lib/expected-product.json'));
+  writeFileSync(expectedPath, JSON.stringify({ product: 'personal' }) + '\n', { mode: 0o600 });
   const snapPath = ctx.resolveWrite(nodePath.join(next, SNAPSHOT_REL));
   mkdirSync(nodePath.dirname(snapPath), { recursive: true });
-  writeFileSync(snapPath, JSON.stringify(snapshot, null, 1) + '\n', { mode: 0o600 });
+  writeFileSync(snapPath, JSON.stringify(sealed, null, 1) + '\n', { mode: 0o600 });
   rmSync(final, { recursive: true, force: true });
   renameSync(next, final);
   const treeHash = h.digest('hex');

@@ -20,7 +20,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const SRC = ['alpha', 'beta', 'gamma'].map(id => ({ ...W.makeSource(id, id, { type: 'independent-news', label: 'Fictional', sections: ['uk'], excerpt: true }), linkHosts: [] }));
 const REG = { ...W.register, sources: SRC };
 const rec = (id, sourceId, title, o = {}) => ({ id, sourceId, url: `https://${sourceId}.example/${id}`, publishedAt: new Date(NOW - (o.ago ?? 60) * 60_000).toISOString(), groupId: o.group || 'g1', ownerGroup: sourceId, title, ...(o.excerpt ? { excerpt: o.excerpt } : {}), sh: 'abc' });
-const stateOf = (...recs) => ({ version: 1, nextGroupId: 9, items: Object.fromEntries(recs.map(r => [r.id, r])), groups: {}, sources: {}, quarantine: {} });
+const stateOf = (...recs) => ({ product: 'public', version: 1, nextGroupId: 9, items: Object.fromEntries(recs.map(r => [r.id, r])), groups: {}, sources: {}, quarantine: {} });
 const flag = (register, state, o = {}) => flagFigureDifferences({ register, state, itemPolicy: P.NO_ITEM_POLICY, now: NOW, ...o });
 const pair = (a, b, o = {}) => flag(REG, stateOf(rec('x1', 'alpha', a, o.a), rec('x2', 'beta', b, o.b)));
 const flagged = r => r.flags.length === 1;

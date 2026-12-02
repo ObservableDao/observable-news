@@ -4,7 +4,7 @@
 // folder, and initialised by `initPersonalHome` (which writes a marker). Nothing here discovers a home or reads an environment
 // variable that names one.
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, writeFileSync, readFileSync, lstatSync, tmpdir, homedir as osHomedir } from './fs-shim.mjs';
+import { mkdirSync, writeFileSync, readFileSync, lstatSync, readdirSync, tmpdir, homedir as osHomedir } from './fs-shim.mjs';
 import nodePath from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PathRefused, canonicalPath, isInside, hasLinkOnPath, syncedLocation, compareKey } from './paths.mjs';
@@ -25,8 +25,16 @@ export function suggestedPersonalHome({ env = process.env, platform = process.pl
 
 const truthy = v => v !== undefined && v !== '' && v !== '0' && v !== 'false';
 
+// The marker must be an ordinary single-link file made for this purpose: a link or junction, a hard-linked file or anything else is not a
+// marker (it could redirect or alias the home), and a malformed one is not either.
 function readMarker(home) {
-  try { return JSON.parse(readFileSync(nodePath.join(home, HOME_MARKER), 'utf8')); } catch { return null; }
+  const f = nodePath.join(home, HOME_MARKER);
+  try {
+    const st = lstatSync(f);
+    if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1) return null;
+    const m = JSON.parse(readFileSync(f, 'utf8'));
+    return m && m.product === 'personal' && /^[0-9a-f]{24}$/.test(m.homeId || '') ? m : null;
+  } catch { return null; }
 }
 
 // Create a Personal home (an empty directory plus the marker). `harness: true` is for the test harness only: it records that the home
@@ -34,6 +42,9 @@ function readMarker(home) {
 export function initPersonalHome(home, { repoRoot = REPO_ROOT, harness = false, platform = process.platform, allowSynced = false } = {}) {
   const real = checkHomeLocation(home, { repoRoot, platform, allowSynced });
   if (harness && !isInside(real, canonicalPath(tmpdir(), { platform }), platform)) throw new ContextRefused('harness-home-not-temporary');
+  // An existing directory that already holds anything is not adopted: a home starts empty (or absent).
+  let existing = null; try { existing = readdirSync(real); } catch { /* absent */ }
+  if (existing && existing.length) throw new ContextRefused(existing.includes(HOME_MARKER) ? 'home-already-initialised' : 'home-not-empty');
   mkdirSync(real, { recursive: true });
   const marker = nodePath.join(real, HOME_MARKER);
   if (readMarker(real)) throw new ContextRefused('home-already-initialised');
@@ -74,6 +85,8 @@ export function createProductContext({ product = 'public', home, repoRoot = REPO
     if (isInside(target, repo, platform) || compareKey(target, platform) === compareKey(repo, platform)) throw new ContextRefused('write-inside-repository', p);
     if (!isInside(target, real, platform)) throw new ContextRefused('write-outside-home', p);
     if (hasLinkOnPath(p, { platform }) || hasLinkOnPath(target, { platform })) throw new ContextRefused('link-on-write-path', p);
+    // An existing file with other hard links could be written through to somewhere else: refused (as in the A5 output guard).
+    try { const st = lstatSync(target); if (st.isFile() && st.nlink !== 1) throw new ContextRefused('hard-linked-file', p); } catch (e) { if (e instanceof ContextRefused) throw e; }
     return target;
   };
   return Object.freeze({

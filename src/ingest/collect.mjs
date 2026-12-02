@@ -2,7 +2,7 @@
 // confirmed, parse, validate, apply rights, deduplicate, group, prune, snapshot.
 import { parseFeed } from './feed.mjs';
 import { requireStamp } from '../product/stamp.mjs';
-import { trustCollectorOutput } from '../product/collected.mjs';
+import { trustState, isTrustedState, isTrustedRegister } from '../product/collected.mjs';
 import { normaliseItem } from './normalise.mjs';
 import { applyRights } from './rights.mjs';
 import { Grouper, WINDOW_MS } from './group.mjs';
@@ -35,7 +35,7 @@ export function compact(item, groupId, hash, org = null, orgFrom = null, extras 
   return rec;
 }
 
-export const emptyState = (stamp = { product: 'public' }) => ({ ...stamp, version: 1, nextGroupId: 1, items: {}, groups: {}, sources: {}, quarantine: {} });
+export const emptyState = (stamp = { product: 'public' }) => trustState({ ...stamp, version: 1, nextGroupId: 1, items: {}, groups: {}, sources: {}, quarantine: {} }, stamp.product);
 
 async function pool(list, n, fn) {
   const out = new Array(list.length); let i = 0;
@@ -49,8 +49,10 @@ async function pool(list, n, fn) {
 export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy(), signals = productionSignals(), stateTarget = STATE_TARGET_BYTES, holds = productionHolds(), stamp = { product: 'public' } }) {
   // The state must carry exactly the stamp of the product this run is for (defence in depth; see src/product/stamp.mjs). A Public run
   // given Personal state, or the reverse, stops here rather than mixing the two. State written before P1 has no stamp and stays
-  // readable by Public only.
-  requireStamp(state, stamp, 'state', { legacyPublic: true });
+  // readable by Public only, and only when it came through a trusted route (a fresh emptyState(), a previous trusted run, or the intake).
+  const callerRegister = register;
+  const inputTrusted = isTrustedState(state, stamp.product);
+  requireStamp(state, stamp, 'state', { legacyPublic: inputTrusted });
   // Documentary holds (holds.mjs): the live pipeline works from the EFFECTIVE register, in which a held right is pending. Nothing
   // below can see the recorded status of a held right, so a held source is neither fetched nor retained nor shown.
   const heldRights = heldRightCount(register, holds);
@@ -301,6 +303,8 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
   stats.groupsTotal = Object.keys(state.groups).length;
   stats.itemsTotal = Object.keys(state.items).length;
   stats.newGroupsThisRun = grouper.created;
-  trustCollectorOutput(state, stamp.product);
+  // Trust is carried forward, never conferred by the stamp: only trusted input (and, for Public, a register that came through the intake)
+  // gives trusted output. Anything else still runs, but the Public snapshot path will refuse its result.
+  if (inputTrusted && (stamp.product !== 'public' || isTrustedRegister(callerRegister))) trustState(state, stamp.product);
   return { state, stats };
 }

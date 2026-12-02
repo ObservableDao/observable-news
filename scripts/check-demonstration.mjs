@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { checkDemonstration, contactReadiness } from '../src/site/demonstration.mjs';
 import { fixtureSnapshot } from './build-site-data.mjs';
+import { assertSnapshotBoundary } from '../site/src/lib/boundary.mjs';
 
 const args = process.argv.slice(2);
 const jsonAt = args.indexOf('--json');
@@ -15,6 +16,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const config = JSON.parse(readFileSync(`${root}config/demonstration.json`, 'utf8'));
 const register = JSON.parse(readFileSync(`${root}config/sources.json`, 'utf8'));
 const snapshot = JSON.parse(readFileSync(`${root}site/src/data/snapshot.json`, 'utf8'));
+assertSnapshotBoundary(snapshot, 'public');
+delete snapshot.seal;   // the seal is the boundary's, not content: the regenerated snapshot is compared without it
 const regenerated = await fixtureSnapshot({ scale: false });
 const { errors, report } = checkDemonstration({ dir, config, register, snapshot, regenerated, today: new Date().toISOString().slice(0, 10) });
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ ...report, errors }, null, 2));

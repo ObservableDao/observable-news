@@ -16,6 +16,7 @@ import { applyHolds, productionHolds } from '../sources/holds.mjs';
 import { creditFor, attributionOf } from '../sources/attribution.mjs';
 import { productionCreditRendering } from '../sources/credit-gate.mjs';
 import { requireStamp } from '../product/stamp.mjs';
+import { isTrustedState } from '../product/collected.mjs';
 
 // /2 (M2A A2): `publishers` now counts distinct publishing organisations (it counted feeds); groups gain articles, feeds, coverage and byOwner.
 export const SNAPSHOT_SCHEMA = 'observable-site-snapshot/2';
@@ -26,7 +27,7 @@ const mode = list => { const n = new Map(); for (const x of list) if (x) n.set(x
 // never trusted to have been filtered: an item of a policy source is re-decided here from its recorded organisation,
 // and one that cannot be allowed (or has no recorded organisation) is left out whatever state says.
 export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy(), signals = productionSignals(), holds = productionHolds(), creditRendering = productionCreditRendering(), stamp = { product: 'public' } }) {
-  requireStamp(state, stamp, 'state', { legacyPublic: true });
+  requireStamp(state, stamp, 'state', { legacyPublic: isTrustedState(state, stamp.product) });
   // Documentary holds are applied here again, at the last gate, so a held right is never shown whatever the stored state holds.
   register = applyHolds(register, holds);
   const T = loadTaxonomy(taxonomy);

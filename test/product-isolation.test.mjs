@@ -3,9 +3,9 @@
 // forged provenance, a same-named publisher in both products, relabelled Personal data, links and traversal, and the worktree.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, linkSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, relative } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { collect, emptyState } from '../src/ingest/collect.mjs';
@@ -19,7 +19,10 @@ import * as W from '../fixtures/site/world.mjs';
 import { createProductContext, initPersonalHome, personalHomeOf, ContextRefused, HOME_MARKER, REPO_ROOT, suggestedPersonalHome } from '../src/product/context.mjs';
 import { PathRefused, canonicalPath, compareKey, isInside, refuseUnsafeForm, syncedLocation, hasLinkOnPath } from '../src/product/paths.mjs';
 import { requireProduct, requireStamp, StampRefused } from '../src/product/stamp.mjs';
-import { admitPublicInput, loadManifest, refusePersonalPath, InputRefused } from '../src/product/intake.mjs';
+import { admitPublicInput, admitPublicRegister, loadManifest, loadPublicJson, loadPublicModule, verifyDeskBundle, refusePersonalPath, InputRefused } from '../src/product/intake.mjs';
+import { isTrustedState, isTrustedRegister } from '../src/product/collected.mjs';
+import { buildPublicSnapshot } from '../src/product/public-build.mjs';
+import { sealSnapshot, snapshotBoundaryProblems, assertSnapshotBoundary, SEALS } from '../site/src/lib/boundary.mjs';
 import { prepareBuildWorkspace, trackedSiteFiles } from '../src/product/workspace.mjs';
 import { makeKey, signedBundle, validContent, NOW as BNOW } from './helpers.mjs';
 
@@ -100,7 +103,7 @@ test('P1-6 a Personal tool refuses to write inside the repository: directly, thr
   const home = newHome(); const ctx = personal(home);
   assert.doesNotThrow(() => ctx.resolveWrite(join(home, 'state', 'x.json')));
   throwsCode(() => ctx.resolveWrite(join(REPO_ROOT, 'site', 'src', 'data', 'snapshot.json')), ContextRefused, 'write-inside-repository');
-  throwsCode(() => ctx.resolveWrite(join(home, '..', '..', REPO_ROOT.slice(1), 'x.json')), ContextRefused);
+  throwsCode(() => ctx.resolveWrite(join(home, relative(home, join(REPO_ROOT, 'x.json')))), ContextRefused);
   throwsCode(() => ctx.resolveWrite(join(home, 'sub', '..', '..', 'elsewhere.json')), ContextRefused, 'write-outside-home');
   throwsCode(() => ctx.resolveWrite(join(tmpdir(), 'not-the-home.json')), ContextRefused, 'write-outside-home');
   // A link inside the home that points into the repository is followed on the real path and refused.
@@ -137,8 +140,13 @@ test('P1-8 stamps: each loader requires the stamp of its own product; Personal a
   await assert.rejects(() => run({ product: 'public' }, ps, rss([])), e => e instanceof StampRefused);
   await assert.rejects(() => run(a.stamp(), pubState, rss([])), e => e instanceof StampRefused);
   await assert.rejects(() => run(a.stamp(), emptyState(b.stamp()), rss([])), e => e instanceof StampRefused);
-  const legacy = { version: 1, nextGroupId: 1, items: {}, groups: {}, sources: {}, quarantine: {} };   // state written before P1
-  assert.ok((await run({ product: 'public' }, legacy, rss([]))).state);
+  // State written before P1 has no stamp. It is refused when it arrives by any untrusted route; it is read only after the intake loaded it.
+  const legacy = { version: 1, nextGroupId: 1, items: {}, groups: {}, sources: {}, quarantine: {} };
+  await assert.rejects(() => run({ product: 'public' }, legacy, rss([])), e => e instanceof StampRefused && e.code === 'unstamped');
+  const fake = fakeRepo([{ path: 'fixtures/legacy-state.json', route: 'fixture', kind: 'fixture-state' }], { 'fixtures/legacy-state.json': JSON.stringify(legacy) });
+  const loaded = loadPublicJson(fake.ctx, { path: join(fake.dir, 'fixtures/legacy-state.json'), kind: 'fixture-state', route: 'fixture' });
+  assert.equal(isTrustedState(loaded, 'public'), true);
+  assert.ok((await run({ product: 'public' }, loaded, rss([]))).state, 'genuine pre-P1 Public state is still read, within the trusted route');
 });
 
 test('P1-9 snapshots are stamped, and the validator refuses an unstamped or inconsistent stamp', async () => {
@@ -154,95 +162,145 @@ test('P1-9 snapshots are stamped, and the validator refuses an unstamped or inco
 });
 
 // ---- public intake: forged provenance ----------------------------------------------------------------------------------------------
-test('P1-10 the manifest of trusted Public roots is well formed and its malformed forms are refused', () => {
+// A throwaway repository root with its own manifest, for the allow-list and redirection cases.
+function fakeRepo(inputs, files = {}) {
+  const dir = scratch(); mkdirSync(join(dir, 'config'), { recursive: true });
+  writeFileSync(join(dir, 'config/public-input-manifest.json'), JSON.stringify({ version: 2, routes: ['collector', 'desk-bundle', 'fixture', 'config'], inputs }));
+  for (const [f, text] of Object.entries(files)) { mkdirSync(join(dir, f, '..'), { recursive: true }); writeFileSync(join(dir, f), text); }
+  return { dir, ctx: createProductContext({ product: 'public', repoRoot: dir }) };
+}
+const taxonomy = () => loadPublicJson(pub(), { path: join(REPO_ROOT, 'config/taxonomy.json'), kind: 'taxonomy' });
+const library = () => loadPublicJson(pub(), { path: join(REPO_ROOT, 'fixtures/site/library.json'), kind: 'fixture-library', route: 'fixture' });
+const worldModule = () => loadPublicModule(pub(), { path: join(REPO_ROOT, 'fixtures/site/world.mjs'), kind: 'fixture-world' });
+const buildArgs = (register, state) => ({ register, state, taxonomy: taxonomy(), library: library(), now: NOW, synthetic: true, itemPolicy: P.NO_ITEM_POLICY, signals: R.NO_SIGNAL_MAPPINGS });
+
+test('P1-10 the manifest is an explicit allow-list of named files; directory roots, patterns, traversal and absolute paths are refused', () => {
   const m = loadManifest(); assert.deepEqual(m.routes, ['collector', 'desk-bundle', 'fixture', 'config']);
-  assert.ok(m.roots.every(r => !r.path.startsWith('/') && !r.path.includes('..')));
-  const fake = scratch(); mkdirSync(join(fake, 'config'));
-  const put = o => writeFileSync(join(fake, 'config/public-input-manifest.json'), JSON.stringify(o));
-  put({ version: 1, routes: ['collector'], roots: [{ path: '../elsewhere', routes: ['collector'], kinds: ['x'] }] }); throwsCode(() => loadManifest(fake), InputRefused, 'manifest-root-not-relative');
-  put({ version: 1, routes: ['collector'], roots: [{ path: '/abs', routes: ['collector'], kinds: ['x'] }] }); throwsCode(() => loadManifest(fake), InputRefused, 'manifest-root-not-relative');
-  put({ version: 1, routes: ['import-from-personal'], roots: [] }); throwsCode(() => loadManifest(fake), InputRefused, 'manifest-unknown-route');
-  put({ version: 1, routes: ['fixture'], roots: [{ path: 'f', routes: ['config'], kinds: ['x'] }] }); throwsCode(() => loadManifest(fake), InputRefused, 'manifest-root-route');
-  put({ version: 2 }); throwsCode(() => loadManifest(fake), InputRefused, 'manifest-malformed');
+  assert.ok(m.inputs.length > 0 && m.inputs.every(r => !r.path.startsWith('/') && !r.path.includes('..') && !/[*?]/.test(r.path) && /\.(json|mjs)$/.test(r.path)), 'every input is one named file');
+  const bad = o => { const f = scratch(); mkdirSync(join(f, 'config')); writeFileSync(join(f, 'config/public-input-manifest.json'), JSON.stringify(o)); return () => loadManifest(f); };
+  const inp = x => ({ version: 2, routes: ['fixture'], inputs: [{ route: 'fixture', kind: 'k', ...x }] });
+  throwsCode(bad(inp({ path: '../elsewhere.json' })), InputRefused, 'manifest-input-not-an-explicit');
+  throwsCode(bad(inp({ path: '/abs.json' })), InputRefused, 'manifest-input-not-an-explicit');
+  throwsCode(bad(inp({ path: 'fixtures/*.json' })), InputRefused, 'manifest-input-not-an-explicit');
+  throwsCode(bad(inp({ path: 'fixtures/a.json', route: 'collector' })), InputRefused, 'manifest-input-route');
+  throwsCode(bad({ version: 2, routes: ['import-from-personal'], inputs: [] }), InputRefused, 'manifest-unknown-route');
+  throwsCode(bad({ version: 1, routes: [], roots: [] }), InputRefused, 'manifest-malformed');
 });
 
 test('P1-11 FORGED PROVENANCE: a Personal item relabelled "public" that names a registered Public publisher is refused on every route', async () => {
   const ctx = pub();
   const home = newHome(); const pctx = personal(home);
-  // Personal collects a fictional item from "gazette" and the result is persisted in the Personal home.
   const personalRun = await run(pctx.stamp(), emptyState(pctx.stamp()), rss([{ t: `${CANARY} Personal gazette headline`, l: 'https://gazette.example/personal-1' }]));
   writeFileSync(join(home, 'state.json'), JSON.stringify(personalRun.state));
-  // The forger relabels it: product public, no home id, same registered publisher, ordinary Public-looking shape.
   const forged = JSON.parse(readFileSync(join(home, 'state.json'), 'utf8')); forged.product = 'public'; delete forged.homeId;
-  assert.deepEqual(Object.values(forged.items).map(i => i.sourceId), ['gazette'], 'the forged state names the registered publisher');
+  assert.deepEqual(Object.values(forged.items).map(i => i.sourceId), ['gazette']);
   assert.doesNotThrow(() => requireStamp(forged, { product: 'public' }), 'the stamp alone is satisfied, which is why it proves nothing');
-  // collector: it is not an object a Public collect() produced.
-  throwsCode(() => admitPublicInput(ctx, { route: 'collector', artefact: forged }), InputRefused, 'not-produced-by-the-public-collector');
-  // The same state, stamped honestly as Personal, is refused too (the stamp check is separate from the route check).
-  throwsCode(() => admitPublicInput(ctx, { route: 'collector', artefact: personalRun.state }), InputRefused, 'not-produced-by-the-public-collector');
-  // fixture and config routes: the file is not under a trusted root, wherever it is, and one under a Personal home is named as such.
-  for (const route of ['fixture', 'config']) throwsCode(() => admitPublicInput(ctx, { route, kind: 'fixture-state', path: join(home, 'state.json'), artefact: forged }), InputRefused, 'under-a-personal-home');
+  throwsCode(() => admitPublicInput(ctx, { route: 'collector', artefact: forged }), InputRefused, 'not-trusted-public-state');
+  throwsCode(() => admitPublicInput(ctx, { route: 'collector', artefact: personalRun.state }), InputRefused, 'not-trusted-public-state');
+  for (const route of ['fixture', 'config']) {
+    throwsCode(() => admitPublicInput(ctx, { route, kind: 'fixture-state', path: join(home, 'state.json'), artefact: forged }), InputRefused, 'under-a-personal-home');
+    throwsCode(() => loadPublicJson(ctx, { route, kind: 'fixture-state', path: join(home, 'state.json') }), InputRefused, 'under-a-personal-home');
+  }
   const elsewhere = join(scratch(), 'state.json'); writeFileSync(elsewhere, JSON.stringify(forged));
-  throwsCode(() => admitPublicInput(ctx, { route: 'fixture', kind: 'fixture-state', path: elsewhere, artefact: forged }), InputRefused, 'outside-trusted-roots');
-  throwsCode(() => admitPublicInput(ctx, { route: 'config', kind: 'register', path: elsewhere }), InputRefused, 'outside-trusted-roots');
-  // Even a trusted-root path with the wrong kind for that root is refused (config holds registers and policy, not fixture state).
-  throwsCode(() => admitPublicInput(ctx, { route: 'config', kind: 'fixture-state', path: join(REPO_ROOT, 'config/sources.json') }), InputRefused, 'outside-trusted-roots');
-  // desk bundle: an unsigned, mis-signed or unknown-key bundle never verifies, so the route refuses; so does a missing verification.
-  const attacker = makeKey('attacker'); const trusted = makeKey('desk-2026-11');
-  const b = signedBundle(validContent(), attacker, { sequence: 6, basedOn: { sequence: 5, checkpointSha256: 'c'.repeat(64) } });
-  const verdict = acceptBundle({ ...b, trustStore: [trusted.entry], expected: { sequence: 6, basedOn: { sequence: 5, checkpointSha256: 'c'.repeat(64) } }, now: BNOW });
-  assert.equal(verdict.ok, false);
-  throwsCode(() => admitPublicInput(ctx, { route: 'desk-bundle', bundleResult: verdict, artefact: forged }), InputRefused, 'bundle-not-verified');
-  throwsCode(() => admitPublicInput(ctx, { route: 'desk-bundle', artefact: forged }), InputRefused, 'bundle-not-verified');
-  // An invented route is refused, and a Personal context cannot use the Public intake at all.
+  throwsCode(() => admitPublicInput(ctx, { route: 'fixture', kind: 'fixture-state', path: elsewhere, artefact: forged }), InputRefused, 'not-an-allow-listed-input');
+  throwsCode(() => loadPublicJson(ctx, { route: 'config', kind: 'register', path: elsewhere }), InputRefused, 'not-an-allow-listed-input');
+  throwsCode(() => admitPublicInput(ctx, { route: 'config', kind: 'fixture-state', path: join(REPO_ROOT, 'config/sources.json') }), InputRefused, 'not-an-allow-listed-input');
   throwsCode(() => admitPublicInput(ctx, { route: 'personal-import', artefact: forged }), InputRefused, 'unknown-route');
   throwsCode(() => admitPublicInput(pctx, { route: 'collector', artefact: forged }), InputRefused, 'not-a-public-context');
-  // A genuinely produced Public state IS admitted (control), and its stamp is then also checked.
-  const own = (await run({ product: 'public' }, emptyState(), rss([{ t: 'Fictional public headline', l: 'https://gazette.example/public-1' }]))).state;
+  // Controls: genuinely produced Public state, and allow-listed files, are admitted.
+  const own = (await collect({ register: (await worldModule()).register, state: emptyState(), fetchSource: feed(rss([])), now: NOW, itemPolicy: P.NO_ITEM_POLICY, signals: R.NO_SIGNAL_MAPPINGS })).state;
   assert.equal(admitPublicInput(ctx, { route: 'collector', artefact: own }).ok, true);
-  // A trusted root accepts its own kind (control).
   assert.equal(admitPublicInput(ctx, { route: 'config', kind: 'register', path: join(REPO_ROOT, 'config/sources.json') }).ok, true);
   assert.equal(admitPublicInput(ctx, { route: 'fixture', kind: 'fixture-world', path: join(REPO_ROOT, 'fixtures/site/world.mjs') }).ok, true);
 });
 
-test('P1-12 a link inside a trusted root that leads outside it is refused on its real path', () => {
-  const fake = scratch();
-  mkdirSync(join(fake, 'config')); mkdirSync(join(fake, 'fixtures'));
-  writeFileSync(join(fake, 'config/public-input-manifest.json'), JSON.stringify({ version: 1, routes: ['fixture'], roots: [{ path: 'fixtures', routes: ['fixture'], kinds: ['fixture-state'] }] }));
-  const outside = join(scratch(), 'personal-state.json'); writeFileSync(outside, '{}');
-  symlinkSync(outside, join(fake, 'fixtures', 'looks-like-a-fixture.json'));
-  const ctx = createProductContext({ product: 'public', repoRoot: fake });
-  throwsCode(() => admitPublicInput(ctx, { route: 'fixture', kind: 'fixture-state', path: join(fake, 'fixtures', 'looks-like-a-fixture.json') }), InputRefused, 'outside-trusted-roots');
-  writeFileSync(join(fake, 'fixtures', 'real.json'), '{}');
-  assert.equal(admitPublicInput(ctx, { route: 'fixture', kind: 'fixture-state', path: join(fake, 'fixtures', 'real.json') }).ok, true);
+test('P1-12 a link or junction cannot redirect an allow-listed input, or a directory above it; an object must derive from its file', () => {
+  const { dir, ctx } = fakeRepo([{ path: 'fixtures/state.json', route: 'fixture', kind: 'fixture-state' }, { path: 'fixtures/sub/inner.json', route: 'fixture', kind: 'fixture-state' }], { 'fixtures/state.json': '{"version":1}' });
+  const outside = join(scratch(), 'personal-state.json'); writeFileSync(outside, '{"version":1}');
+  const at = f => ({ route: 'fixture', kind: 'fixture-state', path: join(dir, f) });
+  assert.equal(admitPublicInput(ctx, at('fixtures/state.json')).ok, true);
+  // The listed file replaced by a link to a file elsewhere.
+  rmSync(join(dir, 'fixtures/state.json')); symlinkSync(outside, join(dir, 'fixtures/state.json'));
+  throwsCode(() => admitPublicInput(ctx, at('fixtures/state.json')), InputRefused, 'input-redirected-by-a-link');
+  // A directory above the listed file replaced by a junction to a directory elsewhere.
+  const otherDir = scratch(); writeFileSync(join(otherDir, 'inner.json'), '{"version":1}');
+  symlinkSync(otherDir, join(dir, 'fixtures/sub'), 'junction');
+  throwsCode(() => admitPublicInput(ctx, at('fixtures/sub/inner.json')), InputRefused, 'input-redirected-by-a-link');
+  // An in-memory object offered with an allow-listed path must be that file's content.
+  const real = join(REPO_ROOT, 'config/sources.json'), parsed = JSON.parse(readFileSync(real, 'utf8'));
+  assert.equal(admitPublicInput(pub(), { route: 'config', kind: 'register', path: real, artefact: parsed }).ok, true);
+  throwsCode(() => admitPublicInput(pub(), { route: 'config', kind: 'register', path: real, artefact: { sources: [] } }), InputRefused, 'object-not-from-input');
+  throwsCode(() => admitPublicInput(pub(), { route: 'config', kind: 'register', path: real, artefact: { ...parsed, product: 'personal', homeId: 'h' } }), InputRefused, 'object-not-from-input');
+  assert.equal(isTrustedRegister(loadPublicJson(pub(), { path: real, kind: 'register' })), true);
+  assert.equal(isTrustedRegister(parsed), false, 'an object that merely equals the register is not trusted; only the loaded one is');
 });
 
-test('P1-13 SAME PUBLISHER IN BOTH PRODUCTS: neither state, group, count nor snapshot ever holds the other\'s item, even after relabelling', async () => {
+test('P1-13 DESK BUNDLE: only a result that acceptBundle produced, for these exact bytes, admits; a plain {ok:true} or a mismatched payload does not', () => {
+  const ctx = pub(); const desk = makeKey('desk-2026-11'); const HEAD = { sequence: 5, checkpointSha256: 'c'.repeat(64) };
+  const opts = { sequence: 6, basedOn: HEAD }, expected = { sequence: 6, basedOn: HEAD };
+  const input = b => ({ ...b, trustStore: [desk.entry], expected, now: BNOW });
+  const good = verifyDeskBundle(ctx, input(signedBundle(validContent(), desk, opts)));
+  assert.equal(good.ok, true); assert.ok(good.token);
+  assert.equal(admitPublicInput(ctx, { route: 'desk-bundle', bundleToken: good.token, bundleBytes: signedBundle(validContent(), desk, opts).bundleBytes }).ok, true, 'same bytes');
+  // A genuine verification paired with a different payload.
+  const other = validContent(); other.corrections.push({ id: 'x', targetId: 'y', kind: 'correction', text: 'other payload', correctedAt: '2026-11-28T08:00:00Z' });
+  throwsCode(() => admitPublicInput(ctx, { route: 'desk-bundle', bundleToken: good.token, bundleBytes: signedBundle(other, desk, opts).bundleBytes }), InputRefused, 'bundle-not-verified');
+  // Forged success results: a plain object, the old shape, a copy of the real token, nothing.
+  const bytes = signedBundle(validContent(), desk, opts).bundleBytes;
+  for (const t of [{ ok: true }, { ok: true, sequence: 6 }, { ...good.token }, Object.freeze({}), undefined, null, 'ok']) throwsCode(() => admitPublicInput(ctx, { route: 'desk-bundle', bundleToken: t, bundleBytes: bytes }), InputRefused, 'bundle-not-verified');
+  throwsCode(() => admitPublicInput(ctx, { route: 'desk-bundle', bundleResult: { ok: true }, bundleBytes: bytes }), InputRefused, 'bundle-not-verified');
+  // A bundle that fails verification yields no token at all.
+  const bad = verifyDeskBundle(ctx, input(signedBundle(validContent(), makeKey('attacker'), opts)));
+  assert.equal(bad.ok, false); assert.equal(bad.token, undefined);
+  assert.throws(() => verifyDeskBundle(personal(newHome()), input(signedBundle(validContent(), desk, opts))), InputRefused);
+});
+
+test('P1-14 COLLECTOR TRUST: trust comes from trusted input, never from a label. Five contamination routes, all refused at the Public snapshot path', async () => {
+  const ctx = pub(); const W = await worldModule();
   const pctx = personal(newHome());
-  const pubRun = await run({ product: 'public' }, emptyState(), rss([{ t: 'Fictional public story about harbours', l: 'https://gazette.example/pub-1' }]));
-  const perRun = await run(pctx.stamp(), emptyState(pctx.stamp()), rss([{ t: `${CANARY} Personal story about the same harbours`, l: 'https://gazette.example/per-1' }]));
-  const pubText = JSON.stringify(pubRun.state), perText = JSON.stringify(perRun.state);
-  assert.ok(!pubText.includes(CANARY) && !pubText.includes('per-1') && !pubText.includes(pctx.homeId));
-  assert.ok(!perText.includes('pub-1') && !perText.includes('public story'));
-  assert.equal(Object.keys(pubRun.state.items).length, 1); assert.equal(Object.keys(perRun.state.items).length, 1);
-  assert.equal(pubRun.stats.newItems, 1); assert.equal(perRun.stats.newItems, 1);
-  // Group ids are per state, so the same id can exist in both; nothing links them.
-  assert.equal(pubRun.state.product, 'public'); assert.equal(perRun.state.product, 'personal');
-  // Handing one product's state to the other product's builders is refused by stamp; relabelling gets past the stamp and is refused by intake.
-  const reg = { sources: [sameSource()] };
-  const taxonomy = JSON.parse(readFileSync(join(REPO_ROOT, 'config/taxonomy.json'), 'utf8')), library = JSON.parse(readFileSync(join(REPO_ROOT, 'fixtures/site/library.json'), 'utf8'));
-  const build = (state, stamp) => buildSiteSnapshot({ register: reg, state, taxonomy, library, now: NOW, synthetic: true, itemPolicy: P.NO_ITEM_POLICY, signals: R.NO_SIGNAL_MAPPINGS, stamp });
-  assert.throws(() => build(perRun.state, { product: 'public' }), StampRefused);
-  assert.throws(() => build(pubRun.state, pctx.stamp()), StampRefused);
-  const relabelled = structuredClone(perRun.state); relabelled.product = 'public'; delete relabelled.homeId;
-  assert.doesNotThrow(() => build(relabelled, { product: 'public' }), 'the shared builder is satisfied by a stamp');
-  throwsCode(() => admitPublicInput(pub(), { route: 'collector', artefact: relabelled }), InputRefused, 'not-produced-by-the-public-collector');
-  // The Public build script's own state never contains a Personal item either way.
-  const snap = await fixtureSnapshot(); assert.ok(!JSON.stringify(snap).includes(CANARY));
+  const sid = W.register.sources[0].id;
+  const body = txt => rss([{ t: txt, l: `https://${sid}.example/${Math.random().toString(36).slice(2)}` }]);
+  const runW = (state, register = W.register, stamp = { product: 'public' }) => collect({ register, state, fetchSource: feed(body(`${CANARY} Personal story`)), now: NOW, itemPolicy: P.NO_ITEM_POLICY, signals: R.NO_SIGNAL_MAPPINGS, stamp });
+  const refuses = async (state, register = W.register, code = 'not-trusted-public-state') => throwsCode(() => buildPublicSnapshot(ctx, buildArgs(register, state)), InputRefused, code);
+  // Control: Public state from a fresh emptyState() and the trusted register is admitted and builds.
+  const control = (await runW(emptyState())).state;
+  assert.equal(isTrustedState(control, 'public'), true);
+  assert.ok(buildPublicSnapshot(ctx, buildArgs(W.register, control)).product === 'public');
+  // 1 and 2. Personal state relabelled Public (from a publisher present in both products), then passed through collect().
+  const personalState = (await runW(emptyState(pctx.stamp()), W.register, pctx.stamp())).state;
+  const relabelled = JSON.parse(JSON.stringify(personalState)); relabelled.product = 'public'; delete relabelled.homeId;
+  const relabelledOut = (await runW(relabelled)).state;
+  assert.equal(isTrustedState(relabelledOut, 'public'), false, 'collect() did not confer trust on a caller-supplied label');
+  await refuses(relabelledOut);
+  await refuses(relabelled);
+  // 3. A Personal register supplied to a purported Public collection (and a trusted emptyState): output untrusted; register refused.
+  const personalRegister = JSON.parse(JSON.stringify(W.register));
+  const viaPersonalRegister = (await runW(emptyState(), personalRegister)).state;
+  assert.equal(isTrustedState(viaPersonalRegister, 'public'), false);
+  await refuses(viaPersonalRegister, W.register);
+  await refuses(control, personalRegister, 'register-not-from-trusted-input');
+  // 4. Personal state with its product metadata removed to resemble legacy Public state: refused by collect() itself, and at the path.
+  const stripped = JSON.parse(JSON.stringify(personalState)); delete stripped.product; delete stripped.homeId;
+  await assert.rejects(() => runW(stripped), e => e instanceof StampRefused && e.code === 'unstamped');
+  await refuses(stripped);
+  // 5. Personal-derived records inserted into previously trusted mutable state, before collect() and after it.
+  const trusted = (await runW(emptyState())).state;
+  const [pid, prec] = Object.entries(personalState.items)[0];
+  trusted.items[pid] = { ...prec };
+  assert.equal(isTrustedState(trusted, 'public'), false, 'the digest notices a record added after trust was conferred');
+  await refuses(trusted);
+  const again = (await runW(trusted)).state;
+  assert.equal(isTrustedState(again, 'public'), false, 'collect() does not re-trust state it was handed after tampering');
+  await refuses(again);
+  const trusted2 = (await runW(emptyState())).state, rec2 = Object.values(trusted2.items)[0];
+  rec2.title = `${CANARY} edited`;
+  await refuses(trusted2);
+  // The Personal side: Personal state is trusted only for Personal, from its own trusted emptyState().
+  assert.equal(isTrustedState(personalState, 'personal'), true); assert.equal(isTrustedState(personalState, 'public'), false);
 });
 
 // ---- the Public build and tools are unaffected by Personal -------------------------------------------------------------------------
-test('P1-14 the Public snapshot is identical with a populated Personal home present, with the home variable set, and after it is removed', async () => {
+test('P1-15 the Public snapshot is identical with a populated Personal home present, with the home variable set, and after it is removed', async () => {
   const before = JSON.stringify(await fixtureSnapshot());
   const dir = scratch(); const home = newHome(dir); const ctx = personal(home);
   writeFileSync(join(home, 'preferences.json'), JSON.stringify({ ...ctx.stamp(), topics: [CANARY] }));
@@ -256,7 +314,7 @@ test('P1-14 the Public snapshot is identical with a populated Personal home pres
 
 const readinessOf = (extraEnv = {}, args = []) => spawnSync(process.execPath, ['scripts/source-readiness.mjs', '--json', '--as-of', '2026-12-02', ...args], { cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, ...extraEnv } });
 
-test('P1-15 a Personal register cannot widen a Public right: the Public readiness report is the same with a populated home, and Public tools refuse paths under a home', () => {
+test('P1-16 a Personal register cannot widen a Public right: the Public readiness report is the same with a populated home, and Public tools refuse paths under a home', () => {
   const base = readinessOf(); assert.equal(base.status, 0);
   const home = newHome(); const ctx = personal(home);
   // A Personal register that grants everything, for a publisher the Public register holds back.
@@ -273,7 +331,7 @@ test('P1-15 a Personal register cannot widen a Public right: the Public readines
   assert.equal(existsSync(join(home, HOME_MARKER)), true);
 });
 
-test('P1-16 nothing tracked in the repository names a Personal home, its marker or a canary; workflows, scripts and site files never mention one', () => {
+test('P1-17 nothing tracked in the repository names a Personal home, its marker or a canary; workflows, scripts and site files never mention one', () => {
   const tracked = git(['ls-files', '-z', '--cached', '--others', '--exclude-standard']).split('\0').filter(Boolean);
   const canary = /OBS-CANARY-PERSONAL-[0-9a-f]{16}/;
   const mention = /OBSERVABLE_PERSONAL_HOME|\.observable-personal-home|Observable[\\/]+personal\b|LOCALAPPDATA/;
@@ -288,7 +346,7 @@ test('P1-16 nothing tracked in the repository names a Personal home, its marker 
 });
 
 // ---- the Personal build workspace: the worktree is untouched ------------------------------------------------------------------------
-test('P1-17 a synthetic Personal build workspace is made under the home and the repository worktree, including ignored files, is unchanged', async () => {
+test('P1-18 a synthetic Personal build workspace is made under the home and the repository worktree, including ignored files, is unchanged', async () => {
   const home = newHome(); const ctx = personal(home);
   const synth = await fixtureSnapshot();
   const snap = { ...synth, ...ctx.stamp(), items: synth.items.map((it, i) => (i === 0 ? { ...it, title: `Sample: ${CANARY} personal fictional headline` } : it)) };
@@ -299,6 +357,10 @@ test('P1-17 a synthetic Personal build workspace is made under the home and the 
   assert.ok(out.dir.startsWith(ctx.home) && !out.dir.startsWith(REPO_ROOT));
   const copied = readFileSync(join(out.dir, 'src/data/snapshot.json'), 'utf8');
   assert.ok(copied.includes(CANARY) && copied.includes(ctx.homeId));
+  // The copy's own boundary expects Personal and the snapshot is sealed by the Personal build; the tracked tree still says public.
+  assert.deepEqual(JSON.parse(readFileSync(join(out.dir, 'src/lib/expected-product.json'), 'utf8')), { product: 'personal' });
+  assert.deepEqual(snapshotBoundaryProblems(JSON.parse(copied), 'personal'), []);
+  assert.deepEqual(JSON.parse(readFileSync(join(REPO_ROOT, 'site/src/lib/expected-product.json'), 'utf8')), { product: 'public' });
   for (const f of ['astro.config.mjs', 'package.json', 'package-lock.json', 'src/lib/data.ts']) assert.ok(existsSync(join(out.dir, f)), `${f} copied from the tracked tree`);
   assert.ok(!existsSync(join(out.dir, 'node_modules')) && !existsSync(join(out.dir, 'dist')));
   assert.equal(out.files, trackedSiteFiles(REPO_ROOT).length);
@@ -311,7 +373,7 @@ test('P1-17 a synthetic Personal build workspace is made under the home and the 
   assert.equal(again.treeHash, out.treeHash); assert.ok(!existsSync(join(again.dir, 'stray.txt')));
 });
 
-test('P1-18 the workspace refuses a Public context, a Public or foreign snapshot, an invalid snapshot, and a build directory that is a link', async () => {
+test('P1-19 the workspace refuses a Public context, a Public or foreign snapshot, an invalid snapshot, and a build directory that is a link', async () => {
   const synth = await fixtureSnapshot();
   const ctx = personal(newHome()), other = personal(newHome());
   assert.throws(() => prepareBuildWorkspace(pub(), { snapshot: synth }), ContextRefused);
@@ -320,4 +382,59 @@ test('P1-18 the workspace refuses a Public context, a Public or foreign snapshot
   assert.throws(() => prepareBuildWorkspace(ctx, { snapshot: { ...synth, ...ctx.stamp(), schema: 'x' } }), ContextRefused);
   const scratchDir = scratch(); symlinkSync(scratchDir, join(ctx.home, 'build'), 'junction');
   assert.throws(() => prepareBuildWorkspace(ctx, { snapshot: { ...synth, ...ctx.stamp() } }), ContextRefused);
+});
+
+// ---- the final website boundary ---------------------------------------------------------------------------------------------------
+test('P1-20 the site boundary: a Public build refuses a Personal, unstamped, home-bearing, unsealed or altered snapshot; no environment variable changes that', async () => {
+  const base = await fixtureSnapshot();
+  const sealed = () => sealSnapshot(structuredClone(base), SEALS.public);
+  assert.deepEqual(snapshotBoundaryProblems(sealed(), 'public'), []);
+  const has = (snap, re) => assert.match(snapshotBoundaryProblems(snap, 'public').join('|'), re);
+  const pctx = personal(newHome());
+  const personalSnap = sealSnapshot({ ...structuredClone(base), ...pctx.stamp() }, SEALS.personal);
+  has(personalSnap, /is for personal/);
+  const { product, ...unstamped } = sealed(); has(unstamped, /unstamped/);
+  has({ ...sealed(), homeId: 'a'.repeat(24) }, /personal home metadata/);
+  has(base, /not sealed/);                                                                     // never went through the build step
+  has({ ...base, seal: { by: SEALS.personal, digest: 'x' } }, /not sealed by observable-public-build/);
+  const altered = sealed(); altered.items[0].title = 'Sample: changed after sealing'; has(altered, /does not match its content/);
+  const relabelled = { ...personalSnap, product: 'public' }; delete relabelled.homeId; has(relabelled, /not sealed by observable-public-build|does not match/);
+  assert.throws(() => assertSnapshotBoundary(personalSnap, 'public'), /site boundary refused/);
+  assert.throws(() => sealSnapshot({ ...structuredClone(base) }, SEALS.personal), /sealed by/);   // a Public snapshot cannot take the Personal seal
+  assert.match(snapshotBoundaryProblems(sealed(), 'work').join(), /unknown expected product/);
+  // The expected product is a tracked file; no code at the boundary reads the environment.
+  assert.deepEqual(JSON.parse(readFileSync(join(REPO_ROOT, 'site/src/lib/expected-product.json'), 'utf8')), { product: 'public' });
+  for (const f of ['site/src/lib/boundary.mjs', 'site/src/lib/data.ts']) assert.doesNotMatch(readFileSync(join(REPO_ROOT, f), 'utf8'), /process\.env|import\.meta\.env/, `${f} reads no environment`);
+  const data = readFileSync(join(REPO_ROOT, 'site/src/lib/data.ts'), 'utf8');
+  assert.match(data, /assertSnapshotBoundary\(raw, expectedProduct\.product\)/);
+  assert.ok(data.indexOf('assertSnapshotBoundary(raw') < data.indexOf('const S = raw'), 'the boundary runs before the snapshot is used');
+  // The Public writer seals, and every check that reads the built snapshot asserts the boundary.
+  assert.match(readFileSync(join(REPO_ROOT, 'scripts/build-site-data.mjs'), 'utf8'), /sealSnapshot\(snap, 'observable-public-build'\)/);
+  for (const f of ['site/scripts/check-dist.mjs', 'site/scripts/browser-checks.mjs', 'scripts/check-demonstration.mjs']) assert.match(readFileSync(join(REPO_ROOT, f), 'utf8'), /snapshotBoundaryProblems|assertSnapshotBoundary/, `${f} checks the boundary`);
+});
+
+test('P1-21 a home starts empty: unrelated non-empty directories are not adopted; a linked, hard-linked, malformed or foreign marker is not a marker; hard-linked outputs are refused', () => {
+  const dir = scratch();
+  const busy = join(dir, 'busy'); mkdirSync(busy); writeFileSync(join(busy, 'photos.txt'), 'x');
+  throwsCode(() => initPersonalHome(busy, { harness: true }), ContextRefused, 'home-not-empty');
+  const empty = join(dir, 'empty'); mkdirSync(empty);
+  assert.doesNotThrow(() => initPersonalHome(empty, { harness: true }), 'an existing EMPTY directory is accepted');
+  // Markers that are not markers.
+  const marker = JSON.stringify({ product: 'personal', homeId: 'a'.repeat(24), harness: true });
+  const mk = (name, make) => { const h = join(dir, name); mkdirSync(h); make(join(h, HOME_MARKER), h); return h; };
+  const cases = {
+    malformed: mk('m1', f => writeFileSync(f, '{not json')),
+    'wrong product': mk('m2', f => writeFileSync(f, JSON.stringify({ product: 'public', homeId: 'a'.repeat(24) }))),
+    'bad home id': mk('m3', f => writeFileSync(f, JSON.stringify({ product: 'personal', homeId: '../x' }))),
+    'linked marker': mk('m4', (f, h) => { const real = join(dir, 'elsewhere.json'); writeFileSync(real, marker); symlinkSync(real, f); }),
+    'hard-linked marker': mk('m5', (f, h) => { const real = join(dir, 'other-marker.json'); writeFileSync(real, marker); linkSync(real, f); }),
+  };
+  for (const [name, h] of Object.entries(cases)) throwsCode(() => createProductContext({ product: 'personal', home: h }), ContextRefused, 'home-not-initialised');
+  assert.equal(personalHomeOf(cases['linked marker']), null, 'a linked marker does not even make a home as far as Public tools go');
+  // A file in the home with other hard links is not written through.
+  const ctx = personal(newHome());
+  const target = join(ctx.home, 'state.json'), alias = join(ctx.home, 'alias.json');
+  writeFileSync(target, '{}'); linkSync(target, alias);
+  throwsCode(() => ctx.resolveWrite(target), ContextRefused, 'hard-linked-file');
+  assert.doesNotThrow(() => ctx.resolveWrite(join(ctx.home, 'fresh.json')));
 });
