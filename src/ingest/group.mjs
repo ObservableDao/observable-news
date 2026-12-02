@@ -21,7 +21,11 @@ export function simhash(text) {
   const feats = t.length > 1 ? t.slice(0, -1).map((w, i) => w + ' ' + t[i + 1]).concat(t) : t;
   if (!feats.length) return null;
   const v = new Int32Array(64);
-  for (const f of feats) { const h = fnv1a64(f); for (let b = 0; b < 64; b++) v[b] += (h >> BigInt(b)) & 1n ? 1 : -1; }
+  // Same result as testing each bit of the 64-bit hash as a BigInt, but the hash is split once into two 32-bit numbers (this loop dominates the snapshot step).
+  for (const f of feats) {
+    const h = fnv1a64(f), lo = Number(h & 0xffffffffn), hi = Number(h >> 32n);
+    for (let b = 0; b < 32; b++) { v[b] += (lo >>> b) & 1 ? 1 : -1; v[b + 32] += (hi >>> b) & 1 ? 1 : -1; }
+  }
   let out = 0n;
   for (let b = 0; b < 64; b++) if (v[b] > 0) out |= 1n << BigInt(b);
   return out;
