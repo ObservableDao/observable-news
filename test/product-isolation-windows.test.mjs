@@ -19,9 +19,11 @@ const refuses = (fn, Cls, code) => assert.throws(fn, e => e instanceof Cls && (c
 const swapCase = p => [...p].map(c => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())).join('');
 const shortName = p => {
   try {
-    const out = execFileSync('cmd', ['/d', '/c', `for %I in ("${p}") do @echo %~sI`], { encoding: 'utf8' });
-    const line = out.split(/\r?\n/).map(l => l.trim().replace(/^"+|"+$/g, '')).filter(Boolean).pop();
-    return line && /^[A-Za-z]:\\/.test(line) ? line : null;   // anything that is not a plain drive path is treated as "no short name available"
+    // The path travels in an environment variable, so no shell quoting can alter it.
+    const out = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:OBS_P).ShortPath'], { encoding: 'utf8', env: { ...process.env, OBS_P: p } });
+    const line = out.trim().split(/\r?\n/).pop().trim();
+    return /^[A-Za-z]:\\[^:"<>|*?]*$/.test(line) ? line : null;   // anything that is not a plain drive path means "no short name available"
   } catch { return null; }
 };
 
