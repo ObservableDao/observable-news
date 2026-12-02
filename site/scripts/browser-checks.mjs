@@ -33,7 +33,7 @@ const creditStory = (attrGroups.find(g => g.items.some(id => attrIds.has(id) && 
 const creditStoryPath = creditStory ? `/story/${creditStory}/` : null;
 const olderEdition = snap.editions.map(e => e.date).sort().reverse()[1];
 const PAGES = ['/', '/latest/', creditStoryPath, '/uk/', '/world/', '/business/', '/technology/', '/ai/', '/science/', '/space/', leadStory, '/briefing/', olderEdition ? `/briefing/${olderEdition}/` : null,
-  '/explore/', '/search/?q=observatory', '/library/hist-launches/', '/history-impact/', '/history-impact/space/', '/history-impact/ai/', '/history-impact/defence-aerospace/', '/about/', '/about/sources/', '/contact/', '/removal/', '/status/', '/no-such-page/'].filter(Boolean);
+  '/explore/', '/search/?q=observatory', '/library/hist-launches/', '/history-impact/', '/history-impact/space/', '/history-impact/ai/', '/history-impact/defence-aerospace/', '/about/', '/about/sources/', '/contact/', '/removal/', '/corrections/', '/credits/', '/accessibility/', '/privacy/', '/status/', '/no-such-page/'].filter(Boolean);
 const VIEWS = { desktop: { width: 1440, height: 900 }, tablet: { width: 1024, height: 800 }, phone: { width: 390, height: 844 } };
 const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
 
@@ -157,6 +157,83 @@ await check('Pages work without JavaScript', async () => {
     assert(await page.locator('main h1, main h2').count() > 0, `${p} has no headings without JS`);
   }
   await page.goto(BASE + '/#menu'); assert(await page.isVisible('#menu-panel'), 'Menu does not open without JS');
+  await ctx.close();
+});
+
+// ---------- A6 integration: keyboard, targets, search controls, escaping, input validation ----------
+const KEYBOARD_PAGES = ['/', '/search/?q=observatory', '/about/sources/', '/contact/', '/removal/', '/corrections/', creditStoryPath].filter(Boolean);
+for (const view of ['desktop', 'phone']) {
+  for (const path of KEYBOARD_PAGES) {
+    await check(`Keyboard: skip link first, every tab stop visible with a focus indicator, no trap (${path}, ${view})`, async () => {
+      const { ctx, page } = await open(path, view, 'light');
+      const stops = [];
+      for (let i = 0; i < 80; i++) {
+        await page.keyboard.press('Tab');
+        const st = await page.evaluate(() => {
+          const el = document.activeElement; if (!el || el === document.body) return null;
+          const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+          const indicator = (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== 'none');
+          return { tag: el.tagName.toLowerCase(), id: el.id, text: (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30), w: r.width, h: r.height, indicator: !!indicator, path: el.closest('[hidden], [inert]') ? 'hidden' : 'ok' };
+        });
+        if (!st) break;                                   // focus left the page: the browser's own controls, so no trap
+        stops.push(st);
+        if (stops.length > 2 && stops[0].text === st.text && stops.length > 40 && stops.filter(x => x.text === st.text).length > 3) break;
+      }
+      assert(stops.length >= 3, 'fewer than three tab stops');
+      assert(/skip|main/i.test(stops[0].text) || /skip|main/i.test(stops[0].id), `the first tab stop is not the skip link: ${JSON.stringify(stops[0])}`);
+      const bad = stops.filter(x => x.w === 0 || x.h === 0 || x.path === 'hidden');
+      assert(!bad.length, `invisible tab stop: ${JSON.stringify(bad[0])}`);
+      const noInd = stops.filter(x => !x.indicator);
+      assert(!noInd.length, `no focus indicator on ${noInd.length} stop(s), e.g. ${JSON.stringify(noInd[0])}`);
+      // The skip link moves the browser's focus starting point to #main: the next Tab lands inside it (a link to a non-focusable
+      // target does not itself take focus, so the test is where the NEXT stop is).
+      await page.goto(BASE + path); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.keyboard.press('Tab');
+      assert(await page.evaluate(() => { const a = document.activeElement; return !!a && !!document.querySelector('main')?.contains(a); }), 'after the skip link the next tab stop is not inside main');
+      await ctx.close();
+    });
+  }
+}
+await check('Target size: buttons, inputs and selects are at least 24 by 24 CSS pixels on a phone', async () => {
+  const { ctx, page } = await open('/search/?q=observatory', 'phone', 'light');
+  for (const path of ['/', '/search/?q=observatory', '/contact/', '/removal/', creditStoryPath]) {
+    await page.goto(BASE + path);
+    const small = await page.evaluate(() => [...document.querySelectorAll('button, input:not([type=hidden]), select, summary, [role=button]')].filter(e => e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect(); return { n: e.tagName + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ').join('.') : ''), label: (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 30), inside: e.parentElement ? e.parentElement.tagName + '.' + String(e.parentElement.className).slice(0, 40) : '', w: Math.round(r.width), h: Math.round(r.height) }; }).filter(x => x.w < 24 || x.h < 24));
+    assert(!small.length, `${path}: ${JSON.stringify(small)}`);
+  }
+  await ctx.close();
+});
+await check('Search controls: labelled input, submit button, status region, empty and no-result states', async () => {
+  const { ctx, page } = await open('/search/', 'desktop', 'light');
+  assert(await page.locator('label[for=q]').count() === 1 && await page.locator('input#q[type=search]').count() === 1, 'the search input is not labelled');
+  assert(await page.locator('form[role=search] button[type=submit]').count() >= 1, 'no submit button');
+  assert(await page.locator('[data-search-status][role=status]').count() === 1, 'no status region');
+  await page.fill('#q', 'zzqqxxnothingmatches'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /no result|0 result|nothing/i.test(document.querySelector('[data-search-status]').textContent), null, { timeout: 8000 });
+  assert(await page.locator('[data-search-results] li').count() === 0, 'results for a query that matches nothing');
+  await ctx.close();
+});
+await check('Escaping and input validation: a hostile or huge query is shown as text and runs nothing', async () => {
+  const hostile = ['<img src=x onerror="window.__pwn=1">', '"><script>window.__pwn=1</script>', "'; document.title='x'; '", '{{7*7}}', '%00%0d%0a', 'a'.repeat(5000)];
+  for (const q of hostile) {
+    const { ctx, page, msgs } = await open(`/search/?q=${encodeURIComponent(q)}`, 'desktop', 'light');
+    await page.waitForTimeout(400);
+    assert(await page.evaluate(() => window.__pwn === undefined), `query ran script: ${q.slice(0, 40)}`);
+    assert(await page.locator('main img[src="x"], main script').count() === 0, `query created markup: ${q.slice(0, 40)}`);
+    assert(await page.title() !== 'x', 'query changed the title');
+    assert(!msgs.length, `console error for ${q.slice(0, 40)}: ${msgs[0]}`);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `sideways scroll for a ${q.length}-character query`);
+    await ctx.close();
+  }
+});
+await check('Canonical URLs: none is declared on a demonstration build, and every internal link is a clean, trailing-slash path', async () => {
+  const { ctx, page } = await open('/', 'desktop', 'light');
+  for (const path of ['/', '/latest/', creditStoryPath, '/about/', '/contact/']) {
+    await page.goto(BASE + path);
+    const info = await page.evaluate(() => ({ canon: [...document.querySelectorAll('link[rel=canonical]')].map(l => l.href), robots: document.querySelector('meta[name=robots]')?.content || '', bad: [...document.querySelectorAll('a[href^="/"]')].map(a => a.getAttribute('href')).filter(h => !h.startsWith('//') && !/^[^?#]*\/(?:[?#].*)?$/.test(h) && !/\.[a-z0-9]+(?:[?#].*)?$/i.test(h)) }));
+    assert(info.canon.length === 0, `${path} declares a canonical URL on a build with no domain: ${info.canon[0]}`);
+    assert(/noindex/.test(info.robots), `${path} is not noindex`);
+    assert(!info.bad.length, `${path} has an internal link without a trailing slash or file extension: ${info.bad[0]}`);
+  }
   await ctx.close();
 });
 

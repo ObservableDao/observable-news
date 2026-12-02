@@ -187,6 +187,12 @@ The job had never run, so each assumption was checked against the repository (no
 
 What the result can and cannot support. With five pairs, the "p95" is simply the slowest of five runs, an empirical maximum, not a high-confidence estimate of the 95th percentile (that would need on the order of 20 or more runs per tree). The p50 is the median of five. Treat a result near +7% to +10% as indicative and repeat before acting. The budget is never changed by a failed check.
 
+### First cumulative reference result (A6, 2 December 2026)
+
+First run of the `reference` job (run 46809281136, head `5a9ac4d`, five interleaved pairs, full volume): total **p50 +9.2%, p95 +8.7%** against the +10% budget, so it passes with the +7% warning. By stage (p50): snapshot +13.8%, Astro +8.5%, Pagefind +6.3%. The integrity check is timed separately (4.4 s at the pin, 16 to 17 s now, because it checks credit, history and exclusion on every page) and is not in the budget. The budget was not raised. The margin is under 1.3 points, so the next change that adds build time needs to be measured against this reference and offset, or the budget reviewed, before it is merged.
+
+Units, reconciled in A6 without relaxing any threshold: state limits are in MiB (18 MiB target = 18,874,368 bytes, 25 MiB ceiling = 26,214,400 bytes); where this document says "MB" for the 25 limit in the M0 tables above it meant MiB (the harness divides by 2^20). The page budget is decimal kB (80 kB = 80,000 bytes, the smaller reading). `scripts/bench-integration.mjs` also checks the state against 18,000,000 bytes.
+
 Pins: `4ee872cf` (M1 merge), from 1 December 2026.
 
 Limit of the method: the build is compared at full synthetic volume. A change that only affects live collection or the

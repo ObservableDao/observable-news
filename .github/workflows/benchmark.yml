@@ -66,6 +66,29 @@ jobs:
           path: state-budget.json
           retention-days: 30
 
+  # A6: the cumulative collection benchmark at full design volume WITH attribution metadata on every source: collection compute p95
+  # (limit 1.5 s), SimHash comparisons per new item p95 (limit 200), and the state in MiB (18 MiB target, 25 MiB ceiling).
+  # Synthetic and fictional; nothing is fetched. Fails the job if any limit is broken.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Collection with attribution metadata at full volume
+        run: node scripts/bench-integration.mjs --runs 20 --out integration-bench.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: integration-bench
+          path: integration-bench.json
+          retention-days: 30
+
   live:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

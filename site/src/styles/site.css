@@ -368,6 +368,8 @@ body.menu-open { overflow:hidden; }
 .prose ul { padding-left:20px; list-style:disc; display:flex; flex-direction:column; gap:6px; }
 .prose a { color:var(--blu); text-decoration:underline; text-underline-offset:3px; }
 .status-ok { color:var(--ks); } .status-bad { color:var(--vert); }
+/* A reader's own query is echoed in the status line and can be one very long word: it wraps instead of widening the page. */
+[data-search-status], [data-search-results] { overflow-wrap:anywhere; }
 .results li { padding:14px 0; border-bottom:1px solid var(--rule); display:flex; flex-direction:column; gap:4px; }
 mark { background:transparent; color:inherit; font-weight:700; }
 
@@ -464,7 +466,7 @@ html.cmp .comfy-only { display:none; }
 .latest-title { font-size:26px; font-weight:700; }
 .live { gap:6px; font-size:12.5px; font-weight:600; color:var(--vert); }
 .feed-filter { gap:20px; }
-.feed-filter .tab { min-height:40px; margin-bottom:-1px; }
+.feed-filter .tab { min-height:40px; min-width:32px; margin-bottom:-1px; }
 .feed-empty { margin:12px 0; }
 .ai-head, .you-head, .hist-head { margin-top:-6px; }
 .you-head { padding:12px 0 20px; margin-top:0; }
