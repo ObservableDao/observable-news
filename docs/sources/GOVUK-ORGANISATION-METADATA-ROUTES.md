@@ -32,9 +32,11 @@ organisation (a lead or supporting one). Jointly published items carry several o
 returns an item for each organisation attached. Only `primary_publishing_organisation` is documented as a single publishing
 organisation, and only in the Content API schema, and it is empty for content published by other applications. So:
 
-* No route shows **exclusive responsibility**. A4 must treat several associated organisations as "more than one", and an item
-  whose organisations are not all covered by an allowing profile must stay excluded (the narrowest-right rule already used for
-  grouped copies).
+* No route shows **exclusive responsibility**, and association must never be read as publishing responsibility. An item with
+  several associated organisations is not automatically and permanently prohibited: A4 must resolve **every** applicable
+  organisation, and the item may be used only where each one is covered by an allowing profile, under the **narrowest
+  applicable rights** among them (the rule already used for grouped copies). If any organisation is unresolved, unrecognised
+  or not covered, the item stays excluded.
 * A reliable organisation field settles **which profile applies**. It does not grant anything: the rights themselves (OGL v3
   "except where otherwise stated", third-party material, non-OGL items) remain a separate, evidenced decision.
 
@@ -47,15 +49,19 @@ organisation, and only in the Content API schema, and it is empty for content pu
 | **C. Content API, one request per new article** (`links.primary_publishing_organisation`, `links.organisations`) | About one request per new item (a third-party directory puts the feed at roughly 22 items a day; not verified) | The only route whose schema names a single publishing organisation | Per-article requests (batching preferred); rate limit undocumented; public output unverified |
 | **D. Keep the exclusion** | 0 | Nothing GOV.UK is collected, nothing assumed | GOV.UK stays out of the briefing |
 
-Caching and free-tier fit are not a deciding factor for any route: one request per cycle (A), a handful per cycle (B) or a few
-dozen a day (C) are small beside the project's existing collection, and each route would read only new or changed items.
+The request counts above are rough orders of magnitude, **not** a finding that any route fits a free tier or an acceptable
+request budget. That depends on actual scheduling (cycle frequency, retries, backfill) and workload assumptions (items per
+cycle, request size, the undocumented rate limit), none of which has been established or measured. No suitability judgement is
+made here.
 
 ## Recommendation
 
-1. **Do not implement or enable anything now.** GOV.UK stays excluded; **D is the current position.**
-2. **If the project wants to pursue it, A is the only proportionate candidate**, because it is the one batched route, and C
-   is a sample cross-check, not a production design. Neither is established by documentation alone.
-3. **Before any design**, one separately approved, structure-only verification would be needed, written and reviewed the
+1. **Do not implement or enable anything now.** GOV.UK stays excluded; **D is the current position.** Further endpoint
+   inspection and any implementation are deferred to M2B. No new request, integration or approval is authorised.
+2. **Retained as the preferred future research candidate: A (the public Search API)**, because it is the one batched route,
+   with **C (the Content API) as a potential cross-check**, not a production design. The Search API's **unsupported status**
+   and its **unverified metadata semantics** remain material limitations; neither route is established by documentation alone.
+3. **Before any design** (in M2B), one separately approved, structure-only verification would be needed, written and reviewed the
    same way as the Atom inspection (named request list, plan-hash-bound approval, one run, closed report shape, no values):
    whether the batched response carries organisation fields and under what names; whether any item has more than one
    organisation; whether `primary_publishing_organisation` is present; whether `robots.txt` permits the path. That request
