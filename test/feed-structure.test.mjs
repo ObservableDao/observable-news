@@ -85,27 +85,28 @@ test('F6 the plan is exactly two requests (robots.txt, then the one GOV.UK feed)
   assert.notEqual(planInspection({ register: changed }).planHash, plan.planHash);
 });
 
-test('F7 the committed approval is bound to the exact plan, expires, and the plan-only command makes no request', async () => {
+test('F7 the retired approval was bound to the exact plan; the committed file now holds none, so a run refuses, and the plan-only command makes no request', async () => {
   const plan = planInspection({ register: REGISTER });
-  const a = APPROVAL_RAW.approval;
-  assert.ok(a, 'this change records the approval');
-  const ok = loadInspectionApproval(APPROVAL_RAW);
-  assert.deepEqual(ok.errors, []);
+  assert.equal(APPROVAL_RAW.approval, null, 'the one approval is retired (docs/sources/inspection-records/)');
+  const a = APPROVAL_RAW.retired[0].approval;
   assert.equal(a.by, 'Dream');
   assert.equal(a.planHash, '8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b');
+  assert.equal(plan.planHash, a.planHash, 'the plan itself is unchanged');
   assert.deepEqual(a.urls, plan.requests.map(r => r.url), 'exactly the two planned requests');
-  assert.equal(a.urls.length, 2);
-  assert.deepEqual(inspectionPreflight({ approval: ok.approval, plan, now: new Date('2026-12-03T10:00:00Z') }), [], 'valid inside the window');
-  assert.match(inspectionPreflight({ approval: ok.approval, plan, now: new Date('2026-12-01T23:59:59Z') }).join(' '), /not valid until 2026-12-02/);
-  assert.match(inspectionPreflight({ approval: ok.approval, plan, now: new Date('2026-12-05T00:00:00Z') }).join(' '), /expired on 2026-12-04/);
-  // The plan-only command never builds a fetcher, inside the window or outside it.
+  // Only as the retired approval was recorded: bound to the plan and window. It cannot be loaded as an approval again.
+  const ok = loadInspectionApproval({ version: 1, approval: a });
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(inspectionPreflight({ approval: ok.approval, plan, now: new Date('2026-12-03T10:00:00Z') }), [], 'it was valid inside the window');
+  const again = loadInspectionApproval({ version: 1, approval: a, retired: APPROVAL_RAW.retired });
+  assert.equal(again.approval, null); assert.ok(again.errors.some(x => /retired and cannot be used again/.test(x)));
+  assert.deepEqual(loadInspectionApproval({ version: 1, approval: { ...a, id: 'inspect-govuk-atom-2026-12-05' }, retired: APPROVAL_RAW.retired }).errors, [], 'a NEW id is a new approval, and still needs its own review');
+  // The plan-only command never builds a fetcher, and with no approval it would not run on any day.
   for (const day of ['2026-12-01T12:00:00Z', '2026-12-03T10:00:00Z', '2026-12-09T00:00:00Z']) {
     const out = []; const r = await main([], { out: s => out.push(s), now: () => new Date(day), makeFetcher: () => { throw new Error('must not build a fetcher'); } });
     assert.equal(r.requestsMade, 0);
-    assert.equal(r.wouldRunNow, day.startsWith('2026-12-03'));
+    assert.equal(r.wouldRunNow, false);
   }
-  // Outside the window a run is refused before any fetcher is built.
-  await assert.rejects(() => main(['--run', '--out-dir', join(mkdtempSync(join(tmpdir(), 'is-')), 'o')], { now: () => new Date('2026-12-09T00:00:00Z'), makeFetcher: () => { throw new Error('must not build a fetcher'); } }), /expired on 2026-12-04/);
+  await assert.rejects(() => main(['--run', '--out-dir', join(mkdtempSync(join(tmpdir(), 'is-')), 'o')], { now: () => new Date('2026-12-03T10:00:00Z'), makeFetcher: () => { throw new Error('must not build a fetcher'); } }), /no approval is recorded/);
 });
 
 const approvalFor = (plan, over = {}) => ({ id: 'inspect-govuk-2026-12', by: 'Dream', at: '2026-12-01', validFrom: '2026-12-02', validUntil: '2026-12-03', planHash: plan.planHash, urls: plan.requests.map(r => r.url), ...over });
