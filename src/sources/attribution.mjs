@@ -46,6 +46,11 @@ export function attributionProblems(source) {
   return errs;
 }
 
+// Whether a source's attribution requirements are met by the site as built: no block (nothing to render), or a VALID block and the
+// production credit gate (credit-gate.mjs) open. Readiness and the launch gate count a source usable for display only if this holds,
+// so "the recorded rights are confirmed" is never taken to mean "the credit can be shown".
+export const creditRenderable = (source, creditRendering) => !source.attribution || (creditRendering === true && attributionProblems(source).length === 0);
+
 // Whether the item record must carry its author's name: only for a source whose block asks for the item's own author.
 export const needsByline = source => !!(source.attribution && source.attribution.author.required && source.attribution.author.party === 'item-author');
 
@@ -67,4 +72,18 @@ export function creditFor(source, rec, { excerptShown = false } = {}) {
 }
 
 // The block as shown once on the sources page and carried at the top of the snapshot: static for the source, so it is not repeated per item.
-export const attributionOf = source => (source.attribution ? { publisher: source.attribution.publisherCredit, licence: source.attribution.licence, notices: source.attribution.notices, noEndorsement: source.attribution.noEndorsement, original: true, author: source.attribution.author.party === 'designated' ? 'designated' : 'item' } : null);
+export const attributionOf = source => (source.attribution ? { publisher: source.attribution.publisherCredit, licence: source.attribution.licence, notices: source.attribution.notices, noEndorsement: source.attribution.noEndorsement, modification: source.attribution.modification.excerpt, original: true, author: source.attribution.author.party === 'designated' ? 'designated' : 'item' } : null);
+
+// Everything one surface must show with one item, in one shape for every renderer (the M0 page renderer, the feed output, the
+// tests; the Astro site reads the same elements from the snapshot). `ok: false` means the item cannot be credited as the source
+// requires, so a renderer shows nothing of it. A source without an attribution block has nothing extra to show (parts: null).
+// `excerptShown` says whether THIS surface shows the excerpt: the modification label is part of the credit only then.
+export function creditView(source, rec, { excerptShown = false } = {}) {
+  const a = source && source.attribution;
+  if (!a) return { ok: true, parts: null, missing: [] };
+  const cr = creditFor(source, rec, { excerptShown });
+  if (!cr.ok) return { ok: false, parts: null, missing: cr.missing };
+  return { ok: true, missing: [], parts: { by: cr.credit.by ?? null, publisher: a.publisherCredit, url: rec.url, licence: a.licence, notices: [...a.notices], noEndorsement: a.noEndorsement, modified: cr.credit.modified ?? null } };
+}
+// Plain-text form of the same elements (feed output, logs of nothing but names). Never HTML: the caller escapes for its format.
+export const creditText = p => [`${p.by ? `By ${p.by}, ` : ''}${p.publisher}.`, `Original: ${p.url}`, `Licence: ${p.licence.name} (${p.licence.url}).`, ...p.notices, p.noEndorsement, ...(p.modified ? [p.modified] : [])].join(' ');

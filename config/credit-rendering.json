@@ -1,0 +1,5 @@
+{
+  "_comment": "The production credit-rendering gate (src/sources/credit-gate.mjs). false: a source with attribution requirements is hidden from every public surface and is not counted usable by readiness or the launch gate. It may be true only with a `verified` record of the workflow run and commit whose generated output passed the credit checks. It is a gate, not a permission: it never confirms a right, releases a hold or enables collection.",
+  "version": 1,
+  "enabled": false
+}

@@ -1,5 +1,5 @@
 {
-  "_comment": "PROPOSED register correction for NASA, for review; NOT applied to config/sources.json. test/attribution-compliance.test.mjs applies it to a copy and checks that the result validates and that its readiness matches what config/holds.json already does in the live pipeline. If it is merged, remove hold-nasa-text-evidence in the same change (validateHolds rejects a hold on a right the register already records as pending).",
+  "_comment": "APPLIED register correction for NASA (2 December 2026, approved by Dream); kept as the reviewed proposal. test/attribution-compliance.test.mjs applies it to a copy and checks that the result validates and that its readiness matches what config/holds.json already does in the live pipeline. If it is merged, remove hold-nasa-text-evidence in the same change (validateHolds rejects a hold on a right the register already records as pending).",
   "source": "nasa",
   "rights": {
     "fetch": {

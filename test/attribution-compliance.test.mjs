@@ -39,7 +39,7 @@ const U = n => `https://${HOST}.example/${n}`;
 test('HOLD-1 the production holds validate against the production register and are not redundant', () => {
   const v = validateHolds(productionHolds(), REAL);
   assert.deepEqual(v.errors, []);
-  assert.ok(productionHolds().holds.length >= 2);
+  assert.deepEqual(productionHolds().holds.map(h => h.source), ['global-voices'], 'only the Global Voices hold remains; the NASA hold was removed in the same change that narrowed its register rights');
 });
 
 test('HOLD-2 a hold can only narrow: unknown sources, duplicates, redundant holds and unknown fields are rejected', () => {
@@ -49,42 +49,53 @@ test('HOLD-2 a hold can only narrow: unknown sources, duplicates, redundant hold
   assert.match(bad(h => { h.holds.push(clone(h.holds[0])); }), /duplicate-hold-id|right-held-twice/);
   assert.match(bad(h => { h.holds[0].extra = 1; }), /unexpected-field/);
   assert.match(bad(h => { h.holds[0].rights = []; }), /min-items/);
-  assert.match(bad(h => { h.holds[0].rights = ['images']; }), /redundant-hold/);        // the register records images as pending/not-permitted: nothing to hold
+  assert.match(bad(h => { h.holds[0].rights = ['images']; }), /redundant-hold/);        // the register records images as not-permitted: nothing to hold
   assert.match(bad(h => { h.holds[0].kind = 'upgrade'; }), /const|enum|type/);
-  const r = clone(REAL); r.sources.find(s => s.id === 'nasa').rights.headline.status = 'pending'; r.sources.find(s => s.id === 'nasa').rights.headline.basis = 'none';
-  assert.match(validateHolds(productionHolds(), r).errors.join('|'), /redundant-hold.*headline/, 'once the register records a right as pending the hold on it is redundant');
+  const r = clone(REAL); r.sources.find(s => s.id === 'global-voices').rights.fetch.status = 'pending'; r.sources.find(s => s.id === 'global-voices').rights.fetch.basis = 'none';
+  assert.match(validateHolds(productionHolds(), r).errors.join('|'), /redundant-hold.*fetch/, 'once the register records a right as pending the hold on it is redundant');
+  // The retired NASA hold would now be redundant: the register itself records every text right as pending.
+  const nasaHold = { ...clone(base), holds: [{ ...clone(base.holds[0]), id: 'hold-nasa-retired', source: 'nasa', rights: ['fetch', 'analyse', 'group', 'headline', 'excerpt'] }] };
+  assert.match(validateHolds(nasaHold, REAL).errors.join('|'), /redundant-hold/);
 });
 
 test('HOLD-3 applyHolds narrows the held rights only, changes no evidence, mutates nothing and ignores sources a register lacks', () => {
-  const before = JSON.stringify(REAL), eff = applyHolds(REAL, productionHolds());
+  const before = JSON.stringify(REAL);
+  const eff = applyHolds(REAL, productionHolds());
   assert.equal(JSON.stringify(REAL), before);
   const nasa = eff.sources.find(s => s.id === 'nasa'), rec = REAL.sources.find(s => s.id === 'nasa');
-  for (const r of ['fetch', 'analyse', 'group', 'headline', 'excerpt']) { assert.equal(nasa.rights[r].status, 'pending'); assert.equal(rec.rights[r].status, 'confirmed'); }
-  assert.equal(nasa.rights.images.status, rec.rights.images.status);
-  assert.deepEqual(nasa.evidence, rec.evidence, 'evidence is untouched');
-  const gv = eff.sources.find(s => s.id === 'global-voices');
+  assert.deepEqual(nasa, rec, 'NASA is untouched by holds: its narrowing lives in the register');
+  const gv = eff.sources.find(s => s.id === 'global-voices'), gvRec = REAL.sources.find(s => s.id === 'global-voices');
   assert.deepEqual(['fetch', 'excerpt'].map(r => gv.rights[r].status), ['pending', 'pending']);
+  assert.deepEqual(['fetch', 'excerpt'].map(r => gvRec.rights[r].status), ['confirmed', 'confirmed'], 'the record is unchanged');
   assert.equal(gv.rights.headline.status, 'confirmed', 'only the held rights change');
+  assert.deepEqual(gv.evidence, gvRec.evidence, 'evidence is untouched');
   const small = regOf(mk('only-fictional'));
   assert.equal(applyHolds(small, productionHolds()).sources[0], small.sources[0]);
-  for (const r of eff.sources.flatMap(s => Object.entries(s.rights))) assert.ok(['confirmed', 'pending', 'not-permitted'].includes(r[1].status));
-  assert.equal(eff.sources.filter(s => Object.values(s.rights).some(r => r.status === 'confirmed' && !REAL.sources.find(x => x.id === s.id).rights[Object.keys(s.rights).find(k => s.rights[k] === r)] )).length, 0);
+  const rank = { 'not-permitted': 0, pending: 1, confirmed: 2 };
+  for (const e of eff.sources) for (const [k, v] of Object.entries(e.rights)) assert.ok(rank[v.status] <= rank[REAL.sources.find(x => x.id === e.id).rights[k].status], `${e.id}.${k} is never upgraded`);
 });
 
-test('HOLD-4 readiness shows recorded and effective figures side by side and the recorded ones do not move', () => {
-  const base = readiness(REAL, TAX, { asOf: '2026-12-02', itemPolicy: P.productionItemPolicy(), holds: NO_HOLDS });
-  const held = readiness(REAL, TAX, { asOf: '2026-12-02', itemPolicy: P.productionItemPolicy(), holds: productionHolds() });
-  assert.equal(base.effective, null); assert.deepEqual(base.held, []);
+test('HOLD-4 readiness reports recorded, held and effective figures separately; the recorded ones do not move and the effective ones also need renderable credit', () => {
+  const opts = { asOf: '2026-12-02', itemPolicy: P.productionItemPolicy() };
+  const base = readiness(REAL, TAX, { ...opts, holds: NO_HOLDS, creditRendering: true });
+  const held = readiness(REAL, TAX, { ...opts, holds: productionHolds(), creditRendering: true });
+  assert.deepEqual(base.held, []);
   assert.deepEqual(held.counts, base.counts, 'recorded counts are identical with and without holds');
   assert.deepEqual(held.purposes.display.eligible, base.purposes.display.eligible);
   assert.equal(held.held.length, productionHolds().holds.length);
   const e = held.effective;
+  assert.ok(e, 'effective figures are always present');
   assert.ok(e.counts.displayPermitted < base.counts.displayPermitted, 'effective display eligibility is lower');
-  assert.ok(!e.displayEligible.includes('nasa') && !e.displayEligible.includes('global-voices'));
-  assert.ok(base.purposes.display.eligible.includes('nasa') && base.purposes.display.eligible.includes('global-voices'));
+  assert.ok(!e.displayEligible.includes('global-voices') && base.purposes.display.eligible.includes('global-voices'));
   assert.ok(e.independent.displayEligible <= base.independent.displayEligible);
   assert.ok(e.counts.excerptsPermitted < base.counts.excerptsPermitted);
   assert.equal(e.gate.displayEligible, 'not-met');
+  // With credit rendering off (the production gate as committed until the site checks pass) an attributed source is not usable even if its rights are confirmed.
+  const off = readiness(REAL, TAX, { ...opts, holds: NO_HOLDS, creditRendering: false });
+  assert.ok(off.effective, 'effective is present without any hold');
+  assert.ok(off.effective.counts.displayPermitted <= base.counts.displayPermitted);
+  assert.ok(!off.effective.displayEligible.includes('global-voices'));
+  assert.deepEqual(off.counts, base.counts, 'recorded counts do not depend on implementation readiness');
 });
 
 test('HOLD-5 the live pipeline works from the effective register: a held source is not fetched, kept or shown', async () => {
@@ -109,31 +120,30 @@ test('HOLD-5 the live pipeline works from the effective register: a held source 
   assert.equal(withHold.sources.length, 0);
 });
 
-test('HOLD-6 the NASA register proposal validates, only narrows, and matches what the hold does to readiness', () => {
+test('HOLD-6 the NASA narrowing is applied in the register: only text rights narrow, evidence is preserved, and the history record holds the previous entry', () => {
   const patch = json('docs/sources/register-proposals/2026-12-02-nasa-text-rights.patch.json');
-  const patched = clone(REAL), nasa = patched.sources.find(s => s.id === 'nasa');
-  for (const [r, v] of Object.entries(patch.rights)) { assert.equal(v.status, 'pending', `${r} only narrows`); assert.equal(REAL.sources.find(s => s.id === 'nasa').rights[r].status, 'confirmed'); nasa.rights[r] = v; }
-  nasa.conditions = patch.conditions; nasa.summary = patch.summary;
-  assert.deepEqual(validateRegister(patched).errors, []);
+  const nasa = REAL.sources.find(s => s.id === 'nasa');
   assert.deepEqual(Object.keys(patch.rights).sort(), ['analyse', 'excerpt', 'fetch', 'group', 'headline']);
-  assert.ok(!/image|media permission/.test(JSON.stringify(Object.values(patch.rights).map(r => r.status))));
-  // The hold on NASA alone and the patch give the same effective readiness for NASA.
-  const onlyNasa = { ...productionHolds(), holds: productionHolds().holds.filter(h => h.source === 'nasa') };
-  const viaHold = readiness(REAL, TAX, { asOf: '2026-12-02', itemPolicy: P.productionItemPolicy(), holds: onlyNasa }).effective;
-  const viaPatch = readiness(patched, TAX, { asOf: '2026-12-02', itemPolicy: P.productionItemPolicy(), holds: NO_HOLDS });
-  assert.deepEqual(viaPatch.purposes.display.eligible, viaHold.displayEligible);
-  assert.deepEqual(viaPatch.purposes.grouping.eligible, viaHold.groupingEligible);
-  assert.deepEqual(viaPatch.purposes.excerpts.eligible, viaHold.excerptEligible);
-  assert.equal(viaPatch.independent.displayEligible, viaHold.independent.displayEligible);
-  // With the patch applied the hold on NASA is redundant: it must be removed in the same change.
-  assert.match(validateHolds(productionHolds(), patched).errors.join('|'), /redundant-hold.*nasa|redundant-hold/);
+  for (const [r, v] of Object.entries(patch.rights)) { assert.equal(v.status, 'pending'); assert.deepEqual(nasa.rights[r], v, `${r} is as proposed`); }
+  assert.equal(nasa.rights.images.status, 'pending', 'images are not upgraded');
+  assert.equal(nasa.rights.embed.status, 'not-permitted');
+  assert.deepEqual(validateRegister(REAL).errors, []);
+  const hist = readFileSync(new URL('../docs/sources/register-history/nasa-2026-12-02-text-rights-narrowed.md', import.meta.url), 'utf8');
+  const prev = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(hist)[1]);
+  for (const r of Object.keys(patch.rights)) assert.equal(prev.rights[r].status, 'confirmed', `the history record keeps the previous ${r} status`);
+  if (prev.evidence) assert.deepEqual(prev.evidence, nasa.evidence, 'evidence is preserved');
+  assert.ok(JSON.stringify(nasa.evidence).length > 2, 'the historical evidence stays on the record');
+  // Atomic: no hold on NASA remains, and none would be accepted now.
+  assert.ok(!productionHolds().holds.some(h => h.source === 'nasa'));
+  const r = readiness(REAL, TAX, { asOf: '2026-12-02', itemPolicy: P.productionItemPolicy(), holds: productionHolds(), creditRendering: true });
+  assert.ok(!r.purposes.display.eligible.includes('nasa') && !r.purposes.grouping.eligible.includes('nasa') && !r.purposes.excerpts.eligible.includes('nasa'));
 });
 
-test('HOLD-7 the real register records no upgrade: every right is as before this change, and the held ones are recorded as confirmed', () => {
+test('HOLD-7 the real register records no upgrade: Global Voices is as recorded (held in the live pipeline) and NASA text rights are pending', () => {
   for (const id of ['nasa', 'global-voices']) {
     const s = REAL.sources.find(x => x.id === id);
     assert.deepEqual(Object.fromEntries(Object.entries(s.rights).map(([k, v]) => [k, v.status])),
-      id === 'nasa' ? { fetch: 'confirmed', analyse: 'confirmed', group: 'confirmed', headline: 'confirmed', excerpt: 'confirmed', images: 'pending', embed: 'not-permitted' }
+      id === 'nasa' ? { fetch: 'pending', analyse: 'pending', group: 'pending', headline: 'pending', excerpt: 'pending', images: 'pending', embed: 'not-permitted' }
                     : { fetch: 'confirmed', analyse: 'confirmed', group: 'confirmed', headline: 'confirmed', excerpt: 'confirmed', images: 'not-permitted', embed: 'not-permitted' });
   }
   assert.deepEqual(validateRegister(REAL).errors, []);

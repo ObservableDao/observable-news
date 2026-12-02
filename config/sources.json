@@ -1601,29 +1601,29 @@
       ],
       "rights": {
         "fetch": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "News outlets may use NASA content without explicit permission."
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. No other evidence on file for collecting NASA news-release text. Pending until official evidence is found."
         },
         "analyse": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "As above."
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. No evidence on file for analysing news-release text; not inferred from the media guidelines."
         },
         "group": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "As above."
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. No evidence on file for grouping on news-release text; not inferred from the media guidelines."
         },
         "headline": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "As above."
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. A NASA-written headline is the lowest-risk text, but no evidence on file covers it."
         },
         "excerpt": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "As above.",
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. Excerpts may include third-party or contractor text that the feed does not mark, so an excerpt is the highest-risk use.",
           "maxChars": 400
         },
         "images": {
@@ -1638,7 +1638,8 @@
         }
       },
       "conditions": [
-        "Logos are not public domain."
+        "Logos are not public domain.",
+        "NASA-authored text cannot be told from third-party or contractor text in the feed; no text right is read from the media guidelines."
       ],
       "evidence": {
         "termsArchive": {
@@ -1652,10 +1653,10 @@
           "status": "not-requested"
         }
       },
-      "summary": "Guidelines confirmed in the architecture review.",
-      "reviewedBy": "claude-m0-audit",
-      "reviewedAt": "2026-11-28",
-      "nextReviewAt": "2027-05-28",
+      "summary": "Valuable potential institutional source. Text rights pending: the cited guidelines concern media files, not news-release text. Previous record preserved in docs/sources/register-history/. Desk research continues.",
+      "reviewedBy": "claude-attribution-review",
+      "reviewedAt": "2026-12-02",
+      "nextReviewAt": "2027-06-02",
       "operational": {
         "status": "active",
         "checkedAt": "2026-12-01",

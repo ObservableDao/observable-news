@@ -16,7 +16,13 @@ import { isEntryPoint } from '../src/util/entrypoint.mjs';
 import { main } from '../scripts/verify-feeds.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const REGISTER = JSON.parse(readFileSync(new URL('../config/sources.json', import.meta.url), 'utf8'));
+// The first verification plan (23 requests, hash 3b798a60…) was approved and run against the register as it stood on 1 December 2026.
+// NASA's text rights were narrowed to pending on 2 December (docs/sources/register-history/), and the tool correctly no longer plans a
+// NASA feed request against today's register. These tests pin the HISTORICAL plan, so they use the register as it was then: today's
+// register with NASA's previous record restored from the preserved history file. Nothing here reads the narrowing as reversed.
+const NOW_REGISTER = JSON.parse(readFileSync(new URL('../config/sources.json', import.meta.url), 'utf8'));
+const NASA_BEFORE = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(readFileSync(new URL('../docs/sources/register-history/nasa-2026-12-02-text-rights-narrowed.md', import.meta.url), 'utf8'))[1]);
+const REGISTER = { ...NOW_REGISTER, sources: NOW_REGISTER.sources.map(s => (s.id === 'nasa' ? { ...s, ...NASA_BEFORE } : s)) };
 const ALLOW_RAW = JSON.parse(readFileSync(new URL('../config/verification-allowlist.json', import.meta.url), 'utf8'));
 const APPROVAL_RAW = JSON.parse(readFileSync(new URL('../config/verification-approval.json', import.meta.url), 'utf8'));
 const CANARY = 'CANARY-TITLE-MUST-NOT-LEAK';
@@ -328,7 +334,8 @@ test('V12 the command plans by default with no request, and refuses to run witho
 test('V18 an approved run writes one new file, and the same approval cannot run twice', async () => {
   const dir = tmp(); const appr = approvalFor(fullPlan()); const apprFile = join(dir, 'appr.json'); writeFileSync(apprFile, JSON.stringify({ version: 1, approval: appr }));
   const outDir = join(dir, 'results'); const net = fakeNet(allGood()); let said = '';
-  const args = ['--approval', apprFile, '--run', '--out-dir', outDir];
+  const regFile = join(dir, 'register-first-run.json'); writeFileSync(regFile, JSON.stringify(REGISTER));   // the register as at the first run (see the top of this file)
+  const args = ['--register', regFile, '--approval', apprFile, '--run', '--out-dir', outDir];
   const res = await main(args, { makeFetcher: net.makeFetcher, now: () => NOW, repoRoot: ROOT, out: s => { said += s; } });
   assert.equal(net.asked.length, 23); assert.equal(res.requestsMade, 23); assert.equal(res.gateRefusals, 0);
   assert.deepEqual(readdirSync(outDir), ['verify-first-run-2026-12.json']);
@@ -343,7 +350,7 @@ test('V18 an approved run writes one new file, and the same approval cannot run 
   assert.deepEqual(net2.asked, []);
   // a different directory is NOT stopped by the file: this is the documented limit of single-use enforcement
   const net3 = fakeNet(allGood());
-  const again = await main(['--approval', apprFile, '--run', '--out-dir', join(dir, 'elsewhere')], { makeFetcher: net3.makeFetcher, now: () => NOW, repoRoot: ROOT, out: () => {} });
+  const again = await main(['--register', regFile, '--approval', apprFile, '--run', '--out-dir', join(dir, 'elsewhere')], { makeFetcher: net3.makeFetcher, now: () => NOW, repoRoot: ROOT, out: () => {} });
   assert.equal(again.requestsMade, 23, 'enforcement is per output directory only; docs/sources/FEED-VERIFICATION.md says so');
 });
 
@@ -476,4 +483,11 @@ test('V27 production defaults are unchanged: no gate, standard robots handling, 
   const src = readFileSync(new URL('../src/ingest/fetcher.mjs', import.meta.url), 'utf8');
   assert.match(src, /requestGate = null, robotsMode = 'standard'/);
   assert.equal(approvedSelection({ sourceIds: ['a'], pageIds: ['b'] }).sourceIds[0], 'a');
+});
+
+test('V28 against TODAY\'s register the tool no longer plans a NASA feed request: its fetch right is pending, so it is refused', () => {
+  const allow = loadAllowList(ALLOW_RAW);
+  const plan = fullPlan(allow, NOW_REGISTER);
+  assert.ok(plan.refused.some(r => r.id === 'nasa' && /fetch right is pending/.test(r.reason)), 'NASA is refused, not planned');
+  assert.ok(!plan.requests.some(r => /nasa\.gov/.test(r.url) && r.kind === 'feed'), 'no NASA feed request is in the plan');
 });

@@ -126,8 +126,10 @@ export function validateRegister(reg) {
 // verdict (gate is null), because a figure that ignores fetch rights and evidence must not decide launch.
 // The old "strict" option is now the default behaviour and is accepted only for compatibility.
 // itemPolicy (A4): when given, a source under an item policy counts only through profiles that can let items through.
-export function coverage(reg, { operational = false, asOf = today(), recordedOnly = false, itemPolicy = null } = {}) {
-  const ok = s => (recordedOnly ? s.rights.headline.status === 'confirmed' : (itemPolicy ? eligibleWithPolicy(s, GATE_PURPOSE, itemPolicy, asOf) : gateEligible(s))) && (!operational || activityState(s, asOf).active);
+// ready: an optional predicate for IMPLEMENTATION readiness (for example, that a source's required credit can be rendered). It only
+// narrows, and it never applies to the recorded-status figure, which reports evidence alone.
+export function coverage(reg, { operational = false, asOf = today(), recordedOnly = false, itemPolicy = null, ready = null } = {}) {
+  const ok = s => (recordedOnly ? s.rights.headline.status === 'confirmed' : (itemPolicy ? eligibleWithPolicy(s, GATE_PURPOSE, itemPolicy, asOf) : gateEligible(s)) && (!ready || ready(s))) && (!operational || activityState(s, asOf).active);
   const usable = reg.sources.filter(ok);
   const perSection = Object.fromEntries(reg.sections.map(sec => {
     const list = usable.filter(s => s.sections.includes(sec));

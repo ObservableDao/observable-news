@@ -7,6 +7,7 @@ import { readiness, PURPOSES, NOT_RECORDED } from '../src/sources/readiness.mjs'
 import { today } from '../src/sources/coverage-policy.mjs';
 import { productionItemPolicy } from '../src/ingest/item-policy.mjs';
 import { productionHolds, validateHolds, NO_HOLDS } from '../src/sources/holds.mjs';
+import { productionCreditRendering } from '../src/sources/credit-gate.mjs';
 
 const args = process.argv.slice(2);
 const ai = args.indexOf('--as-of');
@@ -20,7 +21,7 @@ const load = p => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
 const holds = args.includes('--no-holds') ? NO_HOLDS : productionHolds();
 const hv = validateHolds(holds, reg);
 if (!hv.ok) { console.error('holds invalid:\n  ' + hv.errors.join('\n  ')); process.exit(1); }
-const r = readiness(reg, load('config/taxonomy.json'), { candidates: load('config/source-candidates.json'), asOf, itemPolicy: productionItemPolicy(), holds });
+const r = readiness(reg, load('config/taxonomy.json'), { candidates: load('config/source-candidates.json'), asOf, itemPolicy: productionItemPolicy(), holds, creditRendering: productionCreditRendering() });
 if (args.includes('--json')) { console.log(JSON.stringify(r, null, 2)); process.exit(0); }
 
 const pad = (s, n) => String(s).padEnd(n), c = r.counts, i = r.independent, P = r.policy;
@@ -62,9 +63,10 @@ if (r.research) {
   if (q.sameOwnerAsRegistered.length) L.push('  same owner as a registered source (would not add an organisation): ' + q.sameOwnerAsRegistered.map(x => `${x.id}=${x.registeredSource}`).join(', '));
 }
 if (r.effective) {
-  const e = r.effective, ce = e.counts;
-  L.push('', 'Documentary holds (config/holds.json): recorded figures above, effective figures below. A hold suspends a recorded right in the live pipeline; it is not a register change and not a permission.');
-  for (const h of r.held) L.push(`  ${h.id}: ${h.source}, held ${h.rights.map(x => `${x.right} (${x.recorded} -> ${x.effective})`).join(', ')}`);
+  const e = r.effective, ce = e.counts, im = r.implementation;
+  L.push('', 'Effective figures (AUTHORITATIVE for launch). Recorded figures above report the evidence; these apply the documentary holds (config/holds.json) AND implementation readiness: a source whose required credit cannot be rendered is not counted usable.');
+  L.push(`  Credit-rendering gate (config/credit-rendering.json): ${im.creditRendering ? 'open' : 'closed'}${im.attributed.length ? `; sources with attribution requirements: ${im.attributed.map(a => `${a.id} (requirements ${a.requirementsValid ? 'valid' : 'INVALID'}, ${a.renderable ? 'renderable' : 'not renderable'})`).join(', ')}` : '; no source has attribution requirements'}`);
+  for (const h of r.held) L.push(`  hold ${h.id}: ${h.source}, held ${h.rights.map(x => `${x.right} (${x.recorded} -> ${x.effective})`).join(', ')}`);
   L.push(`  ${pad('', 58)} recorded   effective`);
   const row = (label, a, b) => L.push(`  ${pad(label, 58)} ${pad(a, 10)} ${b}`);
   row('Fetch + analyse + group + headline confirmed', c.pipelineRightsConfirmed, ce.pipelineRightsConfirmed);
@@ -76,6 +78,8 @@ if (r.effective) {
   row('Independent organisations, display-eligible and active', i.displayEligibleAndActive, e.independent.displayEligibleAndActive);
   row('Launch gate (display-eligible)', r.gate.displayEligible, e.gate.displayEligible);
   row('Launch gate (and active)', r.gate.displayEligibleAndActive, e.gate.displayEligibleAndActive);
+  L.push(`  Authoritative launch gate (effective): ${r.launch.displayEligible}; with an active feed ${r.launch.displayEligibleAndActive}. Independent organisations ${r.launch.independentOrganisations} of ${r.launch.needed} (active ${r.launch.independentOrganisationsActive} of ${r.launch.activeNeeded}).`);
+  L.push('  Effective coverage by section: ' + e.sections.map(x => `${x.section} ${x.rightsConfirmed}/${x.rightsConfirmedAndActive}/${x.independentOwnersConfirmed}`).join('; ') + '   (rights / rights+active / independent owners)');
 }
 L.push('', 'Sources');
 L.push('  ' + [pad('id', 32), pad('type', 17), 'feed', pad('recorded', 9), pad('activity', 24), 'F A G H E I M', 'terms', 'D X G V'].join('  '));

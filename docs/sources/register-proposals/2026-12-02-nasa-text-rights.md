@@ -1,6 +1,6 @@
 # NASA: register correction proposal for text-related rights (2 December 2026)
 
-**Status: proposal for review. `config/sources.json` is not changed by this file.** The machine-readable proposal is `2026-12-02-nasa-text-rights.patch.json`. Until it is reviewed, `config/holds.json` (`hold-nasa-text-evidence`) keeps the same five rights out of the live pipeline, and the readiness report shows the recorded and the effective figures side by side. Nothing is upgraded; NASA stays registered as a valuable potential source; it is not declared prohibited, public domain or free to use. This is not legal advice.
+**Status: APPLIED on 2 December 2026 (approved by Dream). The record is `docs/sources/register-history/nasa-2026-12-02-text-rights-narrowed.md`; this file is kept as the proposal that was reviewed.** It was first written as a proposal (`config/sources.json` unchanged) and the text below is that proposal's wording. The machine-readable proposal is `2026-12-02-nasa-text-rights.patch.json`. Until it is reviewed, `config/holds.json` (`hold-nasa-text-evidence`) keeps the same five rights out of the live pipeline, and the readiness report shows the recorded and the effective figures side by side. Nothing is upgraded; NASA stays registered as a valuable potential source; it is not declared prohibited, public domain or free to use. This is not legal advice.
 
 ## Why
 
