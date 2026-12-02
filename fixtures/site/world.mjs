@@ -194,7 +194,7 @@ const H = {
   'world|specimen-times': [`Sample: Regional trade ministers meet in Beijing as tariff talks resume ${HISTORY_CANARY}`],
   'tech2|trial-tribune': [`Sample: Mobile operators agree to share rural masts ${HISTORY_CANARY}`],
 };
-export const correctionSignals = { version: 1, sources: { 'trial-tribune': [{ id: 'sample-corrections-category', version: 1, field: 'category', values: ['sample-correction'], kind: 'correction', evidence: { ref: 'fixture: fictional mapping, no real publisher', reviewedAt: '2026-11-25' } }] } };
+export const correctionSignals = { version: 1, sources: { 'trial-tribune': [{ id: 'sample-corrections-category', version: 1, purpose: 'display-publisher-mark', field: 'category', values: ['sample-correction'], kind: 'correction', evidence: { ref: 'fixture: fictional mapping, no real publisher', reviewedAt: '2026-11-25' } }] } };
 export function feedItemsAt(stage) {
   const last = STAGES - 1;
   return feedItems().map(it => {

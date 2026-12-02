@@ -1,10 +1,10 @@
 // Canonical URLs, validation and quarantine reasons (architecture: missing title,
 // bad URL, future date, oversized, parse error, licence mismatch).
 import { createHash } from 'node:crypto';
-import { validStated } from './revisions.mjs';
+import { validStated, PUBLICATION_LEAD_MS } from './revisions.mjs';
 
 const TRACKING = /^(utm_[a-z]+|fbclid|gclid|mc_cid|mc_eid|ref|cmpid|ocid)$/i;
-const FUTURE_TOLERANCE_MS = 60 * 60 * 1000;
+const FUTURE_TOLERANCE_MS = PUBLICATION_LEAD_MS;   // one constant: the same hour is the earliest an observed time may precede publication (revisions.mjs)
 
 export function canonicalUrl(raw) {
   let u; try { u = new URL(raw); } catch { return null; }

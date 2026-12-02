@@ -5,7 +5,7 @@
 import { SNAPSHOT_SCHEMA } from './snapshot.mjs';
 import { CAP } from './edition.mjs';
 import { coverageLabel, hasLaterReports } from './wording.mjs';
-import { titleKey } from '../ingest/revisions.mjs';
+import { titleKey, snapshotTimeProblems } from '../ingest/revisions.mjs';
 
 const KINDS = new Set(['definition', 'explainer', 'history', 'bigger-picture', 'ai-evidence', 'context']);
 const host = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
@@ -80,15 +80,18 @@ export function validateSnapshot(snap) {
         if (keys.includes(titleKey(it.title))) E(`item ${it.id}: an earlier headline equals the current one`);
         for (const e of it.rev.earlier) {
           if (!e.t || typeof e.t !== 'string') E(`item ${it.id}: an earlier headline is empty`);
-          if (e.seen !== undefined && !iso(e.seen)) E(`item ${it.id}: an earlier headline has an invalid observed time`);
-          if (e.stated !== undefined && !iso(e.stated)) E(`item ${it.id}: an earlier headline has an invalid publisher time`);
           if (snap.synthetic && !/^sample: /i.test(e.t)) E(`item ${it.id}: synthetic earlier headline without the "Sample:" label`);
         }
       }
     }
-    if (it.seenAt !== undefined && (!s.history || !iso(it.seenAt))) E(`item ${it.id}: observed time without a history right, or invalid`);
-    if (it.stated !== undefined && (!iso(it.stated) || Date.parse(it.stated) <= Date.parse(it.at))) E(`item ${it.id}: publisher-stated time invalid or not after publication`);
-    if (it.corr !== undefined && (!s.signals || !['correction', 'retraction'].includes(it.corr.kind) || !iso(it.corr.seen))) E(`item ${it.id}: correction signal without a reviewed mapping, or malformed`);
+    if (it.rev && it.rev.partial !== undefined && it.rev.partial !== true) E(`item ${it.id}: partial must be true when present`);
+    if (it.rev && it.rev.partial && it.rev.earlier.some(e => e.first)) E(`item ${it.id}: a truncated history claims its oldest retained headline is the first recorded`);
+    if (it.seenAt !== undefined && !s.history) E(`item ${it.id}: observed time without a history right`);
+    if (it.corr !== undefined && (!s.signals || !['correction', 'retraction'].includes(it.corr.kind))) E(`item ${it.id}: correction signal without a reviewed mapping, or malformed`);
+    // The ONE shared timestamp rule, at the build time: publisher times (current and earlier) after publication and not in the
+    // future; observed times (seenAt, earlier seen, correction seen) not before publication less the admission tolerance and
+    // not in the future.
+    for (const p of snapshotTimeProblems(it, Date.parse(snap.generatedAt))) E(`item ${it.id}: ${p}`);
     if (it.img) {
       if (!s.images) E(`item ${it.id}: image without an image right`);
       const L = it.img.licence || {};

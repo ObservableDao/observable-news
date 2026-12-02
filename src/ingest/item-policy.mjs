@@ -26,6 +26,7 @@
 //
 // A source with no entry in the policy is untouched: its source-level rights apply as before.
 import { readFileSync } from 'node:fs';
+import { cleanTimes } from './revisions.mjs';
 // The register's right names. Duplicated here so this module imports nothing from the register (which uses it for
 // eligibility); a test asserts the two lists are identical.
 export const RIGHTS = ['fetch', 'analyse', 'group', 'headline', 'excerpt', 'images', 'embed'];
@@ -272,8 +273,12 @@ export function narrowRecord(rec, rights, history = 'absent') {
   const out = { ...rec };
   // A3: previous titles (and the time each was seen) need the history right; the publisher-stated time and any correction
   // signal need the headline right they are displayed under.
-  if (history !== 'confirmed') { delete out.rev; delete out.ts; }
-  if (rights.headline !== 'confirmed') { delete out.stated; delete out.corr; }
+  if (history !== 'confirmed') { delete out.rev; delete out.ts; delete out.hp; }
+  if (rights.headline !== 'confirmed') delete out.stated;
+  // A correction signal is read from the category field (analysis input) for one reviewed purpose, showing the publisher's own
+  // mark; it therefore needs the headline right it is shown under AND the analyse right the field is read under. A mapping
+  // grants neither (revisions.mjs).
+  if (rights.headline !== 'confirmed' || rights.analyse !== 'confirmed') delete out.corr;
   if (rights.headline !== 'confirmed' && !mayGroup(rights)) delete out.title;
   if (!mayGroup(rights)) delete out.sh;
   if (rights.excerpt !== 'confirmed') delete out.excerpt;
@@ -300,7 +305,10 @@ export function applyDecisionToRecord(state, rec, source, policy, now, allocateG
   let next = narrowRecord(rec, rights, history);
   // A stored correction signal stays only while the reviewed mapping that produced it is still evidenced and current.
   if (next.corr && !signals.supports(next.corr, source.id, now)) delete next.corr;
-  let changed = Object.keys(next).length !== Object.keys(rec).length;
+  // Every stored time is checked again by the one shared rule, whatever an earlier run kept.
+  const cleaned = cleanTimes(next, now);
+  let changed = Object.keys(cleaned).length !== Object.keys(rec).length || cleaned !== next;
+  next = cleaned;
   // The new group id comes from `allocateGroupId` when the caller owns a live grouping index (the collector's Grouper), so
   // that one counter hands out every id in a run; otherwise from the stored counter (the sweep, before any index exists).
   if (rec.sh !== undefined && !mayGroup(rights) && rec.groupId) {

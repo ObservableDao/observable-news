@@ -28,7 +28,7 @@ const has = !!(it.stated || it.seenAt || rev || it.corr);
 <ol class="rev-l">{rev.earlier.map(e => (
 <li><span class="hw" data-pub>“{e.t}”</span> <span class="meta-s">{e.first ? W.firstKept : W.previous}{e.stated ? ` · ${fill(W.publisherTime, { t: when(e.stated) })}` : ''}{e.seen ? ` · ${fill(W.observedTime, { t: when(e.seen) })}` : ''}</span></li>
 ))}</ol>
-{rev.n > rev.earlier.length && <p class="meta-s">{fill(W.trimmed, { n: rev.n })}</p>}
+{rev.partial ? <p class="meta-s">{fill(W.partial, { n: rev.n })}</p> : rev.n > rev.earlier.length && <p class="meta-s">{fill(W.trimmed, { n: rev.n })}</p>}
 </details>
 )}
 </span>

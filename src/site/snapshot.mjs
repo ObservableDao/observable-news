@@ -10,7 +10,7 @@ import { buildEdition } from './edition.mjs';
 import { usableLibrary, definitionsFor, backgroundFor, contextFor, oneThing } from './library.mjs';
 import { londonToUtc, londonDate } from './time.mjs';
 import { decideItem, sourceRightsMap, productionItemPolicy, mayGroup, effectiveHistory, HISTORY_RIGHT } from '../ingest/item-policy.mjs';
-import { productionSignals, titleKey } from '../ingest/revisions.mjs';
+import { productionSignals, titleKey, cleanTimes } from '../ingest/revisions.mjs';
 import { REVISION_WORDING } from './wording.mjs';
 
 // /2 (M2A A2): `publishers` now counts distinct publishing organisations (it counted feeds); groups gain articles, feeds, coverage and byOwner.
@@ -56,17 +56,20 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     const rec = { id: it.id, src: s.id, url: it.url, title: it.title, excerpt, at: it.publishedAt, sec: section, tags, gid: stale ? `u-${it.id}` : it.groupId };
     // A3: what a retained item may carry beyond its current headline, each under its own CURRENT permission, applied here again
     // whatever the stored record holds. Previous titles need the history right (effective only where headline is); the
-    // publisher-stated time needs the headline right; a correction signal needs the headline right AND a reviewed mapping that
-    // still supports it. The observed time is shown only with history.
+    // publisher-stated time needs the headline right; a correction signal needs the headline right AND the analyse right its
+    // category field is read under, AND a reviewed mapping that still supports it. The observed time is shown only with
+    // history. Every time is checked against the BUILD time by the one shared rule (revisions.mjs) first: an invalid or
+    // unsupported time in unswept state is never shown, and a stored correction without a valid observation time is not shown.
     const history = effectiveHistory({ source: s, decision, policy: itemPolicy }) === 'confirmed';
-    if (it.stated && Date.parse(it.stated) > Date.parse(it.publishedAt)) rec.stated = it.stated;
-    if (history && it.rev && Array.isArray(it.rev.recent)) {
-      const cur = titleKey(it.title);
-      const earlier = [it.rev.first, ...it.rev.recent].filter((e, k, a) => e && typeof e.t === 'string' && titleKey(e.t) !== cur && a.findIndex(x => x && titleKey(x.t) === titleKey(e.t)) === k)
-        .map((e, k) => ({ t: e.t, ...(e.seen ? { seen: e.seen } : {}), ...(e.stated ? { stated: e.stated } : {}), first: k === 0 && titleKey(e.t) === titleKey(it.rev.first.t) }));
-      if (earlier.length) { rec.rev = { n: it.rev.n, earlier }; if (it.ts) rec.seenAt = it.ts; }   // the observed time is shown only where the headline has changed
+    const held = cleanTimes(it, now);
+    if (held.stated) rec.stated = held.stated;
+    if (history && held.rev && Array.isArray(held.rev.recent)) {
+      const cur = titleKey(it.title), partial = !!held.rev.partial;
+      const earlier = [held.rev.first, ...held.rev.recent].filter((e, k, a) => e && typeof e.t === 'string' && titleKey(e.t) !== cur && a.findIndex(x => x && titleKey(x.t) === titleKey(e.t)) === k)
+        .map((e, k) => ({ t: e.t, ...(e.seen ? { seen: e.seen } : {}), ...(e.stated ? { stated: e.stated } : {}), first: !partial && k === 0 && titleKey(e.t) === titleKey(held.rev.first.t) }));
+      if (earlier.length) { rec.rev = { n: held.rev.n, earlier, ...(partial ? { partial: true } : {}) }; if (held.ts) rec.seenAt = held.ts; }   // the observed time is shown only where the headline has changed
     }
-    if (it.corr && signals.supports(it.corr, s.id, now)) rec.corr = { kind: it.corr.kind, seen: it.corr.seen };
+    if (held.corr && analysable && signals.supports(held.corr, s.id, now)) rec.corr = { kind: held.corr.kind, seen: held.corr.seen };
     const img = rok('images') ? imageFor(it, s) : null;
     if (img) {
       const L = img.licence || {};

@@ -1,0 +1,12 @@
+{
+  "_comment": "A SUPPLEMENT, not a replacement. docs/grouping/baseline.json is the historical SimHash baseline and is kept byte for byte as recorded. This file records the one field whose expected value changed knowingly when A3 (headline revisions) landed, and why. It changes no grouping metric, threshold, corpus, isolation rule or research acceptance criterion.",
+  "version": 1,
+  "baseline": "docs/grouping/baseline.json",
+  "baselineSha256": "e5a79a35fe60e8d93723a9275509b803bee6d1e9ecfdf52deba62717b801b980",
+  "appliedBy": "A3 (PR #37)",
+  "recordedOn": "2026-12-02",
+  "integrity": { "revisionsShown": 2 },
+  "was": { "integrity.revisionsShown": 0 },
+  "meaning": "A display-integrity improvement, not a grouping-accuracy improvement. The benchmark's two headline revisions at an already-stored URL used to be dropped (the stored headline never followed the publisher); now the stored item's current headline follows the publisher's wording, so both are shown. Which group a revised item belongs to is unchanged: the stored fingerprint and group id stay (test A3-20).",
+  "doesNotChange": ["metrics", "corpus", "determinism", "stability", "thresholds", "group-2 results", "research acceptance contract"]
+}

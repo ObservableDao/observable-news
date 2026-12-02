@@ -75,6 +75,16 @@ export function generatedText(html) {
   return stripPublisherText(html).replace(/<head\b[\s\S]*?<\/head>/i, ' ').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
 }
 
+// A3 (corrections wording): a promise Observable cannot keep. It does not know that a publisher corrected anything, so it never
+// says a correction "appears at the next update". Found only in Observable's own copy, like the retired phrases above.
+export const CORRECTION_PROMISES = [
+  { re: /\b(change|version) appears? (here )?at the next update\b/i, why: 'Observable shows a publisher mark only where a reviewed mapping of the source\'s recorded information supports it, and cannot promise a correction will appear' },
+];
+export function findCorrectionPromises(html) {
+  const text = generatedText(html);
+  return CORRECTION_PROMISES.flatMap(({ re, why }) => { const m = text.match(re); return m ? [{ phrase: m[0], why }] : []; });
+}
+
 export function findRetiredPhrases(html) {
   const text = generatedText(html);
   return RETIRED_PHRASES.flatMap(({ re, why }) => { const m = text.match(re); return m ? [{ phrase: m[0], why }] : []; });
@@ -110,6 +120,7 @@ export const REVISION_WORDING = Object.freeze({
   firstKept: 'First recorded by Observable',
   previous: 'Previous',
   trimmed: '{n} headline changes seen. The first and the most recent earlier headlines are kept; others are not.',
+  partial: '{n} headline changes seen. Some earlier headlines, including the first Observable recorded, were not kept.',
   correction: 'The publisher marks this report as corrected.',
   retraction: 'The publisher marks this report as retracted.',
 });

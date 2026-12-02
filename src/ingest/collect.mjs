@@ -4,10 +4,15 @@ import { parseFeed } from './feed.mjs';
 import { normaliseItem } from './normalise.mjs';
 import { applyRights } from './rights.mjs';
 import { Grouper, WINDOW_MS } from './group.mjs';
-import { decideCopies, sweepState, applyDecisionToRecord, productionItemPolicy, mayGroup, effectiveHistory } from './item-policy.mjs';
-import { applyTitle, newRecordExtras, enforceHistoryBudget, productionSignals } from './revisions.mjs';
+import { decideCopies, sweepState, applyDecisionToRecord, productionItemPolicy, mayGroup, effectiveHistory, narrowRecord } from './item-policy.mjs';
+import { applyTitle, newRecordExtras, enforceHistoryBudget, productionSignals, signalSourceProblems } from './revisions.mjs';
 
-export const STATE_BYTE_LIMIT = 25 * 1024 * 1024;   // the M0 state limit; previous headlines are dropped first if it would be exceeded
+// State size. STATE_BYTE_LIMIT is the hard ceiling (the M0 state limit, 25 MiB) and is never raised. STATE_TARGET_BYTES is the
+// M2 full-volume acceptance target (18 MiB): previous headlines (and, if that is not enough, observed times) are dropped,
+// oldest published first, to stay within it; current data is never dropped to make room for history. If current data alone
+// exceeds the target, stats.stateOverTarget says so (and stateOverCeiling for the hard ceiling); nothing else is dropped.
+export const STATE_BYTE_LIMIT = 25 * 1024 * 1024;
+export const STATE_TARGET_BYTES = 18 * 1024 * 1024;
 export const RETENTION_DAYS = 14;   // M0 benchmark decision: 30 days exceeded the 25 MB state limit
 // The stored record keeps only what later steps need. Text is kept only where a
 // right allows it: the title for display or grouping, the excerpt already cut to
@@ -37,10 +42,12 @@ async function pool(list, n, fn) {
 // fetchSource(source, { etag, lastModified }) → { status: 200|304|error code, body?, etag?, lastModified? }
 // itemPolicy: per-item permissions (item-policy.mjs). The default is the PRODUCTION policy (config/item-policy.json), so a
 // caller that says nothing is protected; only an explicit NO_ITEM_POLICY (tests) applies source-level rights alone.
-export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy(), signals = productionSignals() }) {
+export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy(), signals = productionSignals(), stateTarget = STATE_TARGET_BYTES }) {
   const stats = { feeds: 0, ok: 0, notModified: 0, blocked: 0, failed: 0, parsed: 0, newItems: 0, duplicates: 0, stale: 0, quarantined: 0, groupsCreated: 0, joinedExisting: 0, comparisons: 0, excluded: 0, excludedByReason: {} };
   const oldest = now - retentionDays * 86400_000;
   const sources = register.sources.filter(s => s.rights.fetch.status === 'confirmed');
+  const badMappings = signalSourceProblems(signals, register);
+  if (badMappings.length) throw new Error(badMappings.join('; '));
 
   // Retained items first follow the CURRENT permissions: anything narrowed is stripped, anything withdrawn or no longer
   // decidable is removed, before it can seed grouping, be counted or reach a snapshot.
@@ -105,23 +112,55 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
   // previous wording is kept only under the separate history right (applyTitle). Copies that disagree with one another
   // change nothing, so the order of copies never decides. Group membership is never touched: a title change does not
   // regroup (the stored fingerprint and group id stay).
+  //
+  // What the feed's copies say about a publisher correction mark, for ONE item and ONE source, in exactly one state:
+  //   barred     the item's effective fetch, headline and analyse rights are not all confirmed: the field is not read at all;
+  //   none       every copy was read and none carries a reviewed marker;
+  //   signal     every copy was read and all carry the same one reviewed marker;
+  //   ambiguous  a copy matches more than one mapping (e.g. a correction value and a retraction value): nothing is guessed;
+  //   conflict   the copies of the item disagree with one another.
+  // An item that is NOT in a later feed is none of these: it is simply not looked at, and its retained mark is neither
+  // confirmed nor removed. Absence from a feed never produces, confirms or clears a mark.
+  const mayReadSignal = rights => rights.fetch === 'confirmed' && rights.headline === 'confirmed' && rights.analyse === 'confirmed';
+  const signalOf = (g, rights) => {
+    if (!mayReadSignal(rights)) return { state: 'barred' };
+    const reads = freshOf(g).map(c => signals.read(g.s.id, c.raw.categories, now));
+    if (!reads.length) return { state: 'barred' };
+    if (reads.some(r => r.state === 'ambiguous')) return { state: 'ambiguous' };
+    const one = JSON.stringify(reads[0]);
+    if (reads.some(r => JSON.stringify(r) !== one)) return { state: 'conflict' };
+    return reads[0];
+  };
+  const tally = k => { stats[k] = (stats[k] || 0) + 1; };
+  // The mark a record carries after this listing. An unchanged mark keeps the time Observable first saw it; a changed one (a
+  // different kind, mapping or version) is a new observation with its own time. Anything but a clear, agreed mark removes it.
+  const withSignal = (rec, sig) => {
+    if (sig.state === 'signal') {
+      if (rec.corr && rec.corr.kind === sig.kind && rec.corr.signal === sig.signal && typeof rec.corr.seen === 'string') return rec;
+      tally('signalsSet'); return { ...rec, corr: { kind: sig.kind, signal: sig.signal, seen: nowIso } };
+    }
+    if (sig.state === 'ambiguous') tally('signalsAmbiguous'); else if (sig.state === 'conflict') tally('signalsConflicting');
+    if (!rec.corr) return rec;
+    tally(sig.state === 'none' ? 'signalsCleared' : 'signalsSuppressed');
+    const out = { ...rec }; delete out.corr; return out;
+  };
+  const agreedStated = fresh => {
+    const titles = new Set(fresh.map(c => c.n.item.title)), times = new Set(fresh.map(c => c.n.item.stated || ''));
+    return titles.size === 1 && times.size === 1 ? ([...times][0] || null) : null;
+  };
   const refresh = (rec, g, rights, history) => {
-    if (rec.title === undefined || rights.headline !== 'confirmed') return rec;
+    // Without the headline right nothing display-only is kept (a grouping-only item carries no time or correction field).
+    if (rights.headline !== 'confirmed') return narrowRecord(rec, rights, history);
+    if (rec.title === undefined) return rec;
     const fresh = freshOf(g); if (!fresh.length) return rec;
     let out = rec;
     const titles = new Set(fresh.map(c => c.n.item.title));
-    const times = new Set(fresh.map(c => c.n.item.stated || ''));
     if (titles.size === 1) {
       const before = rec;
-      out = applyTitle(rec, [...titles][0], { now, history, stated: times.size === 1 ? ([...times][0] || null) : null });
+      out = applyTitle(rec, [...titles][0], { now, history, stated: agreedStated(fresh) });
       if (out.title !== before.title) { stats.titleUpdates = (stats.titleUpdates || 0) + 1; if (out.rev && out.rev !== before.rev) stats.revisions = (stats.revisions || 0) + 1; }
     }
-    const reads = fresh.map(c => signals.read(g.s.id, c.raw.categories, now));
-    if (reads.every(r => JSON.stringify(r) === JSON.stringify(reads[0]))) {
-      if (reads[0]) out = { ...out, corr: { ...reads[0], seen: nowIso } };
-      else if (out.corr) { out = { ...out }; delete out.corr; }
-    }
-    return out;
+    return withSignal(out, signalOf(g, rights));
   };
 
   // PASS 1. A URL already stored by the SAME source, under an item policy, is decided again from ALL of that source's copies,
@@ -184,9 +223,12 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
     const groupId = grouper.add(item);
     if (grouper.created > existingGroups) stats.groupsCreated++; else stats.joinedExisting++;
     const history = effectiveHistory({ source: s, decision: v, policy: itemPolicy });
-    const extras = newRecordExtras({ history, stated: n.item.stated || null, now });
-    const fresh = freshOf(g), reads = fresh.map(c => signals.read(s.id, c.raw.categories, now));
-    if (reads[0] && reads.every(r => JSON.stringify(r) === JSON.stringify(reads[0]))) extras.corr = { ...reads[0], seen: nowIso };
+    // Everything beyond the current headline follows the item's EFFECTIVE rights: nothing is built for an item that may only be
+    // grouped. (compact() also refuses extras without a displayable headline; this keeps them from being built at all.)
+    const extras = newRecordExtras({ history, headline: v.rights.headline, stated: agreedStated(freshOf(g)), now });
+    const sig = signalOf(g, v.rights);
+    if (sig.state === 'signal') extras.corr = { kind: sig.kind, signal: sig.signal, seen: nowIso };
+    else if (sig.state === 'ambiguous') tally('signalsAmbiguous'); else if (sig.state === 'conflict') tally('signalsConflicting');
     state.items[item.id] = compact(item, groupId, grouper.lastHash, itemPolicy.sources.has(s.id) ? v.org : null, itemPolicy.sources.has(s.id) ? v.orgFrom : null, extras); stats.newItems++;
   }
   stats.comparisons = grouper.comparisons;
@@ -216,7 +258,15 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
     state.groups[id] = { id, firstSeen: s.firstSeen, lastSeen: s.lastSeen, itemCount: s.itemCount, publishers };
   }
   stats.pruned = pruned;
-  if (Object.values(state.items).some(r => r.rev)) { const dropped = enforceHistoryBudget(state, STATE_BYTE_LIMIT); if (dropped) stats.historyDropped = dropped; }
+  // History is dropped, never current data, to stay within the acceptance target; the hard ceiling is reported, never raised.
+  if (Object.values(state.items).some(r => r.rev || r.ts !== undefined)) {
+    const dropped = enforceHistoryBudget(state, stateTarget);
+    if (dropped) stats.historyDropped = dropped;
+    const bytes = Buffer.byteLength(JSON.stringify(state));
+    stats.stateBytes = bytes;
+    if (bytes > stateTarget) stats.stateOverTarget = true;
+    if (bytes > STATE_BYTE_LIMIT) stats.stateOverCeiling = true;
+  }
   stats.groupsTotal = Object.keys(state.groups).length;
   stats.itemsTotal = Object.keys(state.items).length;
   stats.newGroupsThisRun = grouper.created;

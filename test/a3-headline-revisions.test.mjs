@@ -128,7 +128,7 @@ test('A3-9 a changed URL is a new item; the two are not linked as one article re
 });
 
 // ---------- correction signals ----------
-const MAP = { id: 'fictional-category', version: 1, field: 'category', values: ['fictional-correction'], kind: 'correction', evidence: { ref: 'fixture', reviewedAt: '2026-11-20' } };
+const MAP = { id: 'fictional-category', version: 1, purpose: R.SIGNAL_PURPOSE, field: 'category', values: ['fictional-correction'], kind: 'correction', evidence: { ref: 'fixture', reviewedAt: '2026-11-20' } };
 const SIG = (m = MAP) => R.loadSignals({ version: 1, sources: { hist: [m] } });
 const listing = (cats, t = 'Sample A one') => rss([{ t, l: URL_A, cats }]);
 test('A3-10 a signal appears only from a reviewed mapping, follows the latest listing, and is never inferred', async () => {
@@ -169,17 +169,19 @@ test('A3-11 a stored signal is dropped when its mapping is withdrawn, expired, c
   assert.throws(() => R.loadSignals({ version: 1, sources: { hist: [{ ...MAP, field: 'title' }] } }), /category/);
 });
 
-test('A3-12 two copies that disagree about a signal change nothing, in either order; a copy naming both kinds carries neither', async () => {
+test('A3-12 two copies that disagree about a signal remove a retained one and set none, in either order; a copy naming both kinds carries neither', async () => {
   const sg = R.loadSignals({ version: 1, sources: { hist: [MAP, { ...MAP, id: 'fictional-retraction', values: ['fictional-retraction'], kind: 'retraction' }] } });
   const reg = regOf(hist());
   const a = await step(reg, { hist: listing(['fictional-correction']) }, emptyState(), NOW - 30 * MIN, { signals: sg });
-  const keep = Object.values(a.state.items)[0].corr;
+  assert.ok(Object.values(a.state.items)[0].corr, 'control: the signal was set');
   for (const items of [[{ t: 'Sample A one', l: URL_A, cats: ['fictional-correction'] }, { t: 'Sample A one', l: URL_A, cats: [] }], [{ t: 'Sample A one', l: URL_A, cats: [] }, { t: 'Sample A one', l: URL_A, cats: ['fictional-correction'] }]]) {
     const r = await step(reg, { hist: rss(items) }, clone(a.state), NOW, { signals: sg });
-    assert.deepEqual(Object.values(r.state.items)[0].corr, keep, 'unchanged');
+    assert.ok(!('corr' in Object.values(r.state.items)[0]), 'contradictory current evidence: no label, whichever copy came first');
+    assert.equal(r.stats.signalsSuppressed, 1); assert.equal(r.stats.signalsConflicting, 1);
   }
   const both = await step(reg, { hist: listing(['fictional-correction', 'fictional-retraction']) }, emptyState(), NOW, { signals: sg });
   assert.ok(!('corr' in Object.values(both.state.items)[0]));
+  assert.equal(both.stats.signalsAmbiguous, 1);
 });
 
 test('A3-13 production configuration: no source has a signal mapping, and no source has the history right', () => {
@@ -283,7 +285,7 @@ test('A3-19 snapshot validation rejects previous titles without the right, too m
   assert.match(errs(s => { s.items[0].rev.earlier.push({ ...s.items[0].rev.earlier[0] }); }), /twice/);
   assert.match(errs(s => { s.items[0].rev.earlier[0].t = s.items[0].title; }), /equals the current/);
   assert.match(errs(s => { s.items[0].seenAt = 'yesterday'; }), /observed time/);
-  assert.match(errs(s => { s.items[0].stated = '1999-01-01T00:00:00.000Z'; }), /publisher-stated/);
+  assert.match(errs(s => { s.items[0].stated = '1999-01-01T00:00:00.000Z'; }), /publisher time/);
   assert.match(errs(s => { s.items[0].corr = { kind: 'correction', seen: s.generatedAt }; }), /without a reviewed mapping/);
   assert.match(errs(s => { s.sources[0].history = false; delete s.items[0].rev; s.items[0].seenAt = s.generatedAt; }), /observed time without a history right/);
 });
