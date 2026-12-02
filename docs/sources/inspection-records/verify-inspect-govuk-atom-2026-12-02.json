@@ -1,0 +1,150 @@
+{
+  "tool": "inspect-feed-structure/1",
+  "checkedAt": "2026-12-02",
+  "planHash": "8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b",
+  "source": "gov-uk",
+  "httpStatus": 200,
+  "requestsMade": 2,
+  "outcome": "inspected",
+  "report": {
+    "schema": "feed-structure-report/1",
+    "root": "feed",
+    "entries": 20,
+    "elementPaths": [
+      {
+        "path": "/feed",
+        "count": 1,
+        "attributeNames": {
+          "xml:lang": 1,
+          "xmlns": 1
+        }
+      },
+      {
+        "path": "/feed/author",
+        "count": 1,
+        "attributeNames": {}
+      },
+      {
+        "path": "/feed/author/name",
+        "count": 1,
+        "attributeNames": {}
+      },
+      {
+        "path": "/feed/entry",
+        "count": 20,
+        "attributeNames": {}
+      },
+      {
+        "path": "/feed/entry/id",
+        "count": 20,
+        "attributeNames": {}
+      },
+      {
+        "path": "/feed/entry/link",
+        "count": 20,
+        "attributeNames": {
+          "href": 20,
+          "rel": 20,
+          "type": 20
+        }
+      },
+      {
+        "path": "/feed/entry/summary",
+        "count": 20,
+        "attributeNames": {
+          "type": 20
+        }
+      },
+      {
+        "path": "/feed/entry/title",
+        "count": 20,
+        "attributeNames": {}
+      },
+      {
+        "path": "/feed/entry/updated",
+        "count": 20,
+        "attributeNames": {}
+      },
+      {
+        "path": "/feed/id",
+        "count": 1,
+        "attributeNames": {}
+      },
+      {
+        "path": "/feed/link",
+        "count": 2,
+        "attributeNames": {
+          "href": 2,
+          "rel": 2,
+          "type": 2
+        }
+      },
+      {
+        "path": "/feed/title",
+        "count": 1,
+        "attributeNames": {}
+      },
+      {
+        "path": "/feed/updated",
+        "count": 1,
+        "attributeNames": {}
+      }
+    ],
+    "entryChildPaths": [
+      {
+        "path": "/id",
+        "entriesWith": 20,
+        "entriesWithMoreThanOne": 0,
+        "maxPerEntry": 1
+      },
+      {
+        "path": "/link",
+        "entriesWith": 20,
+        "entriesWithMoreThanOne": 0,
+        "maxPerEntry": 1
+      },
+      {
+        "path": "/summary",
+        "entriesWith": 20,
+        "entriesWithMoreThanOne": 0,
+        "maxPerEntry": 1
+      },
+      {
+        "path": "/title",
+        "entriesWith": 20,
+        "entriesWithMoreThanOne": 0,
+        "maxPerEntry": 1
+      },
+      {
+        "path": "/updated",
+        "entriesWith": 20,
+        "entriesWithMoreThanOne": 0,
+        "maxPerEntry": 1
+      }
+    ],
+    "candidateOrganisationFields": {
+      "author": {
+        "present": false
+      },
+      "category": {
+        "present": false
+      },
+      "contributor": {
+        "present": false
+      },
+      "source": {
+        "present": false
+      },
+      "creator": {
+        "present": false
+      },
+      "publisher": {
+        "present": false
+      }
+    },
+    "candidatesWithMultipleValuesInAnEntry": [],
+    "truncated": false
+  },
+  "notice": "Structure only: names and counts. No value was read into this record. It does not change any permission; a person reviews it.",
+  "approvalId": "inspect-govuk-atom-2026-12-02"
+}

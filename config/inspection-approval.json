@@ -1,17 +1,29 @@
 {
-  "_comment": "Records an approval of ONE structure-only inspection of the GOV.UK Atom feed, bound to the exact plan hash (see docs/sources/GOVUK-ATOM-INSPECTION.md). null means no approval: the tool refuses to run. The approval below takes effect only if this change is merged by Dream; it is valid on the three UTC days stated, for the two requests listed and no others, and is consumed by one run (the result file is named after the approval id, so a second run refuses).",
+  "_comment": "RETIRED. The one approval recorded here (inspect-govuk-atom-2026-12-02, plan hash 8b8a4757...) was used once: Dream ran it by hand on their own Windows computer on 2 December 2026 and supplied the result file, which was validated and preserved (docs/sources/inspection-records/). `approval` is null, so nothing may run. The retired approval is kept below for the record and its id can never be approved again. A further inspection needs a NEW approval with a new id, bound to the plan hash it covers, recorded by a separate reviewed change. No replacement approval is issued. No register or permission change follows from retirement.",
   "version": 1,
-  "approval": {
-    "id": "inspect-govuk-atom-2026-12-02",
-    "by": "Dream",
-    "at": "2026-12-01",
-    "validFrom": "2026-12-02",
-    "validUntil": "2026-12-04",
-    "planHash": "8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b",
-    "urls": [
-      "https://www.gov.uk/robots.txt",
-      "https://www.gov.uk/search/news-and-communications.atom"
-    ],
-    "purpose": "One structure-only inspection of the GOV.UK news Atom feed: element names, attribute names and counts only. No value is read or recorded. It does not change any permission, profile or register entry."
-  }
+  "approval": null,
+  "retired": [
+    {
+      "id": "inspect-govuk-atom-2026-12-02",
+      "retiredOn": "2026-12-02",
+      "reason": "used: one run completed and its result validated",
+      "approval": {
+        "id": "inspect-govuk-atom-2026-12-02",
+        "by": "Dream",
+        "at": "2026-12-01",
+        "validFrom": "2026-12-02",
+        "validUntil": "2026-12-04",
+        "planHash": "8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b",
+        "urls": [
+          "https://www.gov.uk/robots.txt",
+          "https://www.gov.uk/search/news-and-communications.atom"
+        ],
+        "purpose": "One structure-only inspection of the GOV.UK news Atom feed: element names, attribute names and counts only. No value is read or recorded. It does not change any permission, profile or register entry."
+      },
+      "result": {
+        "file": "docs/sources/inspection-records/verify-inspect-govuk-atom-2026-12-02.json",
+        "sha256": "1f317545f8184ae2e2387a2b5a03ecf83d5ad63fc21ce94728a68c5ef3f87605"
+      }
+    }
+  ]
 }

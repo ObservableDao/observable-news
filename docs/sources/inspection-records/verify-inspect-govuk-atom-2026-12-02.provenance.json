@@ -1,0 +1,15 @@
+{
+  "record": "verify-inspect-govuk-atom-2026-12-02.json",
+  "sha256": "1f317545f8184ae2e2387a2b5a03ecf83d5ad63fc21ce94728a68c5ef3f87605",
+  "sha256CheckedBy": "Claude (sandbox), against the checksum Dream stated, on 2 December 2026; they matched. Dream also stated that ChatGPT had independently verified the file; Claude did not see that check and does not rely on it.",
+  "generatedBy": "scripts/inspect-feed-structure.mjs (tool inspect-feed-structure/1) run with --run",
+  "executedBy": "the project owner (Dream), manually, on their own Windows computer. Not run by Claude, not run in CI, not run from the sandbox",
+  "repositoryCommit": "fc0c5773fea534d9e2eea9d17dcfe23fc59ca713 (the merge commit of PR #34, as stated by the owner)",
+  "nodeVersion": "not stated by the owner",
+  "approvalId": "inspect-govuk-atom-2026-12-02",
+  "planHash": "8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b",
+  "planHashRecomputed": "Recomputed offline with planInspection() against config/sources.json at fc0c577: 8b8a4757..., 2 requests (robots.txt, then the Atom feed)",
+  "checkedAt": "2026-12-02",
+  "content": "structure only: element names, attribute names and counts. No title, link, summary, name or other value; validated by src/sources/inspection-record.mjs and read by a person (Claude) before it was committed",
+  "notAnEvidenceArchive": "A structure report is not licensing evidence and does not confirm, renew, narrow or withdraw any permission. It describes one response to one request on one day."
+}
