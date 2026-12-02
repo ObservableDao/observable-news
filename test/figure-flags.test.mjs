@@ -2,7 +2,7 @@
 // text only. The flags are a prompt to look, never a finding; the output holds no publisher text; nothing public can see it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +33,8 @@ test('FIG-1 figures are told apart: percent, percentage points, currencies, coun
   const both = extractFigures('Rates up 0.5 percentage points to 4.75%');
   assert.deepEqual(both.map(f => [f.kind, f.role, f.value]), [['percentage-point', 'change', 0.5], ['percent', 'level', 4.75]]);
   assert.deepEqual([f1('Government to spend £2.5 billion on schools')].map(f => [f.kind, f.unit, f.value]), [['currency', 'GBP', 2.5e9]]);
-  assert.equal(f1('A fine of $12 million').unit, 'USD');
+  assert.equal(f1('A fine of US$12 million').unit, 'USD');
+  assert.deepEqual([f1('A fine of $12 million')].map(f => [f.unit, f.unreliable]), [['DOLLAR?', 'ambiguous-currency']], 'a bare dollar sign names no currency');
   assert.equal(f1('A fine of 12 thousand euros').unit, 'EUR');
   assert.deepEqual([f1('About 300 homes were damaged')].map(f => [f.kind, f.unit, f.qualifier]), [['count', 'home', 'approx']]);
   assert.equal(f1('More than 100 people died').qualifier, 'lower');
@@ -49,7 +50,8 @@ test('FIG-3 ranges and bounds are one figure with an interval', () => {
   const r = f1('Between 10 and 12 per cent of workers');
   assert.deepEqual([r.range, r.value, r.high], [true, 10, 12]);
   const m = f1('Cost of £5-7 million'); assert.deepEqual([m.unit, m.value, m.high], ['GBP', 5e6, 7e6]);
-  assert.deepEqual([f1('12 to 15 thousand dollars')].map(f => [f.unit, f.value, f.high]), [['USD', 12000, 15000]]);
+  assert.deepEqual([f1('12 to 15 thousand US dollars')].map(f => [f.unit, f.value, f.high]), [['USD', 12000, 15000]]);
+  assert.equal(f1('12 to 15 thousand dollars').unreliable, 'ambiguous-currency');
   const iv = x => intervalOf(f1(x));
   assert.ok(iv('About 100 people came').lo < 100 && iv('About 100 people came').hi > 100);
   assert.deepEqual([iv('More than 100 people died').lo, iv('More than 100 people died').hi], [100, Infinity]);
@@ -63,7 +65,7 @@ test('FIG-4 two reports of the same measure with figures that cannot both be the
   assert.equal(f.kind, 'figures-differ'); assert.equal(f.unit, 'percent:percent'); assert.equal(f.role, 'level');
   assert.deepEqual(f.items.map(i => i.id), ['x1', 'x2']);
   assert.match(f.note, /does not say which figure is right/);
-  for (const bad of ['correct', 'wrong', 'error', 'false', 'misreport']) assert.doesNotMatch(JSON.stringify(r), new RegExp(bad, 'i'));
+  for (const bad of ['correct', 'wrong', 'error', 'untrue', 'misreport', 'inaccurate']) assert.doesNotMatch(JSON.stringify(r), new RegExp(bad, 'i'));
 });
 
 test('FIG-5 different numbers alone prove nothing: unlike measures, periods, units and populations abstain', () => {
@@ -150,9 +152,9 @@ test('FIG-10 the output holds no publisher text and nothing beyond ids, numbers,
   assert.equal(r.flags.length, 1);
   const s = JSON.stringify(r);
   for (const w of ['unemployment', 'labour', 'market', 'official', 'across']) assert.doesNotMatch(s.toLowerCase(), new RegExp(w), w);
-  assert.deepEqual(Object.keys(r).sort(), ['abstained', 'flags', 'internal', 'notRead', 'read', 'version']);
+  assert.deepEqual(Object.keys(r).sort(), ['abstained', 'flags', 'generatedAt', 'internal', 'notRead', 'notReadBy', 'read', 'staleAfter', 'version']);
   assert.deepEqual(Object.keys(r.flags[0]).sort(), ['group', 'items', 'kind', 'note', 'role', 'unit']);
-  assert.deepEqual(Object.keys(r.flags[0].items[0]).sort(), ['high', 'id', 'low', 'qualifier', 'source']);
+  assert.deepEqual(Object.keys(r.flags[0].items[0]).sort(), ['high', 'highUnbounded', 'id', 'low', 'lowUnbounded', 'qualifier', 'source']);
   assert.equal(r.internal, true);
 });
 
@@ -199,13 +201,16 @@ test('FIG-14 a snapshot built from state holding flaggable groups is identical w
   assert.equal(after.items.length, 2);
 });
 
-test('FIG-15 the command line prints counts only, writes only where it is allowed, and refuses a published path', () => {
+test('FIG-15 the command line prints counts only, writes only under internal-out/, and refuses a published or outside path', () => {
   const dir = mkdtempSync(join(tmpdir(), 'figs-'));
   const state = join(dir, 'state.json'); writeFileSync(state, JSON.stringify(stateOf(rec('x1', 'alpha', 'Fictional Steelworks plant loses 300 jobs'))));
   const run = out => spawnSync(process.execPath, [join(root, 'internal/figures/cli.mjs'), '--state', state, '--out', out, '--register', join(root, 'config/sources.json')], { cwd: root, encoding: 'utf8' });
-  const ok = run(join(dir, 'flags.json'));
-  assert.equal(ok.status, 0, ok.stderr);
-  assert.match(ok.stdout, /^items read \d+, not read \d+, flags \d+, abstained \d+\n$/);
-  assert.ok(existsSync(join(dir, 'flags.json')));
-  for (const bad of ['site/public/x.json', 'src/x.json', 'docs/x.json', 'dist/x.json', 'config/x.json']) { const r = run(join(root, bad)); assert.equal(r.status, 2, bad); assert.ok(!existsSync(join(root, bad)), bad); }
+  const made = !existsSync(join(root, 'internal-out')), name = `internal-out/fig15-${process.pid}.json`;
+  try {
+    const ok = run(name);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /^items read \d+, not read \d+, flags \d+, abstained \d+\n$/);
+    assert.ok(existsSync(join(root, name)));
+  } finally { rmSync(join(root, name), { force: true }); if (made) rmSync(join(root, 'internal-out'), { recursive: true, force: true }); }
+  for (const bad of [join(dir, 'flags.json'), 'site/public/x.json', 'src/x.json', 'docs/x.json', 'dist/x.json', 'config/x.json']) { const r = run(bad); assert.equal(r.status, 2, bad); assert.ok(!existsSync(join(root, bad)) && !existsSync(bad), bad); }
 });

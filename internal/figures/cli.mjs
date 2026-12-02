@@ -1,32 +1,46 @@
 // INTERNAL. Prints editorial-assistance flags for figures that appear to differ between reports of one story.
-// Usage: node internal/figures/cli.mjs --state <state.json> [--register config/sources.json] [--out internal-out/figure-flags.json]
+// Usage: node internal/figures/cli.mjs --state <state.json> [--register config/sources.json] [--out internal-out/figure-flags.json] [--now <iso>]
+//        node internal/figures/cli.mjs --withdraw [--out internal-out/figure-flags.json]      (remove a report and stop)
 //
-// Local use only: not run by any workflow, and it writes only under a directory that is not published. Standard output carries
-// COUNTS only (never a flag, an item or any text), so nothing sensitive reaches a log. The output file holds item ids,
-// normalised numbers, unit kinds and reason codes: no publisher text. Nothing is fetched and nothing is changed.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { dirname, resolve, relative, sep } from 'node:path';
+// Local use only: not run by any workflow. Order of work, each step stopping the run if it fails:
+//   1. the destination is checked as it is on disk (internal-out/ only, git-ignored, no link, ordinary file);
+//   2. any earlier report there is removed, so a run that stops leaves no stale report;
+//   3. the effective permissions (register + documentary holds + item policy) are loaded; if any is missing, invalid or cannot be
+//      applied the run STOPS here, before the state file is opened;
+//   4. only then is the state read, and only items whose effective rights allow it are analysed.
+// Standard output and standard error carry COUNTS and reason CODES only (never a flag, an item, a number from a report or any
+// text from a file), so nothing sensitive reaches a log, and the output file holds item ids, normalised numbers, unit kinds and
+// reason codes, no publisher text. Nothing is fetched and nothing is changed except that one report.
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { flagFigureDifferences } from './figures.mjs';
-import { validateRegister } from '../../src/sources/register.mjs';
-import { productionItemPolicy } from '../../src/ingest/item-policy.mjs';
+import { loadEffectivePermissions, PermissionsUnavailable } from './permissions.mjs';
+import { resolveDestination, removeReport, writeReport, OutputRefused } from './output.mjs';
 
-const { values } = parseArgs({ options: { state: { type: 'string' }, register: { type: 'string', default: 'config/sources.json' }, out: { type: 'string', default: 'internal-out/figure-flags.json' }, now: { type: 'string' } } });
-if (!values.state) { console.error('--state is required'); process.exit(2); }
-const out = resolve(values.out), root = resolve('.');
-// A flag file is never written into anything built, published or indexed: inside the repository only under internal-out/, which
-// is ignored by git; outside the repository anywhere the person chooses.
-const rel = relative(root, out);
-if (!rel.startsWith('..') && !(rel === 'internal-out' || rel.startsWith('internal-out' + sep))) { console.error(`refusing to write flags to ${rel}: inside the repository only internal-out/ is allowed`); process.exit(2); }
-let register = JSON.parse(readFileSync(values.register, 'utf8'));
-const v = validateRegister(register);
-if (!v.ok) { console.error('register invalid'); process.exit(1); }
-// Documentary holds, where the repository has them: the pipeline's effective register is the one that is read.
+const fail = (code, status) => { console.error(code); process.exit(status); };
+let values;
 try {
-  if (existsSync('config/holds.json')) { const h = await import('../../src/sources/holds.mjs'); register = h.applyHolds(register, h.productionHolds()); }
-} catch { /* no holds module in this checkout */ }
-const state = JSON.parse(readFileSync(values.state, 'utf8'));
-const r = flagFigureDifferences({ register, state, itemPolicy: productionItemPolicy(), now: values.now ? Date.parse(values.now) : Date.now() });
-mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, JSON.stringify(r, null, 2) + '\n');
+  ({ values } = parseArgs({ options: { state: { type: 'string' }, register: { type: 'string', default: 'config/sources.json' }, out: { type: 'string', default: 'internal-out/figure-flags.json' }, now: { type: 'string' }, withdraw: { type: 'boolean', default: false } } }));
+} catch { fail('unrecognised arguments', 2); }
+if (!values.withdraw && !values.state) fail('--state is required', 2);
+
+let dest;
+try {
+  dest = resolveDestination(values.out);
+  const removed = removeReport(dest);
+  if (values.withdraw) { console.log(removed ? 'report withdrawn' : 'no report to withdraw'); process.exit(0); }
+} catch (e) { if (e instanceof OutputRefused) fail(e.message, 2); fail('output check failed', 2); }
+
+let permissions;
+try { permissions = loadEffectivePermissions({ registerPath: values.register }); }
+catch (e) { fail(e instanceof PermissionsUnavailable ? e.message : 'permissions unavailable: unknown', 1); }
+
+let state;
+try { state = JSON.parse(readFileSync(values.state, 'utf8')); } catch { fail('state unreadable', 1); }   // a parse error can quote the text: not repeated
+if (!state || typeof state !== 'object' || !state.items || typeof state.items !== 'object') fail('state has no items', 1);
+const now = values.now ? Date.parse(values.now) : Date.now();
+if (!Number.isFinite(now)) fail('--now is not a time', 2);
+
+const r = flagFigureDifferences({ register: permissions.register, state, itemPolicy: permissions.itemPolicy, now });
+try { writeReport(dest, r); } catch (e) { fail(e instanceof OutputRefused ? e.message : 'could not write the report', 2); }
 console.log(`items read ${r.read}, not read ${r.notRead}, flags ${r.flags.length}, abstained ${Object.values(r.abstained).reduce((a, b) => a + b, 0)}`);
