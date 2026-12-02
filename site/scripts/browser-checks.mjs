@@ -228,7 +228,7 @@ if (shotsDir) {
     if (shouldLog(file.split('/').pop())) console.log(`SHOT ${file.split('/').pop()} ${readFileSync(file).toString('base64')}`);
     if (name === 'credit-story') {
       // A close-up of the credit presentation: the first credit block with the headline above it, at this width and theme.
-      const box = await page.evaluate(() => { const b = document.querySelector('[data-credit]'); if (!b) return null; const h = b.previousElementSibling || b; const a = h.getBoundingClientRect(), c = b.getBoundingClientRect(); return { x: Math.max(0, Math.min(a.left, c.left) - 12), y: Math.max(0, window.scrollY + Math.min(a.top, c.top) - 12), width: Math.min(window.innerWidth, Math.max(a.right, c.right) - Math.min(a.left, c.left) + 24), height: c.bottom - Math.min(a.top, c.top) + 24 }; });
+      const box = await page.evaluate(() => { const b = document.querySelector('[data-credit]'); if (!b) return null; const c = b.closest('header, article, li, td') || b.parentElement; const r = c.getBoundingClientRect(), m = 12; return { x: Math.max(0, r.left - m), y: Math.max(0, window.scrollY + r.top - m), width: Math.min(window.innerWidth, r.width + 2 * m), height: Math.min(900, r.height + 2 * m) }; });
       if (box) { const cf = `${shotsDir}/credit-closeup-${view}-${theme}.jpg`; await page.screenshot({ path: cf, type: 'jpeg', quality: 80, fullPage: true, clip: box }); results.shots.push(cf); if (shouldLog(cf.split('/').pop())) console.log(`SHOT ${cf.split('/').pop()} ${readFileSync(cf).toString('base64')}`); }
     }
     if (name === 'home' && view !== 'tablet') {
