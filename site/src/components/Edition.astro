@@ -4,9 +4,10 @@
 // never explains the day's events itself; library attachments explain concepts
 // and background, carry their review date, and add nothing new about the story.
 import Icon from './Icon.astro';
+import Credit from './Credit.astro';
 import Headline from './Headline.astro';
 import SaveButton from './SaveButton.astro';
-import { snap, editions, item, group, source, library, sectionsById, othersLine, storyHref, editionHref, type Edition } from '../lib/data';
+import { snap, editions, item, group, source, library, sectionsById, sectionName, isAttributed, plainTitle, othersLine, storyHref, editionHref, type Edition } from '../lib/data';
 import { hm, zone, dateLong, weekday, dayMonth } from '../lib/format';
 interface Props { ed: Edition; isLatest: boolean }
 const { ed, isLatest } = Astro.props;
@@ -41,11 +42,11 @@ const dateIso = `${ed.date}T12:00:00Z`;
 <article aria-labelledby={`bh-${k + 1}`} class="stack gap8 min0">
 <span class="kk-s"><span class={sec ? `k-${sec.token}` : ''}>{snap.launchSections[e.launch]}</span>{sec && sec.name !== snap.launchSections[e.launch] && <span class="c-ink3"> · {sec.name}</span>}</span>
 <Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />
-{i.excerpt && <p class="body">{i.excerpt}</p>}
+{i.excerpt && <><p class="body" data-attr-excerpt={isAttributed(i) ? i.id : undefined} data-pagefind-ignore={isAttributed(i) ? '' : undefined}>{i.excerpt}</p><Credit item={i} mode="label" /></>}
 <div class="meta row gap-m">
 <span>From <b class="c-ink2 w6">{source(i.src).name}</b> at {hm(i.at)}{also(e) ? ` · ${also(e)}` : ''}</span>
 {g.page && <a class="compare t44" href={`/story/${g.id}/#compare`}><span class="hl">Compare coverage</span></a>}
-<SaveButton id={g.id} title={i.title} href={storyHref(g, i).href} section={g.section} meta={othersLine(g)} variant="text" />
+<SaveButton id={g.id} title={plainTitle(i)} href={storyHref(g, i).href} section={g.section} meta={othersLine(g)} variant="text" />
 </div>
 {a && (
 <div class="bi-att">
@@ -80,7 +81,7 @@ const dateIso = `${ed.date}T12:00:00Z`;
 <aside class="cr aside gap28" aria-label="Briefing extras">
 <nav aria-labelledby="toc-h" class="stack">
 <h2 id="toc-h" class="kk c-ink3 mb4">In this edition</h2>
-<ol class="toc">{ed.items.map((e, k) => <li class="bt"><a href={`#item-${k + 1}`}><span class="n">{k + 1}</span><span class="hl">{item(e.lead).title.replace(/^Sample: /, '')}</span></a></li>)}</ol>
+<ol class="toc">{ed.items.map((e, k) => <li class="bt"><a href={`#item-${k + 1}`}><span class="n">{k + 1}</span><span class="hl">{isAttributed(item(e.lead)) ? `${sectionName(group(e.group).section)} story` : item(e.lead).title.replace(/^Sample: /, '')}</span></a></li>)}</ol>
 </nav>
 <section id="roundups" aria-labelledby="ru-h" class="stack gap4">
 <h2 id="ru-h" class="kk c-ink3 mb6">Specialist roundups</h2>

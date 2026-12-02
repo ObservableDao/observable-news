@@ -319,7 +319,7 @@ test('V11 a run makes the approved requests in order, follows no redirect, sends
 
 test('V12 the command plans by default with no request, and refuses to run without an approval', async () => {
   const net = fakeNet({}); let printed = '';
-  const plan = await main(['--sources', 'global-voices,undark', '--pages', 'nope'], { makeFetcher: net.makeFetcher, out: s => { printed += s; }, now: () => NOW });
+  const plan = await main(['--holds', 'none', '--sources', 'global-voices,undark', '--pages', 'nope'], { makeFetcher: net.makeFetcher, out: s => { printed += s; }, now: () => NOW });
   assert.equal(plan.mode, 'plan-only'); assert.equal(plan.requestsMade, 0); assert.equal(plan.wouldRunNow, false);
   assert.deepEqual(plan.requests.map(r => r.kind), ['robots', 'feed']);
   assert.equal(plan.refused.length, 2);
@@ -335,7 +335,7 @@ test('V18 an approved run writes one new file, and the same approval cannot run 
   const dir = tmp(); const appr = approvalFor(fullPlan()); const apprFile = join(dir, 'appr.json'); writeFileSync(apprFile, JSON.stringify({ version: 1, approval: appr }));
   const outDir = join(dir, 'results'); const net = fakeNet(allGood()); let said = '';
   const regFile = join(dir, 'register-first-run.json'); writeFileSync(regFile, JSON.stringify(REGISTER));   // the register as at the first run (see the top of this file)
-  const args = ['--register', regFile, '--approval', apprFile, '--run', '--out-dir', outDir];
+  const args = ['--register', regFile, '--holds', 'none', '--approval', apprFile, '--run', '--out-dir', outDir];
   const res = await main(args, { makeFetcher: net.makeFetcher, now: () => NOW, repoRoot: ROOT, out: s => { said += s; } });
   assert.equal(net.asked.length, 23); assert.equal(res.requestsMade, 23); assert.equal(res.gateRefusals, 0);
   assert.deepEqual(readdirSync(outDir), ['verify-first-run-2026-12.json']);
@@ -350,7 +350,7 @@ test('V18 an approved run writes one new file, and the same approval cannot run 
   assert.deepEqual(net2.asked, []);
   // a different directory is NOT stopped by the file: this is the documented limit of single-use enforcement
   const net3 = fakeNet(allGood());
-  const again = await main(['--register', regFile, '--approval', apprFile, '--run', '--out-dir', join(dir, 'elsewhere')], { makeFetcher: net3.makeFetcher, now: () => NOW, repoRoot: ROOT, out: () => {} });
+  const again = await main(['--register', regFile, '--holds', 'none', '--approval', apprFile, '--run', '--out-dir', join(dir, 'elsewhere')], { makeFetcher: net3.makeFetcher, now: () => NOW, repoRoot: ROOT, out: () => {} });
   assert.equal(again.requestsMade, 23, 'enforcement is per output directory only; docs/sources/FEED-VERIFICATION.md says so');
 });
 
@@ -490,4 +490,15 @@ test('V28 against TODAY\'s register the tool no longer plans a NASA feed request
   const plan = fullPlan(allow, NOW_REGISTER);
   assert.ok(plan.refused.some(r => r.id === 'nasa' && /fetch right is pending/.test(r.reason)), 'NASA is refused, not planned');
   assert.ok(!plan.requests.some(r => /nasa\.gov/.test(r.url) && r.kind === 'feed'), 'no NASA feed request is in the plan');
+});
+
+test('V29 a documentary hold applies to the verification tool too: a held source is not planned, so it is never contacted', async () => {
+  const none = join(tmp(), 'none.json'); writeFileSync(none, JSON.stringify({ version: 1, approvals: [] }));
+  const net = { makeFetcher: () => { throw new Error('no fetcher is made in plan mode'); } };
+  let printed = '';
+  const held = await main(['--approval', none, '--sources', 'global-voices'], { makeFetcher: net.makeFetcher, out: s => { printed += s; }, now: () => NOW });
+  assert.equal(held.requests.length, 0, 'the held source has no request in the plan');
+  assert.ok(held.refused.some(r => r.id === 'global-voices'), 'and the plan says it was refused');
+  const hf = join(tmp(), 'bad-holds.json'); writeFileSync(hf, JSON.stringify({ version: 1, holds: [{ nonsense: true }] }));
+  await assert.rejects(main(['--approval', none, '--holds', hf, '--sources', 'global-voices'], { makeFetcher: net.makeFetcher, out: () => {}, now: () => NOW }), /invalid/, 'an invalid holds file refuses');
 });

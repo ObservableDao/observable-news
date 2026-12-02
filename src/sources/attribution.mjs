@@ -9,7 +9,8 @@
 //   originalLink      a link to the original article
 //   licence           the licence's name and link
 //   notices           copyright and attribution notices to carry unchanged
-//   modification      the label shown with any excerpt, because Observable shortens it and reduces it to plain text
+//   modification      two labels, kept apart because they are different changes: `shortened` (shown only when the excerpt shown was
+//                     actually cut) and `plainText` (shown with every excerpt: feed text is always reduced to plain text)
 //   noEndorsement     the statement that no endorsement is implied
 //
 // A requirement that cannot be met for an item FAILS CLOSED: the item is not displayed (creditFor returns ok: false). Nothing
@@ -27,7 +28,7 @@ export const ATTRIBUTION = T.object({
   licence: T.object({ name: T.text(80), url: T.https() }),
   author: AUTHOR,
   notices: T.array(T.text(240), { max: 5 }),
-  modification: T.object({ excerpt: T.text(160) }),
+  modification: T.object({ shortened: T.text(160), plainText: T.text(160) }),
   noEndorsement: T.text(240),
 });
 
@@ -55,8 +56,11 @@ export const creditRenderable = (source, creditRendering) => !source.attribution
 export const needsByline = source => !!(source.attribution && source.attribution.author.required && source.attribution.author.party === 'item-author');
 
 // What may be shown with one item, or why it may not be shown.
-// `rec` is the stored item (by = the author name read from the item's own feed fields), `excerptShown` whether an excerpt is displayed.
-export function creditFor(source, rec, { excerptShown = false } = {}) {
+// `rec` is the stored item (by = the author name read from the item's own feed fields). `excerpt` is the excerpt text THIS surface shows
+// (null when none): the plain-text label is part of the credit whenever an excerpt is shown, the shortening label only when it was cut.
+export const wasShortened = excerpt => typeof excerpt === 'string' && /…$/.test(excerpt);
+export const modifiedLabel = (a, excerpt) => (typeof excerpt === 'string' && excerpt ? [...(wasShortened(excerpt) ? [a.modification.shortened] : []), a.modification.plainText].join(' ') : null);
+export function creditFor(source, rec, { excerpt = null } = {}) {
   const a = source.attribution;
   if (!a) return { ok: true, credit: null, missing: [] };
   const missing = [];
@@ -68,20 +72,20 @@ export function creditFor(source, rec, { excerptShown = false } = {}) {
   }
   if (!rec.url || !/^https:\/\//.test(rec.url)) missing.push('original-link');
   if (missing.length) return { ok: false, credit: null, missing };
-  return { ok: true, missing: [], credit: { ...(by ? { by } : {}), ...(excerptShown ? { modified: a.modification.excerpt } : {}) } };
+  return { ok: true, missing: [], credit: { ...(by ? { by } : {}), ...(modifiedLabel(a, excerpt) ? { modified: modifiedLabel(a, excerpt) } : {}) } };
 }
 
 // The block as shown once on the sources page and carried at the top of the snapshot: static for the source, so it is not repeated per item.
-export const attributionOf = source => (source.attribution ? { publisher: source.attribution.publisherCredit, licence: source.attribution.licence, notices: source.attribution.notices, noEndorsement: source.attribution.noEndorsement, modification: source.attribution.modification.excerpt, original: true, author: source.attribution.author.party === 'designated' ? 'designated' : 'item' } : null);
+export const attributionOf = source => (source.attribution ? { publisher: source.attribution.publisherCredit, licence: source.attribution.licence, notices: source.attribution.notices, noEndorsement: source.attribution.noEndorsement, modification: { ...source.attribution.modification }, original: true, author: source.attribution.author.party === 'designated' ? 'designated' : 'item' } : null);
 
 // Everything one surface must show with one item, in one shape for every renderer (the M0 page renderer, the feed output, the
 // tests; the Astro site reads the same elements from the snapshot). `ok: false` means the item cannot be credited as the source
 // requires, so a renderer shows nothing of it. A source without an attribution block has nothing extra to show (parts: null).
-// `excerptShown` says whether THIS surface shows the excerpt: the modification label is part of the credit only then.
-export function creditView(source, rec, { excerptShown = false } = {}) {
+// `excerpt` is the excerpt THIS surface shows (null if none): the modification labels are part of the credit only then.
+export function creditView(source, rec, { excerpt = null } = {}) {
   const a = source && source.attribution;
   if (!a) return { ok: true, parts: null, missing: [] };
-  const cr = creditFor(source, rec, { excerptShown });
+  const cr = creditFor(source, rec, { excerpt });
   if (!cr.ok) return { ok: false, parts: null, missing: cr.missing };
   return { ok: true, missing: [], parts: { by: cr.credit.by ?? null, publisher: a.publisherCredit, url: rec.url, licence: a.licence, notices: [...a.notices], noEndorsement: a.noEndorsement, modified: cr.credit.modified ?? null } };
 }

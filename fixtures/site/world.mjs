@@ -13,16 +13,40 @@ export const CANARY = 'CANARY-NO-DISPLAY-RIGHTS';
 export const ITEM_CANARY = 'CANARY-ITEM-EXCLUDED';
 
 const C = (ok, extra = {}) => ok ? { status: 'confirmed', basis: 'synthetic fixture', clause: 'synthetic', ...extra } : { status: 'pending', basis: 'none', clause: 'synthetic' };
-export function makeSource(id, name, { type = 'independent-news', label, owner = id, sections, excerpt = false, images = false, headline = true, history = false }) {
+export function makeSource(id, name, { type = 'independent-news', label, owner = id, sections, excerpt = false, images = false, headline = true, history = false, attribution = null }) {
   return {
     id, name, ownerGroup: owner, sourceType: type, typeLabel: label, sections,
-    homepage: `https://${id}.example/`, termsUrl: `https://${id}.example/terms`, licence: null,
+    homepage: `https://${id}.example/`, termsUrl: `https://${id}.example/terms`, licence: attribution ? { id: attribution.licence.name.replace(/[^A-Za-z0-9.]+/g, '-'), url: attribution.licence.url } : null,
     feeds: [{ url: `https://${id}.example/feed.xml`, verified: true }],
     rights: { fetch: C(true), analyse: C(true), group: C(true), headline: C(headline), excerpt: C(excerpt, { maxChars: 240 }), images: C(images), embed: C(false), ...(history ? { 'headline-history': C(true) } : {}) },
     conditions: [], evidence: { termsArchive: { status: 'synthetic' }, writtenPermission: { status: 'synthetic' } },
     summary: 'Fictional publisher for the synthetic preview.', reviewedBy: 'fixture', reviewedAt: '2026-11-25', nextReviewAt: '2027-05-25',
+    ...(attribution ? { attribution } : {}),
   };
 }
+
+
+// Fictional attribution requirements with realistic shapes (the licences are invented; no real publisher's terms are reproduced).
+// Open Ledger asks for the original author, the publisher, a link back, the licence, a notice and a change label.
+// Fictional Space Agency names one designated credit line instead of an item author, and asks for a notice and a non-endorsement line.
+export const ATTRIBUTION_LEDGER = {
+  version: 1, basis: 'Fictional licence terms for the synthetic preview. Not a real licence.', reviewedAt: '2026-12-02',
+  publisherCredit: 'Open Ledger', originalLink: true,
+  licence: { name: 'Fictional Attribution Licence 2.0', url: 'https://licences.example/fal/2.0/' },
+  author: { required: true, party: 'item-author', onMissing: 'omit-item' },
+  notices: ['Open Ledger (a fictional publisher) shares its reporting under FAL 2.0 unless a piece says otherwise.'],
+  modification: { shortened: 'Shortened by Observable.', plainText: 'Reduced to plain text by Observable: the original formatting, links and images are not shown.' },
+  noEndorsement: 'Observable is not endorsed by, or connected with, Open Ledger or its authors.',
+};
+export const ATTRIBUTION_AGENCY = {
+  version: 1, basis: 'Fictional re-use guidelines for the synthetic preview. Not a real agency policy.', reviewedAt: '2026-12-02',
+  publisherCredit: 'Fictional Space Agency', originalLink: true,
+  licence: { name: 'Fictional Open Data Licence 1.0', url: 'https://licences.example/fodl/1.0/' },
+  author: { required: true, party: 'designated', designated: 'Fictional Space Agency Media Office', onMissing: 'omit-item' },
+  notices: ['Contains information from the Fictional Space Agency, licensed under FODL 1.0.'],
+  modification: { shortened: 'Shortened by Observable.', plainText: 'Reduced to plain text by Observable: the original formatting, links and images are not shown.' },
+  noEndorsement: 'Observable is not endorsed by the Fictional Space Agency.',
+};
 
 export const register = {
   _comment: 'SYNTHETIC fixture register for the M1 preview. Fictional publishers only.',
@@ -37,9 +61,9 @@ export const register = {
     makeSource('prototype-press', 'Prototype Press', { label: 'Science magazine', sections: ['science-space', 'technology-ai'], excerpt: true, images: true }),
     makeSource('model-monitor', 'Model Monitor', { label: 'Trade press', sections: ['business', 'technology-ai'] }),
     makeSource('trial-tribune', 'Trial Tribune', { label: 'National daily', sections: ['uk', 'world', 'business'] }),
-    makeSource('open-ledger', 'Open Ledger', { label: 'Non-profit newsroom', sections: ['world', 'science-space', 'technology-ai', 'business'], excerpt: true, images: true }),
+    makeSource('open-ledger', 'Open Ledger', { label: 'Non-profit newsroom', sections: ['world', 'science-space', 'technology-ai', 'business'], excerpt: true, images: true, attribution: ATTRIBUTION_LEDGER }),
     makeSource('dept-sample-affairs', 'Department for Sample Affairs', { type: 'government', label: 'Government department', sections: ['uk', 'business', 'technology-ai'], excerpt: true }),
-    makeSource('fictional-space-agency', 'Fictional Space Agency', { type: 'institution', label: 'Space agency', sections: ['science-space'], excerpt: true, images: true }),
+    makeSource('fictional-space-agency', 'Fictional Space Agency', { type: 'institution', label: 'Space agency', sections: ['science-space'], excerpt: true, images: true, attribution: ATTRIBUTION_AGENCY }),
     makeSource('office-sample-statistics', 'Office for Sample Statistics', { type: 'government', label: 'Statistics office', sections: ['business', 'uk'], excerpt: true }),
     makeSource('restricted-review', 'Restricted Review', { label: 'Weekly magazine', sections: ['uk', 'world'], headline: false }),
     // A fictional government portal whose feed mixes publishing organisations (the shape of a real aggregated feed). Its
@@ -166,13 +190,26 @@ function portalItems() {
   return portalStories.map(p => ({ story: p.key, sourceId: 'sample-gov-portal', author: p.author, title: `${p.canary ? `${ITEM_CANARY} ` : ''}Sample: ${p.h}`, link: `https://sample-gov-portal.example/news/2026/11/${slug(p.h)}`, published: new Date(at(p.at)).toISOString(), category: p.sec, summary: excerptFor({}) }));
 }
 
+
+// Bylines for the attributed fictional source with item authors. Most items carry a name (one with an ampersand, to exercise escaping);
+// two deliberately do not, so the fail-closed behaviour is visible in the preview: `coast` has no author element (absent) and
+// `quake` has only an address (discarded). Neither item may appear anywhere on the site.
+const BYLINES = ['Amara Okafor', 'Tomás Ribeiro', 'Priya Natarajan', 'Jonas Eklund', 'Lucía Mendoza', 'Rhys Evans & Noor Ali', 'Idris Haddad', 'Mei Tanaka'];
+export const bylineFor = (sourceId, key, k = 0) => {
+  if (sourceId !== 'open-ledger') return undefined;
+  if (key === 'coast') return undefined;
+  if (key === 'quake') return 'newsdesk@open-ledger.example';
+  let h = 0; for (const c of `${key}${k}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return BYLINES[h % BYLINES.length];
+};
+
 export function feedItems() {
   const out = [];
   for (const st of stories) {
     const t0 = at(st.at);
     for (const [sid, mins, mark] of st.pubs) {
       const title = sid === 'restricted-review' ? `${CANARY} Sample: ${st.h}` : `Sample: ${mark === '~' && st.alt ? st.alt : st.h}`;
-      out.push({ story: st.key, sourceId: sid, title, link: `https://${sid}.example/news/2026/11/${slug(st.h)}`, published: new Date(t0 + mins * 60_000).toISOString(), category: st.sec, summary: excerptFor(st) });
+      out.push({ story: st.key, sourceId: sid, title, link: `https://${sid}.example/news/2026/11/${slug(st.h)}`, published: new Date(t0 + mins * 60_000).toISOString(), category: st.sec, summary: excerptFor(st), creator: bylineFor(sid, st.key) });
     }
   }
   out.push(...portalItems());
@@ -213,7 +250,7 @@ export function feedItemsAt(stage) {
 
 const escXml = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 export function rssFor(source, items) {
-  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${escXml(source.name)} (synthetic)</title><link>${source.homepage}</link>` +
-    items.map(it => `<item><title>${escXml(it.title)}</title><link>${escXml(it.link)}</link><guid isPermaLink="true">${escXml(it.link)}</guid><pubDate>${new Date(it.published).toUTCString()}</pubDate>${it.author ? `<author>${escXml(it.author)}</author>` : ''}<category>${escXml(it.category)}</category>${(it.extraCategories || []).map(c => `<category>${escXml(c)}</category>`).join('')}${it.updated ? `<updated>${new Date(it.updated).toUTCString()}</updated>` : ''}<description>${escXml(it.summary)}</description></item>`).join('') +
+  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>${escXml(source.name)} (synthetic)</title><link>${source.homepage}</link>` +
+    items.map(it => `<item><title>${escXml(it.title)}</title><link>${escXml(it.link)}</link><guid isPermaLink="true">${escXml(it.link)}</guid><pubDate>${new Date(it.published).toUTCString()}</pubDate>${it.creator ? `<dc:creator>${escXml(it.creator)}</dc:creator>` : ''}${it.author ? `<author>${escXml(it.author)}</author>` : ''}<category>${escXml(it.category)}</category>${(it.extraCategories || []).map(c => `<category>${escXml(c)}</category>`).join('')}${it.updated ? `<updated>${new Date(it.updated).toUTCString()}</updated>` : ''}<description>${escXml(it.summary)}</description></item>`).join('') +
     '</channel></rss>';
 }

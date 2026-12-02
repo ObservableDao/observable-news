@@ -24,7 +24,7 @@ const ATT = {
   version: 1, basis: 'Fictional licence terms for tests.', reviewedAt: '2026-12-02', publisherCredit: 'Fictional Wire', originalLink: true,
   licence: { name: 'Fictional Attribution Licence 1.0', url: 'https://licences.example/fal/1.0/' },
   author: { required: true, party: 'item-author', onMissing: 'omit-item' }, notices: ['Fictional notice: content under FAL 1.0 unless stated.'],
-  modification: { excerpt: 'Shortened by Observable.' }, noEndorsement: 'Observable is not endorsed by Fictional Wire.',
+  modification: { shortened: 'Shortened by Observable.', plainText: 'Reduced to plain text by Observable.' }, noEndorsement: 'Observable is not endorsed by Fictional Wire.',
 };
 const mk = (id, o = {}, att = ATT) => ({ ...W.makeSource(id, id, { type: 'independent-news', label: 'Fictional', sections: ['uk'], excerpt: true, ...o }), linkHosts: [], licence: { id: 'FAL-1.0', url: 'https://licences.example/fal/1.0/' }, ...(att ? { attribution: att } : {}) });
 const regOf = (...sources) => ({ ...W.register, sources });
@@ -159,7 +159,7 @@ test('GV-1 the headline right no longer cites RSS embedding as a basis, and the 
   const a = gv.attribution;
   assert.equal(a.publisherCredit, 'Global Voices'); assert.equal(a.originalLink, true);
   assert.equal(a.licence.url, gv.licence.url); assert.equal(a.author.party, 'item-author'); assert.equal(a.author.onMissing, 'omit-item');
-  assert.match(a.modification.excerpt, /Shortened/); assert.match(a.noEndorsement, /not endorsed/);
+  assert.match(a.modification.shortened, /Shortened/); assert.match(a.modification.plainText, /plain text/); assert.match(a.noEndorsement, /not endorsed/);
   assert.ok(needsByline(gv));
   assert.ok(gv.conditions.some(c => /identify any change/.test(c)) && gv.conditions.some(c => /Third-party photos/.test(c)));
 });
@@ -214,7 +214,7 @@ test('ATT-3 the parser reads the byline from its own fields and leaves `author` 
 test('ATT-4 creditFor: complete where the requirements can be met, otherwise it fails closed and says what is missing', () => {
   const s = mk('wire');
   assert.deepEqual(creditFor(s, { url: U('a'), by: 'Ann Writer' }), { ok: true, missing: [], credit: { by: 'Ann Writer' } });
-  assert.deepEqual(creditFor(s, { url: U('a'), by: 'Ann Writer' }, { excerptShown: true }).credit, { by: 'Ann Writer', modified: 'Shortened by Observable.' });
+  assert.deepEqual(creditFor(s, { url: U('a'), by: 'Ann Writer' }, { excerpt: 'A cut excerpt…' }).credit, { by: 'Ann Writer', modified: 'Shortened by Observable. Reduced to plain text by Observable.' });
   assert.deepEqual(creditFor(s, { url: U('a') }), { ok: false, credit: null, missing: ['author'] });
   assert.deepEqual(creditFor(s, { url: U('a'), by: '   ' }).missing, ['author']);
   assert.deepEqual(creditFor(s, { url: 'http://insecure.example/a', by: 'A' }).missing, ['original-link']);
@@ -259,7 +259,7 @@ test('ATT-6 the snapshot fails closed: attributed sources are not displayed unti
   assert.equal(on.items.length, 1, 'the item with no author is left out');
   assert.equal(on.counts.hidden.creditIncomplete, 1);
   const it = on.items[0];
-  assert.equal(it.credit.by, 'Ann Writer'); assert.equal(it.credit.modified, 'Shortened by Observable.');
+  assert.equal(it.credit.by, 'Ann Writer'); assert.equal(it.credit.modified, 'Reduced to plain text by Observable.', 'an uncut excerpt carries the plain-text label only');
   assert.deepEqual(Object.keys(on.attribution), ['wire']);
   assert.equal(on.attribution.wire.licence.url, ATT.licence.url); assert.equal(on.attribution.wire.publisher, 'Fictional Wire'); assert.equal(on.attribution.wire.original, true);
   const errs = validateSnapshot(on).filter(e => /author|shortened|credit|original/.test(e));

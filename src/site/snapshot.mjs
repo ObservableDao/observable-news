@@ -14,6 +14,7 @@ import { productionSignals, titleKey, cleanTimes } from '../ingest/revisions.mjs
 import { REVISION_WORDING } from './wording.mjs';
 import { applyHolds, productionHolds } from '../sources/holds.mjs';
 import { creditFor, attributionOf } from '../sources/attribution.mjs';
+import { productionCreditRendering } from '../sources/credit-gate.mjs';
 
 // /2 (M2A A2): `publishers` now counts distinct publishing organisations (it counted feeds); groups gain articles, feeds, coverage and byOwner.
 export const SNAPSHOT_SCHEMA = 'observable-site-snapshot/2';
@@ -23,7 +24,7 @@ const mode = list => { const n = new Map(); for (const x of list) if (x) n.set(x
 // itemPolicy (A4): a second, independent check at the last gate before anything is rendered or indexed. Stored state is
 // never trusted to have been filtered: an item of a policy source is re-decided here from its recorded organisation,
 // and one that cannot be allowed (or has no recorded organisation) is left out whatever state says.
-export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy(), signals = productionSignals(), holds = productionHolds(), creditRendering = false }) {
+export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy(), signals = productionSignals(), holds = productionHolds(), creditRendering = productionCreditRendering() }) {
   // Documentary holds are applied here again, at the last gate, so a held right is never shown whatever the stored state holds.
   register = applyHolds(register, holds);
   const T = loadTaxonomy(taxonomy);
@@ -51,7 +52,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     // ask for (`creditRendering`, false until every surface that shows its items is verified to carry it), and only an item whose
     // credit can be complete. An item that cannot be credited as required is left out: it fails closed.
     if (s.attribution && !creditRendering) { hidden.creditNotRendered++; continue; }
-    const cr = creditFor(s, it, { excerptShown: !!excerpt });
+    const cr = creditFor(s, it, { excerpt });
     if (!cr.ok) { hidden.creditIncomplete++; continue; }
     // Classification reads the item's EFFECTIVE analysis right: without it neither the stored categories nor the headline are
     // inspected, here or for any attachment below, however the stored record came to carry them.

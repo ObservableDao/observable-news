@@ -9,11 +9,13 @@ import { join } from 'node:path';
 import { parseFeed, discoverFeeds, htmlToText } from '../src/ingest/feed.mjs';
 import { normaliseItem } from '../src/ingest/normalise.mjs';
 import { collect, emptyState } from '../src/ingest/collect.mjs';
+import { applyHolds, productionHolds } from '../src/sources/holds.mjs';
 import { createFetcher, fetchSourceWith, USER_AGENT } from '../src/ingest/fetcher.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const OUT = arg('out', 'live-out');
-const register = JSON.parse(readFileSync(arg('register', 'config/sources.json'), 'utf8'));
+// Holds apply to this live probe as to the pipeline: a held source is not contacted. (An invalid holds file throws.)
+const register = applyHolds(JSON.parse(readFileSync(arg('register', 'config/sources.json'), 'utf8')), productionHolds());
 const fetcher = createFetcher();
 const get = (url, headers) => fetcher.get(url, headers);
 

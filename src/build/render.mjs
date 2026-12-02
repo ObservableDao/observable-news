@@ -34,7 +34,7 @@ export function creditHtml(p) {
 function shownWith(it, source, eff) {
   if (!source || !eff || eff.fetch !== 'confirmed' || eff.headline !== 'confirmed' || !it.title) return null;
   const excerpt = it.excerpt && eff.excerpt === 'confirmed' ? it.excerpt : null;
-  const cr = creditView(source, it, { excerptShown: !!excerpt });
+  const cr = creditView(source, it, { excerpt });
   if (!cr.ok) return null;
   return { excerpt, credit: cr.parts };
 }
@@ -98,7 +98,7 @@ export function renderLive(state, register, outDir, now = Date.now(), itemPolicy
     groupPages++;
     // The page title and heading are the lead item's headline: for an item of an attributed source the heading carries its credit and
     // the browser title is neutral (a title is shown outside the page, where no credit can be).
-    const L = lead(g), Ls = src.get(L.sourceId), lc = creditView(Ls, L, { excerptShown: false });
+    const L = lead(g), Ls = src.get(L.sourceId), lc = creditView(Ls, L, { excerpt: null });
     write(outDir, `groups/${g.id}/index.html`, chrome(Ls && Ls.attribution ? 'Story coverage' : L.title, `<h1>${esc(L.title)}</h1>${creditHtml(lc.parts)}<p class="meta">${g.publishers} publishers · ${g.itemCount} items</p>${byGroup.get(g.id).map(card).join('')}`), acc);
   }
   acc.groupPages = groupPages; acc.activeGroups = active.length;

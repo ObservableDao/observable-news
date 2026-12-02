@@ -57,8 +57,19 @@ export function validateHolds(holds, reg = null) {
 
 // The effective register: a copy in which every held right is pending. Sources without a hold are returned as they are, and a
 // hold naming a source the register does not contain is ignored (a test register is not affected by production holds).
+// A holds object that is not valid is refused here, at the boundary every consumer goes through, so that no caller can run on a
+// malformed one (and not only CI, which validates the file in the repository).
+const checked = new WeakSet();
+function assertValid(holds) {
+  if (holds === NO_HOLDS || checked.has(holds)) return;
+  const v = validateHolds(holds);
+  if (!v.ok) throw new Error('holds are invalid: ' + v.errors.slice(0, 3).join('; '));
+  checked.add(holds);
+}
 export function applyHolds(reg, holds = NO_HOLDS) {
-  if (!holds || !holds.holds.length) return reg;
+  if (!holds || typeof holds !== 'object') throw new Error('holds are missing');
+  assertValid(holds);
+  if (!holds.holds.length) return reg;
   const by = new Map();
   for (const h of holds.holds) { const m = by.get(h.source) || new Map(); for (const r of h.rights) m.set(r, h.id); by.set(h.source, m); }
   return { ...reg, sources: reg.sources.map(s => {

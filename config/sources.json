@@ -119,7 +119,8 @@
           "Global Voices content is available under CC BY 3.0 unless otherwise stated. Photos, video and audio may be on different terms."
         ],
         "modification": {
-          "excerpt": "Shortened, and reduced to plain text, by Observable."
+          "shortened": "Shortened by Observable.",
+          "plainText": "Reduced to plain text by Observable: the original formatting, links and images are not shown."
         },
         "noEndorsement": "Observable is not endorsed by, or connected with, Global Voices or any of its authors."
       }
