@@ -39,6 +39,35 @@ const date = parseFeedDate;
 // for rule-based section tagging. Plain text, at most 8, each at most 60 characters.
 const cats = list => [...new Set(list.map(c => htmlToText(c || '')).filter(c => c && c.length <= 60))].slice(0, 8);
 
+// A byline for attribution (a credit to an item's author), kept entirely apart from `author`, which the item policy reads as an
+// organisation selector for some government feeds. A byline is a NAME: an e-mail address (RSS <author> is defined as one),
+// a URL or markup is never kept. For each item the result says which of three things is true, so that "the feed gave no author"
+// is never confused with "the feed gave something this parser would not keep":
+//   present    at least one usable name (at most 5 names, 120 characters each, 200 in all);
+//   absent     no author element, or one with no text;
+//   discarded  an author element with text, none of which is a usable name (an address only, a URL, or over-long).
+const EMAIL = /[^\s<>()"',;]+@[^\s<>()"',;]+/g;
+const URLISH = /\bhttps?:\/\/\S+/gi;
+export function bylineOf(rawValues) {
+  const names = []; let sawText = false;
+  for (const raw of rawValues) {
+    const text = htmlToText(raw || '');
+    if (!text) continue;
+    sawText = true;
+    // "address (Name)" and "Name <address>" keep the name; an address alone keeps nothing.
+    let t = text.replace(URLISH, ' ');
+    const paren = /\(([^()]{1,120})\)/.exec(t);
+    if (paren && EMAIL.test(t.replace(/\([^()]*\)/, ''))) t = paren[1];
+    EMAIL.lastIndex = 0;
+    t = t.replace(EMAIL, ' ').replace(/[<>]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, '');
+    if (!t || t.length > 120 || /@/.test(t)) continue;
+    if (!names.includes(t)) names.push(t);
+  }
+  const name = names.slice(0, 5).join(', ');
+  if (name && name.length <= 200) return { byline: name, bylineState: 'present' };
+  return { byline: null, bylineState: sawText ? 'discarded' : 'absent' };
+}
+
 function rssItem(n) {
   const rawDate = textOf(child(n, 'pubDate')) || textOf(child(n, 'date')) || null;
   return {
@@ -50,6 +79,7 @@ function rssItem(n) {
     updated: date(textOf(child(n, 'updated')) || textOf(child(n, 'modified')) || null),   // publisher-stated time of this version (A3); validated later
     summary: htmlToText(textOf(child(n, 'description')) || textOf(child(n, 'encoded'))),
     author: htmlToText(textOf(child(n, 'creator')) || textOf(child(n, 'author'))) || null,
+    ...bylineOf(childrenNamed(n, 'creator').concat(childrenNamed(n, 'author')).map(c => textOf(c))),
     categories: cats(childrenNamed(n, 'category').map(c => textOf(c)).concat(childrenNamed(n, 'subject').map(c => textOf(c)))),
   };
 }
@@ -68,6 +98,7 @@ function atomItem(n) {
     updated: date(textOf(child(n, 'updated')) || null),
     summary: htmlToText(textOf(child(n, 'summary')) || textOf(child(n, 'content'))),
     author: author ? htmlToText(textOf(child(author, 'name'))) || null : null,
+    ...bylineOf(childrenNamed(n, 'author').map(a => textOf(child(a, 'name')))),
     categories: cats(childrenNamed(n, 'category').map(c => c.attrs.label || c.attrs.term || textOf(c))),
   };
 }

@@ -50,5 +50,5 @@ export function normaliseItem(raw, source, now) {
   const publishedAt = new Date(published).toISOString();
   // A publisher-stated time is carried only if it validates (after publication, not in the future); otherwise it is dropped here.
   const stated = validStated(raw.updated, publishedAt, now);
-  return { item: { id: urlHash(url), sourceId: source.id, url, title: raw.title, summary: raw.summary || '', publishedAt, fetchedAt: new Date(now).toISOString(), categories: raw.categories || [], ...(stated ? { stated } : {}) } };
+  return { item: { id: urlHash(url), sourceId: source.id, url, title: raw.title, summary: raw.summary || '', publishedAt, fetchedAt: new Date(now).toISOString(), categories: raw.categories || [], ...(stated ? { stated } : {}), ...(raw.byline ? { byline: raw.byline } : {}), bylineState: raw.bylineState || 'absent' } };
 }

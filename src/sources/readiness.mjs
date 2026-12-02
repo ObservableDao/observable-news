@@ -17,6 +17,7 @@ import { coverage, RIGHTS } from './register.mjs';
 import { PURPOSES, RIGHT_STATES, rightState, rightEvidenced, purposeStatus, eligibleFor, gateEligible } from './eligibility.mjs';
 import { eligibleWithPolicy, itemPolicyStatus } from './item-eligibility.mjs';
 import { COVERAGE_POLICY, ACTIVITY_STATES, activityState, today } from './coverage-policy.mjs';
+import { applyHolds, holdReport, NO_HOLDS } from './holds.mjs';
 
 // `evaluate` is proposed (docs/evaluation/EVALUATE-RIGHT-PROPOSAL.md), not yet a register right, so it is
 // "absent" for every source until the schema changes.
@@ -29,7 +30,11 @@ export const NOT_RECORDED = {
   'dataset-redistribution': 'not a register right; evaluation does not imply it',
 };
 
-export function readiness(reg, taxonomy = null, { candidates = null, asOf = today(), itemPolicy = null } = {}) {
+// Documentary holds (holds.mjs) are reported in two figures that are never merged. Everything at the top of the report is the
+// RECORDED register: what the evidence on file says, counted exactly as before. `effective` repeats the key figures for the
+// register as the live pipeline sees it, with each held right treated as pending. A hold appears in `held`; with no holds the two
+// agree and `effective` is null. Recorded evidence, implementation readiness and operational activity stay separate throughout.
+export function readiness(reg, taxonomy = null, { candidates = null, asOf = today(), itemPolicy = null, holds = NO_HOLDS } = {}) {
   const S = reg.sources;
   const ids = f => S.filter(f).map(s => s.id);
   const op = s => (s.operational && s.operational.status) || 'unchecked';
@@ -119,7 +124,19 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
     eligible: Object.fromEntries(Object.keys(PURPOSES).map(p => [p, eligible(p, s)])), launchEligible: launchEligible(s),
     itemPolicy: itemPolicy ? (({ required, organisationResolved, allowingProfiles }) => ({ required, organisationResolved: organisationResolved ?? null, allowingProfiles: allowingProfiles ?? null }))(itemPolicyStatus(s, itemPolicy, asOf)) : null }));
 
-  return { registerVersion: reg.version, asOf, policy: COVERAGE_POLICY, counts: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.length])), stages,
+  const held = holdReport(reg, holds);
+  let effective = null;
+  if (held.length) {
+    const e = readiness(applyHolds(reg, holds), taxonomy, { asOf, itemPolicy });
+    effective = {
+      counts: { pipelineRightsConfirmed: e.counts.pipelineRightsConfirmed, headlineRightConfirmed: e.counts.headlineRightConfirmed, displayPermitted: e.counts.displayPermitted, groupingPermitted: e.counts.groupingPermitted, excerptsPermitted: e.counts.excerptsPermitted, rightsConfirmedAndActive: e.counts.rightsConfirmedAndActive, rightsConfirmedNotActive: e.counts.rightsConfirmedNotActive },
+      independent: { displayEligible: e.independent.displayEligible, displayEligibleAndActive: e.independent.displayEligibleAndActive, groupingPermitted: e.independent.groupingPermitted, needed: e.independent.needed, activeNeeded: e.independent.activeNeeded },
+      gate: e.gate, byRightState: e.byRightState,
+      sections: e.sections.map(x => ({ section: x.section, rightsConfirmed: x.rightsConfirmed, rightsConfirmedAndActive: x.rightsConfirmedAndActive, independentOwnersConfirmed: x.independentOwnersConfirmed, groupingPermitted: x.groupingPermitted })),
+      displayEligible: e.purposes.display.eligible, groupingEligible: e.purposes.grouping.eligible, excerptEligible: e.purposes.excerpts.eligible, launchEligible: e.stages.rightsConfirmedAndActive,
+    };
+  }
+  return { registerVersion: reg.version, asOf, policy: COVERAGE_POLICY, held, effective, counts: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.length])), stages,
     activity, activityCounts: Object.fromEntries(ACTIVITY_STATES.map(st => [st, activity[st].length])), byRightState, purposes, independent: indep,
     gate: { displayEligible: gateEligibleCov.gate, displayEligibleAndActive: gateActive.gate }, sections, sources, research,
     notRecorded: NOT_RECORDED,

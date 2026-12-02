@@ -1,0 +1,37 @@
+{
+  "_comment": "PROPOSED register correction for NASA, for review; NOT applied to config/sources.json. test/attribution-compliance.test.mjs applies it to a copy and checks that the result validates and that its readiness matches what config/holds.json already does in the live pipeline. If it is merged, remove hold-nasa-text-evidence in the same change (validateHolds rejects a hold on a right the register already records as pending).",
+  "source": "nasa",
+  "rights": {
+    "fetch": {
+      "status": "pending",
+      "basis": "none",
+      "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. No other evidence on file for collecting NASA news-release text. Pending until official evidence is found."
+    },
+    "analyse": {
+      "status": "pending",
+      "basis": "none",
+      "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. No evidence on file for analysing news-release text; not inferred from the media guidelines."
+    },
+    "group": {
+      "status": "pending",
+      "basis": "none",
+      "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. No evidence on file for grouping on news-release text; not inferred from the media guidelines."
+    },
+    "headline": {
+      "status": "pending",
+      "basis": "none",
+      "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. A NASA-written headline is the lowest-risk text, but no evidence on file covers it."
+    },
+    "excerpt": {
+      "status": "pending",
+      "basis": "none",
+      "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. Excerpts may include third-party or contractor text that the feed does not mark, so an excerpt is the highest-risk use.",
+      "maxChars": 400
+    }
+  },
+  "conditions": [
+    "Logos are not public domain.",
+    "NASA-authored text cannot be told from third-party or contractor text in the feed; no text right is read from the media guidelines."
+  ],
+  "summary": "Valuable potential source. Text rights pending: the cited guidelines concern media files, not news-release text. Desk research for official evidence continues."
+}

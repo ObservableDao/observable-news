@@ -6,6 +6,7 @@ import { validateRegister } from '../src/sources/register.mjs';
 import { readiness, PURPOSES, NOT_RECORDED } from '../src/sources/readiness.mjs';
 import { today } from '../src/sources/coverage-policy.mjs';
 import { productionItemPolicy } from '../src/ingest/item-policy.mjs';
+import { productionHolds, validateHolds, NO_HOLDS } from '../src/sources/holds.mjs';
 
 const args = process.argv.slice(2);
 const ai = args.indexOf('--as-of');
@@ -16,7 +17,10 @@ const reg = JSON.parse(readFileSync(path, 'utf8'));
 const v = validateRegister(reg);
 if (!v.ok) { console.error('register invalid:\n  ' + v.errors.join('\n  ')); process.exit(1); }
 const load = p => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
-const r = readiness(reg, load('config/taxonomy.json'), { candidates: load('config/source-candidates.json'), asOf, itemPolicy: productionItemPolicy() });
+const holds = args.includes('--no-holds') ? NO_HOLDS : productionHolds();
+const hv = validateHolds(holds, reg);
+if (!hv.ok) { console.error('holds invalid:\n  ' + hv.errors.join('\n  ')); process.exit(1); }
+const r = readiness(reg, load('config/taxonomy.json'), { candidates: load('config/source-candidates.json'), asOf, itemPolicy: productionItemPolicy(), holds });
 if (args.includes('--json')) { console.log(JSON.stringify(r, null, 2)); process.exit(0); }
 
 const pad = (s, n) => String(s).padEnd(n), c = r.counts, i = r.independent, P = r.policy;
@@ -56,6 +60,22 @@ if (r.research) {
   L.push(`  ${q.unregistered} unregistered of ${q.total}; independent news ${q.independentNewsUnregistered}; overlapping the register ${q.overlapWithRegister.length}${q.overlapWithRegister.length ? ' (' + q.overlapWithRegister.join(', ') + ')' : ''}`);
   L.push('  status: ' + Object.entries(q.byStatus).map(([k, n]) => `${k} ${n}`).join(', '));
   if (q.sameOwnerAsRegistered.length) L.push('  same owner as a registered source (would not add an organisation): ' + q.sameOwnerAsRegistered.map(x => `${x.id}=${x.registeredSource}`).join(', '));
+}
+if (r.effective) {
+  const e = r.effective, ce = e.counts;
+  L.push('', 'Documentary holds (config/holds.json): recorded figures above, effective figures below. A hold suspends a recorded right in the live pipeline; it is not a register change and not a permission.');
+  for (const h of r.held) L.push(`  ${h.id}: ${h.source}, held ${h.rights.map(x => `${x.right} (${x.recorded} -> ${x.effective})`).join(', ')}`);
+  L.push(`  ${pad('', 58)} recorded   effective`);
+  const row = (label, a, b) => L.push(`  ${pad(label, 58)} ${pad(a, 10)} ${b}`);
+  row('Fetch + analyse + group + headline confirmed', c.pipelineRightsConfirmed, ce.pipelineRightsConfirmed);
+  row('Display-eligible (fetch + headline, evidenced)', r.purposes.display.eligible.length, ce.displayPermitted);
+  row('Grouping-eligible', r.purposes.grouping.eligible.length, ce.groupingPermitted);
+  row('Excerpt-eligible', r.purposes.excerpts.eligible.length, ce.excerptsPermitted);
+  row('Display-eligible AND active', c.rightsConfirmedAndActive, ce.rightsConfirmedAndActive);
+  row('Independent organisations, display-eligible', i.displayEligible, e.independent.displayEligible);
+  row('Independent organisations, display-eligible and active', i.displayEligibleAndActive, e.independent.displayEligibleAndActive);
+  row('Launch gate (display-eligible)', r.gate.displayEligible, e.gate.displayEligible);
+  row('Launch gate (and active)', r.gate.displayEligibleAndActive, e.gate.displayEligibleAndActive);
 }
 L.push('', 'Sources');
 L.push('  ' + [pad('id', 32), pad('type', 17), 'feed', pad('recorded', 9), pad('activity', 24), 'F A G H E I M', 'terms', 'D X G V'].join('  '));

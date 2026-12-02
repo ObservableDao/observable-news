@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { validateRegister, coverage, SECTION_NAMES } from '../src/sources/register.mjs';
 import { productionItemPolicy } from '../src/ingest/item-policy.mjs';
+import { productionHolds, validateHolds, applyHolds, holdReport } from '../src/sources/holds.mjs';
 
 const args = process.argv.slice(2);
 const path = args.find(a => !a.startsWith('--')) || 'config/sources.json';
@@ -13,8 +14,12 @@ if (!v.ok) { console.error('register invalid:\n  ' + v.errors.join('\n  ')); pro
 // counts only through profiles that can currently let items through. `registerOnly` shows the source-level figure
 // before that, so the effect of item-level permissions is visible, never hidden.
 const itemPolicy = productionItemPolicy();
+const holds = productionHolds(), hv = validateHolds(holds, reg);
+if (!hv.ok) { console.error('holds invalid:\n  ' + hv.errors.join('\n  ')); process.exit(1); }
+const effReg = applyHolds(reg, holds);
+const effGate = coverage(effReg, { itemPolicy }), effActive = coverage(effReg, { operational: true, itemPolicy });
 const recorded = coverage(reg, { recordedOnly: true }), gate = coverage(reg, { itemPolicy }), active = coverage(reg, { operational: true, itemPolicy }), registerOnly = coverage(reg);
-if (args.includes('--json')) { console.log(JSON.stringify({ recorded, gate, active, registerOnly }, null, 2)); process.exit(0); }
+if (args.includes('--json')) { console.log(JSON.stringify({ recorded, gate, active, registerOnly, held: holdReport(reg, holds), effective: { gate: effGate, active: effActive } }, null, 2)); process.exit(0); }
 
 const line = (c, informational = false) => {
   console.log(`  Audited sources: ${c.audited} (target 40); terms archived: ${c.archived}`);
@@ -27,3 +32,9 @@ console.log('\nDisplay-eligible, source level only (before item-level permission
 console.log('\nDisplay-eligible after item-level permissions (the launch gate: fetch + headline confirmed, each with its evidence, and an item profile where a feed mixes organisations):'); line(gate);
 console.log('\nDisplay-eligible and a recently verified active feed (usefulness check):'); line(active);
 console.log(`\nPending headline rights: ${gate.pending.join(', ')}`);
+if (holdReport(reg, holds).length) {
+  console.log('\nDocumentary holds (config/holds.json). The figures above are the RECORDED register; the live pipeline works from the EFFECTIVE register, in which held rights are pending:');
+  for (const h of holdReport(reg, holds)) console.log(`  ${h.source}: held ${h.rights.map(x => x.right).join(', ')}`);
+  console.log('\nEffective, display-eligible after item-level permissions:'); line(effGate);
+  console.log('\nEffective, display-eligible and a recently verified active feed:'); line(effActive);
+}
