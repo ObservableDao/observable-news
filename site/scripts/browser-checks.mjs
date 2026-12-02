@@ -185,8 +185,10 @@ for (const view of ['desktop', 'phone']) {
       assert(!bad.length, `invisible tab stop: ${JSON.stringify(bad[0])}`);
       const noInd = stops.filter(x => !x.indicator);
       assert(!noInd.length, `no focus indicator on ${noInd.length} stop(s), e.g. ${JSON.stringify(noInd[0])}`);
-      await page.goto(BASE + path); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
-      assert(await page.evaluate(() => { const a = document.activeElement; return !!a && (a.id === 'main' || !!document.querySelector('main')?.contains(a)); }), 'the skip link does not move focus into main');
+      // The skip link moves the browser's focus starting point to #main: the next Tab lands inside it (a link to a non-focusable
+      // target does not itself take focus, so the test is where the NEXT stop is).
+      await page.goto(BASE + path); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.keyboard.press('Tab');
+      assert(await page.evaluate(() => { const a = document.activeElement; return !!a && !!document.querySelector('main')?.contains(a); }), 'after the skip link the next tab stop is not inside main');
       await ctx.close();
     });
   }
@@ -195,8 +197,8 @@ await check('Target size: buttons, inputs and selects are at least 24 by 24 CSS 
   const { ctx, page } = await open('/search/?q=observatory', 'phone', 'light');
   for (const path of ['/', '/search/?q=observatory', '/contact/', '/removal/', creditStoryPath]) {
     await page.goto(BASE + path);
-    const small = await page.evaluate(() => [...document.querySelectorAll('button, input:not([type=hidden]), select, summary, [role=button]')].filter(e => e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect(); return { n: e.tagName + (e.id ? '#' + e.id : ''), w: Math.round(r.width), h: Math.round(r.height) }; }).filter(x => x.w < 24 || x.h < 24));
-    assert(!small.length, `${path}: ${JSON.stringify(small[0])}`);
+    const small = await page.evaluate(() => [...document.querySelectorAll('button, input:not([type=hidden]), select, summary, [role=button]')].filter(e => e.offsetParent !== null).map(e => { const r = e.getBoundingClientRect(); return { n: e.tagName + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ').join('.') : ''), label: (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 30), inside: e.parentElement ? e.parentElement.tagName + '.' + String(e.parentElement.className).slice(0, 40) : '', w: Math.round(r.width), h: Math.round(r.height) }; }).filter(x => x.w < 24 || x.h < 24));
+    assert(!small.length, `${path}: ${JSON.stringify(small)}`);
   }
   await ctx.close();
 });

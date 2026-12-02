@@ -368,6 +368,8 @@ body.menu-open { overflow:hidden; }
 .prose ul { padding-left:20px; list-style:disc; display:flex; flex-direction:column; gap:6px; }
 .prose a { color:var(--blu); text-decoration:underline; text-underline-offset:3px; }
 .status-ok { color:var(--ks); } .status-bad { color:var(--vert); }
+/* A reader's own query is echoed in the status line and can be one very long word: it wraps instead of widening the page. */
+[data-search-status], [data-search-results] { overflow-wrap:anywhere; }
 .results li { padding:14px 0; border-bottom:1px solid var(--rule); display:flex; flex-direction:column; gap:4px; }
 mark { background:transparent; color:inherit; font-weight:700; }
 
