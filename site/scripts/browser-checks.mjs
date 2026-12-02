@@ -17,7 +17,7 @@ import { serve } from './serve.mjs';
 const args = process.argv.slice(2);
 const shotsDir = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
 const logShots = args.includes('--log-shots') ? (args[args.indexOf('--log-shots') + 1] || '') : null;
-const shouldLog = f => logShots !== null && f.includes(logShots);
+const shouldLog = f => logShots !== null && logShots.split('|').some(x => f.includes(x));
 const quick = args.includes('--quick');
 const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
