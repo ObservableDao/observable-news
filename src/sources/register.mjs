@@ -26,7 +26,9 @@ const SOURCE = T.object({
   licence: { t: 'nullable-object', schema: T.object({ id: T.text(60), url: T.https() }) },
   linkHosts: T.array(T.pattern(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 253), { max: 10 }),
   feeds: T.array(T.object({ url: T.https(), discoverFrom: T.https(), verified: T.bool() }, ['url', 'discoverFrom']), { max: 10 }),
-  rights: T.object(Object.fromEntries(RIGHTS.map(r => [r, RIGHT]))),
+  // A3: `headline-history` (retain and show previous headlines) is OPTIONAL and absent for every source today. It is not one of
+  // RIGHTS, so no readiness, coverage or gate figure ever counts it.
+  rights: T.object({ ...Object.fromEntries(RIGHTS.map(r => [r, RIGHT])), 'headline-history': RIGHT }, ['headline-history']),
   conditions: T.array(T.text(300), { max: 20 }),
   evidence: T.object({
     termsArchive: T.object({ status: T.oneOf('pending', 'archived'), sha256: T.pattern(/^[0-9a-f]{64}$/, 64), textSha256: T.pattern(/^[0-9a-f]{64}$/, 64), retrievedAt: T.datetime(), url: T.https() }, ['sha256', 'textSha256', 'retrievedAt', 'url']),
@@ -83,6 +85,13 @@ export function validateRegister(reg) {
       const right = s.rights[r];
       if (right.status === 'confirmed' && right.basis === 'none') errors.push(`confirmed-without-basis:${p}.rights.${r}`);
       if (right.status !== 'confirmed' && right.basis !== 'none' && right.basis !== 'written-permission') errors.push(`basis-without-confirmation:${p}.rights.${r}`);
+    }
+    const hist = s.rights['headline-history'];
+    if (hist) {
+      if (hist.status === 'confirmed' && hist.basis === 'none') errors.push(`confirmed-without-basis:${p}.rights.headline-history`);
+      if (hist.status !== 'confirmed' && hist.basis !== 'none' && hist.basis !== 'written-permission') errors.push(`basis-without-confirmation:${p}.rights.headline-history`);
+      if (hist.status === 'confirmed' && s.rights.headline.status !== 'confirmed') errors.push(`history-without-headline:${p}`);
+      if (hist.status === 'confirmed' && s.rights.fetch.status !== 'confirmed') errors.push(`right-without-fetch:${p}.rights.headline-history`);
     }
     if (s.rights.excerpt.status === 'confirmed' && !s.rights.excerpt.maxChars) errors.push(`excerpt-without-limit:${p}`);
     for (const r of ['analyse', 'group', 'headline', 'excerpt', 'images']) {

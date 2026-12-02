@@ -569,3 +569,14 @@ html.cmp .comfy-only { display:none; }
 .demo-msg { flex:1 1 320px; }
 .demo-links { display:flex; flex-wrap:wrap; gap:4px 18px; font-weight:600; }
 .demo-links a { display:inline-flex; align-items:center; min-height:28px; padding:2px 0; }
+
+/* A3: headline notes in the story comparison table. Publisher wording stays in the serif; Observable's own labels are quiet. */
+.hn { display:block; margin-top:4px; }
+.hn > * { display:block; margin-top:3px; }
+.hn-corr { font-size:13.5px; line-height:1.45; color:var(--ink); }
+.hn-corr [data-tpl] { font-weight:600; }
+details.rev > summary { cursor:pointer; font-size:13.5px; color:var(--ink2); min-height:24px; }
+details.rev[open] > summary { margin-bottom:4px; }
+.rev-l { margin:0 0 4px; padding-left:18px; }
+.rev-l li { margin:3px 0; }
+.rev-l .hw { font-size:15px; }

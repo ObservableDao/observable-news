@@ -133,7 +133,7 @@ test('A2 (was D-ATTR-2, fixed) stored state and snapshot give the same publisher
   assert.equal(groups[0].publishers, describeAttribution(items, reg).publishers);
 });
 
-test('KNOWN DEFECT D-ATTR-3: a changed headline on the same URL is ignored (do not treat as desired)', async () => {
+test('A3 (was D-ATTR-3, fixed) a changed headline on the same URL updates the current headline; no previous wording is kept without the history right', async () => {
   const s = SRC('feed-one', 'org-x', 'https://one.example/');
   const url = 'https://one.example/story';
   const run = (title, state) => collect({ register: { sources: [s] }, state, fetchSource: async () => ({ status: 200, body: rss(title, url, 'Fri, 27 Nov 2026 09:00:00 GMT') }), now: NOW });
@@ -141,12 +141,10 @@ test('KNOWN DEFECT D-ATTR-3: a changed headline on the same URL is ignored (do n
   const second = await run(TITLE + ' (updated: freeze extended to March)', first.state);
   const stored = Object.values(second.state.items);
   assert.equal(stored.length, 1);
-  assert.ok(!('revisions' in stored[0]) && !('previousTitles' in stored[0]), 'no revision record exists');
-  pinDefect('D-ATTR-3', {
-    observed: { title: stored[0].title, duplicates: second.stats.duplicates, newItems: second.stats.newItems },
-    defective: { title: TITLE, duplicates: 1, newItems: 0 },
-    corrected: { title: TITLE + ' (updated: freeze extended to March)', duplicates: 0, newItems: 0, revisionRecorded: true },
-  });
+  assert.equal(stored[0].title, TITLE + ' (updated: freeze extended to March)', 'the current headline is the publisher\'s present wording');
+  assert.deepEqual([second.stats.duplicates, second.stats.newItems], [1, 0]);
+  assert.ok(!('rev' in stored[0]), 'this source has no headline-history right, so the earlier wording is not kept anywhere');
+  assert.ok(!JSON.stringify(stored[0]).includes(TITLE + '"'), 'the earlier title does not survive');
 });
 
 test('A1-8 an unchanged title from the same source on a later run stays a duplicate (behaviour kept)', async () => {
@@ -184,7 +182,7 @@ test('A1-10 two sources returning the same URL: one item, first source keeps it,
   assert.ok(!('title' in kept), 'no title is stored under the first source, and the second source does not supply one');
 });
 
-test('A1-9 the open defect is documented with its fixing step and the fixed ones are recorded as fixed', () => {
-  assert.match(DEFECTS_DOC, /\| D-ATTR-3 \|[^\n]*\| A3, after A4 \|/, 'D-ATTR-3 stays open until A3');
+test('A1-9 every defect is recorded as fixed, with the step that fixed it', () => {
+  assert.match(DEFECTS_DOC, /\| D-ATTR-3 \|[^\n]*\| \*\*Fixed in A3\*\* \|/, 'D-ATTR-3 is recorded as fixed in A3');
   for (const id of ['D-ATTR-1', 'D-ATTR-2']) assert.match(DEFECTS_DOC, new RegExp(`\\| ${id} \\|[^\\n]*\\| \\*\\*Fixed in A2\\*\\* \\|`), `${id} is recorded as fixed`);
 });

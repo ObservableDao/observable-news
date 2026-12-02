@@ -2,6 +2,7 @@
 // and the recorded SimHash baseline (docs/grouping/baseline.json).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { scoreGrouping } from '../src/eval/grouping-metrics.mjs';
 import { buildCorpus, describe, publishers, register, START, END } from '../fixtures/grouping/corpus.mjs';
@@ -87,7 +88,13 @@ test('G3 the SimHash baseline is reproduced exactly from the recorded benchmark'
   assert.deepEqual(r.metrics, recorded.metrics, 'metrics changed: rerun node scripts/bench-grouping.mjs --write and explain the change');
   assert.deepEqual(r.corpus, recorded.corpus);
   assert.deepEqual(r.determinism, recorded.determinism);
-  assert.deepEqual(r.integrity, recorded.integrity);
+  // The historical baseline is kept byte for byte; the one field A3 changed knowingly is recorded in a provenanced supplement.
+  assert.equal(createHash('sha256').update(readFileSync(new URL('../docs/grouping/baseline.json', import.meta.url))).digest('hex'), 'e5a79a35fe60e8d93723a9275509b803bee6d1e9ecfdf52deba62717b801b980', 'docs/grouping/baseline.json is unchanged');
+  assert.equal(recorded.integrity.revisionsShown, 0);
+  const supp = JSON.parse(readFileSync(new URL('../docs/grouping/baseline-supplement-a3.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(supp.integrity), ['revisionsShown'], 'the supplement touches one field');
+  assert.equal(supp.baselineSha256, 'e5a79a35fe60e8d93723a9275509b803bee6d1e9ecfdf52deba62717b801b980');
+  assert.deepEqual(r.integrity, { ...recorded.integrity, ...supp.integrity });
   // With no false merges, every discovered page is also correct: 8 of 80.
   assert.equal(r.metrics.all.storyPages.found, r.metrics.all.storyPages.discovered);
   assert.deepEqual([r.metrics.all.storyPages.found, r.metrics.all.storyPages.eligibleEvents], [8, 80]);
@@ -97,5 +104,7 @@ test('G3 the SimHash baseline is reproduced exactly from the recorded benchmark'
   assert.ok(Object.values(r.determinism).every(d => d.samePartition !== false && d.stateUnchanged !== false), 'same groups under every scenario; replay changes nothing');
   // Known baseline gaps, recorded so that PR 2 changes them knowingly:
   assert.equal(r.determinism['shuffled-1'].sameGroupIds, false, 'group ids depend on processing order');
-  assert.equal(r.integrity.revisionsShown, 0, 'headline revisions at the same URL are dropped');
+  // A3 (headline revisions): the current headline now follows the publisher's wording, so both revisions are shown. Grouping,
+  // its metrics and its thresholds are unchanged: the group a revised item belongs to is stable.
+  assert.equal(r.integrity.revisionsShown, 2, 'both headline revisions at the same URL are shown as the current headline');
 });
