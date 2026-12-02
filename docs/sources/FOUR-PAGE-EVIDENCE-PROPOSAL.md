@@ -15,7 +15,7 @@ Only these four pages (ids from `config/verification-allowlist.json`):
 
 ## Baseline already held (no new request needed)
 
-From the genuine first run of 1 December 2026 (`docs/sources/verification-records/verify-2026-12-01-first-run.json`, preserved byte for byte). Method `htmlToText-v1`; all four answered HTTP 200. These are hashes and sizes, not text, and they are not licence evidence.
+From the genuine first run of 1 December 2026 (`docs/sources/verification-records/verify-2026-12-01-first-run.json`, preserved byte for byte). Method `htmlToText-v1`; all four answered HTTP 200. These are hashes and sizes, not text, and they are not licence evidence. **They are historical comparison records only.** They show what one automated retrieval on 1 December returned. They do **not** prove that a later reading saw the same content, and a reading note is **not cryptographically or otherwise technically bound** to the retrieved page: nothing links the text a reader saw to these hashes. If a page changed after 1 December, a note may describe different content from the hashed copy.
 
 | Page | Bytes | Raw SHA-256 | Text SHA-256 |
 |---|---|---|---|
@@ -26,14 +26,14 @@ From the genuine first run of 1 December 2026 (`docs/sources/verification-record
 
 ## Minimum evidence per page
 
-One short **reading note** per page, written by a person who reads the page in an ordinary browser (no tool fetches anything). It records only:
+One short **reading note** per page, written by an **AI desk reading** of the official page (Claude, reading the page as published; no acquisition tool is run and no human has signed or legally reviewed the note). The note must say so: it is an AI reading, not a human-signed legal review, and not legal advice. It records only:
 
 1. official URL (above) and the date read;
-2. who read it, and the page's own date or version marker if it shows one;
+2. the reader (an AI desk reading, with the method used), and the page's own date or version marker if it shows one;
 3. the heading or clause number of each provision relied on, and one line on what that provision permits or excludes for Observable's use (a short phrase may be quoted; no page text is stored);
 4. the **precise scope** the provision covers (for example which content, which uses, any exclusion such as logos, third-party material or MOD material);
 5. whether the page itself states that the page may be copied;
-6. an **evidence reference**: the baseline hash pair above, plus the note's own path and the commit that added it.
+6. an **evidence reference**: the note's own path and the commit that added it, and the baseline hash pair above **named as a historical comparison record only** (the note states whether the page as read appeared consistent with that record, which it cannot prove).
 
 The notes would live in the existing private desk repository, one file per page, in the register's existing evidence form. No new directory structure, schema, validator or tool is proposed.
 
@@ -50,16 +50,16 @@ This is not legal advice.
 
 ## Process (simple, reviewed, existing tooling)
 
-1. Dream approves this proposal and names who reads each page (decision 1 and 2 below).
-2. The reader writes the four notes and opens one documentation-only pull request.
-3. A reviewer checks each note against the record hashes only (the pair above must be quoted) and that no page text beyond short phrases was kept.
+1. Dream approves this proposal (decision 1 below). Dream does not need to prepare the notes.
+2. Claude prepares the four notes by desk research of the official pages and opens one documentation-only pull request.
+3. A reviewer checks that each note identifies its reader and method accurately, quotes the historical hash pair as a comparison record only, and keeps no page text beyond short phrases.
 4. Merge. Register `termsArchive` entries are **not** changed by the merge; any register change is a separate reviewed proposal.
 5. A second observation of any page, to see whether its text is stable, needs a **new approval**. None is requested here.
 
 ## Decisions for Dream
 
 1. Accept hashes plus a dated reading note as the evidence form for these four pages, with no full copies.
-2. Who reads and signs each note.
+2. Whether any note should later receive a human reading or sign-off before anything relies on it (an AI desk reading is not that).
 3. Whether the OGL v3 page alone may later have a retained copy, once the page's own statement is confirmed.
 4. Whether the two MOD notes wait for the MOD correspondence decision.
 
