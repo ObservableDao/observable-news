@@ -17,7 +17,13 @@ const scratch = () => mkdtempSync(join(tmpdir(), 'obs-p1w-'));
 const newHome = () => { const home = join(scratch(), 'home'); initPersonalHome(home, { harness: true }); return createProductContext({ product: 'personal', home }); };
 const refuses = (fn, Cls, code) => assert.throws(fn, e => e instanceof Cls && (code === undefined || e.code === code), `expected ${Cls.name} ${code ?? ''}`);
 const swapCase = p => [...p].map(c => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())).join('');
-const shortName = p => { try { return execFileSync('cmd', ['/d', '/c', `for %I in ("${p}") do @echo %~sI`], { encoding: 'utf8' }).trim(); } catch { return null; } };
+const shortName = p => {
+  try {
+    const out = execFileSync('cmd', ['/d', '/c', `for %I in ("${p}") do @echo %~sI`], { encoding: 'utf8' });
+    const line = out.split(/\r?\n/).map(l => l.trim().replace(/^"+|"+$/g, '')).filter(Boolean).pop();
+    return line && /^[A-Za-z]:\\/.test(line) ? line : null;   // anything that is not a plain drive path is treated as "no short name available"
+  } catch { return null; }
+};
 
 test('W1 junctions and symbolic links are real reparse points: refused as a home, on a write path, and in a trusted input', opts, () => {
   const dir = scratch();
