@@ -2,6 +2,12 @@
 // scripts/build-site-data.mjs before `astro build`). Pages never see pipeline
 // state or the register: only what the snapshot builder allowed through.
 import raw from '../data/snapshot.json';
+import expectedProduct from './expected-product.json';
+import { assertSnapshotBoundary } from './boundary.mjs';
+
+// The final boundary: refuse a snapshot for another product, an unstamped one, one with Personal home metadata in a Public build, or one
+// that did not come through the build step for its product. The expected product is a tracked file, never an environment variable.
+assertSnapshotBoundary(raw, expectedProduct.product);
 
 export type Img = { src: string; srcset: string; ratio: string; alt: string; credit: string; licence: { kind: string; creator: string; licence: string; licenceUrl: string; note?: string } };
 export type Item = { id: string; src: string; url: string; title: string; excerpt: string | null; at: string; sec: string | null; tags: string[]; gid: string; img?: Img; evidence?: string; stated?: string; seenAt?: string; rev?: { n: number; partial?: boolean; earlier: { t: string; seen?: string; stated?: string; first: boolean }[] }; corr?: { kind: 'correction' | 'retraction'; seen: string }; credit?: { by?: string; modified?: string } };

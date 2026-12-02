@@ -8,7 +8,9 @@ import { storeFromSpec } from '../src/transport/github-store.mjs';
 import { runPublish } from '../src/publish/gate.mjs';
 import { parseArgs, loadTrust, keyFromEnv, report } from './lib/cli.mjs';
 
+import { refusePersonalPath } from '../src/product/intake.mjs';
 const a = parseArgs(process.argv.slice(2));
+if (a.store?.startsWith('fs:')) refusePersonalPath(a.store.slice(3));   // Public tooling never reads a Personal home
 const store = await storeFromSpec(a.store);
 const result = await runPublish({
   store,

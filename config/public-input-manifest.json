@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "comment": "The explicit allow-list of files that may enter the PUBLIC pipeline by file, and the routes by which anything enters. Each input is one named file with a route and a kind; there are no directory roots and no patterns. A Public input that arrives any other way is refused, whatever its stamp says and whatever publisher it names. Adding an input is a tracked change that is reviewed like any other. Paths are repository-relative.",
+  "routes": ["collector", "desk-bundle", "fixture", "config"],
+  "inputs": [
+    { "path": "config/sources.json", "route": "config", "kind": "register" },
+    { "path": "config/taxonomy.json", "route": "config", "kind": "taxonomy" },
+    { "path": "config/holds.json", "route": "config", "kind": "holds" },
+    { "path": "config/item-policy.json", "route": "config", "kind": "policy" },
+    { "path": "config/credit-rendering.json", "route": "config", "kind": "policy" },
+    { "path": "config/correction-signals.json", "route": "config", "kind": "policy" },
+    { "path": "config/source-candidates.json", "route": "config", "kind": "candidates" },
+    { "path": "config/verification-allowlist.json", "route": "config", "kind": "allow-list" },
+    { "path": "fixtures/site/world.mjs", "route": "fixture", "kind": "fixture-world" },
+    { "path": "fixtures/site/item-policy.json", "route": "fixture", "kind": "fixture-policy" },
+    { "path": "fixtures/site/scale.mjs", "route": "fixture", "kind": "fixture-scale" },
+    { "path": "fixtures/site/library.json", "route": "fixture", "kind": "fixture-library" }
+  ]
+}

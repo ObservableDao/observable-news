@@ -2,6 +2,7 @@
 // approval bound to the exact plan, and a dedicated output directory. See docs/sources/FEED-VERIFICATION.md.
 // Started by hand only; holds no credentials; writes one new file into --out-dir and nothing else.
 import { readFileSync } from 'node:fs';
+import { refusePersonalPath } from '../src/product/intake.mjs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { loadAllowList, loadApproval, planVerification, preflight, approvedSelection, runVerification, Refused, TOOL } from '../src/sources/verify.mjs';
@@ -20,6 +21,7 @@ export async function main(argv, { makeFetcher = opts => createFetcher(opts), ou
   const csv = v => v.split(',').map(x => x.trim()).filter(Boolean);
   // A documentary hold suspends the fetch right here as everywhere: a held source is not planned, so it is never contacted by this tool
   // either. `--holds none` is for reading the record as it stood before a hold (historical plans in the tests); an invalid file refuses.
+  for (const f of [values.register, values.allow, values.approval, ...(values.holds !== 'none' ? [values.holds] : [])]) refusePersonalPath(f);   // Public tooling never reads a Personal home
   const recorded = JSON.parse(readFileSync(values.register, 'utf8'));
   let holds = NO_HOLDS;
   if (values.holds !== 'none') { holds = JSON.parse(readFileSync(values.holds, 'utf8')); const v = validateHolds(holds); if (!v.ok) throw new Error(`${values.holds} is invalid: ${v.errors.join('; ')}`); }

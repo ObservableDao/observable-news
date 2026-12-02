@@ -21,6 +21,7 @@ import { join, relative, extname, dirname } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { checkCredit, checkIndex } from './credit-checks.mjs';
 import { findRetiredPhrases, findCorrectionPromises, checkStoryCount, findUnapprovedCorrectionWording, checkCorrectionLabels } from '../../src/site/wording.mjs';
+import { snapshotBoundaryProblems } from '../src/lib/boundary.mjs';
 
 const dir = process.argv[2] || 'dist';
 const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
@@ -55,6 +56,8 @@ const synthetic = existsSync(join(dir, 'status.json')) && JSON.parse(readFileSyn
 // Attribution context from the snapshot the site was built from (absent only if the site was built some other way).
 const SNAP_PATH = new URL('../src/data/snapshot.json', import.meta.url);
 const SNAP = existsSync(SNAP_PATH) ? JSON.parse(readFileSync(SNAP_PATH, 'utf8')) : null;
+// The final boundary, checked again on what the site was built from: a Public build must come from a Public-sealed snapshot with no Personal metadata.
+if (SNAP) { const bp = snapshotBoundaryProblems(SNAP, 'public'); if (bp.length) errs.push(`snapshot boundary: ${bp.join('; ')}`); }
 const CREDIT = SNAP ? {
   attribution: SNAP.attribution || {},
   items: new Map(SNAP.items.filter(i => (SNAP.attribution || {})[i.src]).map(i => [i.id, i])),

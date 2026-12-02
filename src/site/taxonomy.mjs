@@ -20,11 +20,13 @@ export function loadTaxonomy(tax) {
 const norm = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' -]+/g, ' ').replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const cache = new Map();
+let lastText = null, lastNorm = '';
 // Whole-phrase match, allowing a plural ending: "solar storm" matches "solar storms", "ai" never matches "aid".
 export function phraseIn(text, phrase) {
   let re = cache.get(phrase);
   if (!re) { re = new RegExp(`(^| )${esc(norm(phrase))}(s|es)?( |$)`); cache.set(phrase, re); }
-  return re.test(norm(text));
+  if (text !== lastText) { lastText = text; lastNorm = norm(text); }   // a headline is tested against many phrases: normalise it once
+  return re.test(lastNorm);
 }
 
 // Returns { section, how } or { section: null }.

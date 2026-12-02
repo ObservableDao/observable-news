@@ -13,6 +13,7 @@ import { chromium } from 'playwright-core';
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
+import { assertSnapshotBoundary } from '../src/lib/boundary.mjs';
 
 const args = process.argv.slice(2);
 const shotsDir = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
@@ -23,6 +24,7 @@ const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const status = JSON.parse(readFileSync('dist/status.json', 'utf8'));
 const snap = JSON.parse(readFileSync('src/data/snapshot.json', 'utf8'));
+assertSnapshotBoundary(snap, 'public');
 const leadStory = `/story/${snap.home.lead}/`;
 // A story page that shows attributed material (a credit block beside a headline, and one with an excerpt and its change label),
 // and the pages where attributed items appear, so the credit presentation is checked and photographed at every width and theme.
