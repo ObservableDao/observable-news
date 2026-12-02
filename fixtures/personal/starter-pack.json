@@ -1,0 +1,670 @@
+{
+  "product": "personal",
+  "kind": "personal-permissions",
+  "version": 1,
+  "fictional": true,
+  "note": "Fictional starter pack for P2 demonstration and tests. No real publisher, feed, headline or person. Every address is on a reserved .example name.",
+  "sources": [
+    {
+      "id": "sample-reading-only",
+      "name": "Sample Reading Only",
+      "fictional": true,
+      "case": "basic-reading-only",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "transient": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "store": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "items": [
+        {
+          "id": "sample-reading-only-1",
+          "title": "Sample: reading only headline 1",
+          "summary": "Sample summary 1 for sample-reading-only, written for tests.",
+          "url": "https://sample-reading-only.example/story-1"
+        },
+        {
+          "id": "sample-reading-only-2",
+          "title": "Sample: reading only headline 2",
+          "summary": "Sample summary 2 for sample-reading-only, written for tests.",
+          "url": "https://sample-reading-only.example/story-2"
+        }
+      ]
+    },
+    {
+      "id": "sample-local-keeper",
+      "name": "Sample Local Keeper",
+      "fictional": true,
+      "case": "reading-plus-local-retention",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "items": [
+        {
+          "id": "sample-local-keeper-1",
+          "title": "Sample: local keeper headline 1",
+          "summary": "Sample summary 1 for sample-local-keeper, written for tests.",
+          "url": "https://sample-local-keeper.example/story-1"
+        },
+        {
+          "id": "sample-local-keeper-2",
+          "title": "Sample: local keeper headline 2",
+          "summary": "Sample summary 2 for sample-local-keeper, written for tests.",
+          "url": "https://sample-local-keeper.example/story-2"
+        }
+      ]
+    },
+    {
+      "id": "sample-excerpt-friendly",
+      "name": "Sample Excerpt Friendly",
+      "fictional": true,
+      "case": "excerpt-display",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "excerpt": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "items": [
+        {
+          "id": "sample-excerpt-friendly-1",
+          "title": "Sample: excerpt friendly headline 1",
+          "summary": "Sample summary 1 for sample-excerpt-friendly, written for tests.",
+          "url": "https://sample-excerpt-friendly.example/story-1"
+        },
+        {
+          "id": "sample-excerpt-friendly-2",
+          "title": "Sample: excerpt friendly headline 2",
+          "summary": "Sample summary 2 for sample-excerpt-friendly, written for tests.",
+          "url": "https://sample-excerpt-friendly.example/story-2"
+        }
+      ]
+    },
+    {
+      "id": "sample-categorise-only",
+      "name": "Sample Categorise Only",
+      "fictional": true,
+      "case": "categorisation-permitted-grouping-prohibited",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "store": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "group": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "items": [
+        {
+          "id": "sample-categorise-only-1",
+          "title": "Sample: categorise only headline 1",
+          "summary": "Sample summary 1 for sample-categorise-only, written for tests.",
+          "url": "https://sample-categorise-only.example/story-1"
+        },
+        {
+          "id": "sample-categorise-only-2",
+          "title": "Sample: categorise only headline 2",
+          "summary": "Sample summary 2 for sample-categorise-only, written for tests.",
+          "url": "https://sample-categorise-only.example/story-2"
+        }
+      ]
+    },
+    {
+      "id": "sample-grouping-ok",
+      "name": "Sample Grouping Ok",
+      "fictional": true,
+      "case": "permitted-grouping",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "group": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "analyse": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "items": [
+        {
+          "id": "sample-grouping-ok-1",
+          "title": "Sample: grouping ok headline 1",
+          "summary": "Sample summary 1 for sample-grouping-ok, written for tests.",
+          "url": "https://sample-grouping-ok.example/story-1"
+        },
+        {
+          "id": "sample-grouping-ok-2",
+          "title": "Sample: grouping ok headline 2",
+          "summary": "Sample summary 2 for sample-grouping-ok, written for tests.",
+          "url": "https://sample-grouping-ok.example/story-2"
+        }
+      ]
+    },
+    {
+      "id": "sample-lapsed",
+      "name": "Sample Lapsed",
+      "fictional": true,
+      "case": "withdrawn-and-expired-permissions",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "withdrawnAt": "2026-11-01"
+        },
+        "excerpt": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "expiresAt": "2026-11-15"
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "items": [
+        {
+          "id": "sample-lapsed-1",
+          "title": "Sample: lapsed headline 1",
+          "summary": "Sample summary 1 for sample-lapsed, written for tests.",
+          "url": "https://sample-lapsed.example/story-1"
+        },
+        {
+          "id": "sample-lapsed-2",
+          "title": "Sample: lapsed headline 2",
+          "summary": "Sample summary 2 for sample-lapsed, written for tests.",
+          "url": "https://sample-lapsed.example/story-2"
+        }
+      ]
+    },
+    {
+      "id": "sample-shared",
+      "name": "Sample Shared Source",
+      "fictional": true,
+      "case": "shared-between-products-different-uses",
+      "permissions": {
+        "read-display": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "fetch": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "items": [
+        {
+          "id": "sample-shared-1",
+          "title": "Sample: shared headline 1",
+          "summary": "Sample summary 1 for sample-shared, written for tests.",
+          "url": "https://sample-shared.example/story-1"
+        },
+        {
+          "id": "sample-shared-2",
+          "title": "Sample: shared headline 2",
+          "summary": "Sample summary 2 for sample-shared, written for tests.",
+          "url": "https://sample-shared.example/story-2"
+        }
+      ],
+      "sharedWithPublic": "sample-shared",
+      "reusePublicEvidence": [
+        "read-display",
+        "fetch"
+      ]
+    },
+    {
+      "id": "sample-prohibited",
+      "name": "Sample Prohibited",
+      "fictional": true,
+      "case": "prohibited-source",
+      "permissions": {
+        "read-display": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "fetch": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "transient": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "store": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "excerpt": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "categorise": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "group": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "analyse": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "images": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "items": [
+        {
+          "id": "sample-prohibited-1",
+          "title": "Sample: prohibited headline 1",
+          "summary": "Sample summary 1 for sample-prohibited, written for tests.",
+          "url": "https://sample-prohibited.example/story-1"
+        },
+        {
+          "id": "sample-prohibited-2",
+          "title": "Sample: prohibited headline 2",
+          "summary": "Sample summary 2 for sample-prohibited, written for tests.",
+          "url": "https://sample-prohibited.example/story-2"
+        }
+      ]
+    }
+  ],
+  "publicRecords": [
+    {
+      "id": "sample-shared",
+      "name": "Sample Shared Source (Public record)",
+      "fictional": true,
+      "rights": {
+        "headline": {
+          "status": "confirmed",
+          "basis": "public-licence-terms"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms"
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none"
+        },
+        "analyse": {
+          "status": "not-permitted",
+          "basis": "none"
+        },
+        "group": {
+          "status": "not-permitted",
+          "basis": "none"
+        },
+        "images": {
+          "status": "not-permitted",
+          "basis": "none"
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "archived"
+        }
+      }
+    }
+  ]
+}
