@@ -171,7 +171,14 @@ if (attrIds.size) {
           for (const b of document.querySelectorAll('[data-credit]')) {
             out.blocks++;
             const cs = getComputedStyle(b), rc = b.getBoundingClientRect();
-            if (cs.display === 'none' || cs.visibility === 'hidden' || rc.width === 0 || rc.height === 0) { out.hidden++; continue; }
+            if (cs.display === 'none' || cs.visibility === 'hidden' || rc.width === 0 || rc.height === 0) {
+              // Hidden together with its headline or excerpt (a collapsed older item, or an excerpt in compact density) is correct; a credit hidden
+              // while the material it belongs to is visible is not.
+              const id = b.getAttribute('data-credit-item'), box = b.closest('li, article, td, header, section') || document.body;
+              const shown = [...box.querySelectorAll(`[data-attr-item="${id}"], [data-attr-excerpt="${id}"]`)].some(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden'; });
+              if (shown) out.hidden++;
+              continue;
+            }
             if (b.scrollWidth > b.clientWidth + 1 || rc.right > window.innerWidth + 1) out.clipped++;
             if (parseFloat(cs.fontSize) < 12) out.tiny++;
             const links = b.querySelectorAll('a[href]');

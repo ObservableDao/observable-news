@@ -58,7 +58,8 @@ const SNAP = existsSync(SNAP_PATH) ? JSON.parse(readFileSync(SNAP_PATH, 'utf8'))
 const CREDIT = SNAP ? {
   attribution: SNAP.attribution || {},
   items: new Map(SNAP.items.filter(i => (SNAP.attribution || {})[i.src]).map(i => [i.id, i])),
-  groups: new Map(SNAP.groups.map(g => [g.id, { first: g.first }])),
+  groups: new Map(SNAP.groups.map(g => [g.id, { first: g.first, items: g.items }])),
+  all: new Map(SNAP.items.map(i => [i.id, { id: i.id, title: i.title }])),
 } : null;
 const creditStats = { sources: CREDIT ? Object.keys(CREDIT.attribution).length : 0, items: CREDIT ? CREDIT.items.size : 0, blocks: 0, pagesWithCredit: 0, excerptLabels: 0 };
 // Items the snapshot left out because their credit could not be complete (no author, or only an address): their links appear nowhere.
@@ -158,5 +159,11 @@ console.log(`dist: ${files.length} files, ${(bytes / 1e6).toFixed(2)} MB, ${html
 for (const [t, v] of Object.entries(byType).sort((a, b) => b[1].n - a[1].n)) console.log(`  ${t.padEnd(14)} ${String(v.n).padStart(6)} files ${(v.bytes / 1e3).toFixed(0).padStart(8)} kB`);
 if (CREDIT) console.log(`credit: ${creditStats.items} attributed items of ${creditStats.sources} sources; ${creditStats.blocks} credit blocks on ${creditStats.pagesWithCredit} pages; ${creditStats.excerptLabels} excerpt change labels`);
 for (const w of warn) console.log(`warning: ${w}`);
-if (errs.length) { console.error(`\n${errs.length} problem(s):\n  ${errs.slice(0, 80).join('\n  ')}`); process.exit(1); }
+if (errs.length) {
+  // Distinct kinds first (identifiers and paths removed), so a long list of one problem does not hide the others.
+  const kinds = new Map();
+  for (const e of errs) { const k = e.replace(/^\/\S*: /, '').replace(/\b(?:g|it|u-it|s)[0-9a-z-]*\d[0-9a-z-]*\b/g, '#').replace(/\d+/g, 'N').slice(0, 140); kinds.set(k, (kinds.get(k) || 0) + 1); }
+  console.error(`\n${errs.length} problem(s), ${kinds.size} kind(s):\n  ${[...kinds].slice(0, 30).map(([k, n]) => `${n} x ${k}`).join('\n  ')}\n\nfirst problems:\n  ${errs.slice(0, 40).join('\n  ')}`);
+  process.exit(1);
+}
 console.log('all dist checks passed');

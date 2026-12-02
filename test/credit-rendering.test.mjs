@@ -87,7 +87,7 @@ test('CR-3 the production credit gate is closed unless it records a verification
 
 // ---------- credit checks on the built pages ----------
 const ITEM = { id: 'it1', src: 'wire', url: 'https://wire.example/a', credit: { by: 'Ann Writer', modified: 'Reduced to plain text by Observable.' } };
-const CTX = () => ({ attribution: { wire: { publisher: 'Open Ledger', licence: ATT.licence, notices: ATT.notices, noEndorsement: ATT.noEndorsement, author: 'item' } }, items: new Map([['it1', ITEM]]), groups: new Map([['g1', { first: 'it1' }]]) });
+const CTX = () => ({ groups: new Map([['g1', { first: 'it1', items: ['it1'] }]]), all: new Map([['it1', { id: 'it1', title: 'Sample headline' }]]), attribution: { wire: { publisher: 'Open Ledger', licence: ATT.licence, notices: ATT.notices, noEndorsement: ATT.noEndorsement, author: 'item' } }, items: new Map([['it1', ITEM]]) });
 const block = (o = {}) => `<span class="credit" data-credit data-credit-item="it1" data-pagefind-ignore><span class="credit-l">${o.by ?? '<span class="credit-by">By Ann Writer</span><span>, </span>'}<span>Open Ledger</span>. <a href="${o.url ?? 'https://wire.example/a'}">Original article</a> · <a href="${o.lic ?? ATT.licence.url}">${ATT.licence.name}</a></span><span class="credit-n">${o.notice ?? ATT.notices[0]} ${o.noEnd ?? ATT.noEndorsement}</span></span>`;
 const page = (body, title = 'Story coverage') => `<html><head><title>${title}</title></head><body>${body}</body></html>`;
 const good = () => page(`<h3 data-attr-item="it1" data-pagefind-ignore><a href="https://wire.example/a">Sample headline</a></h3>${block()}<p data-attr-excerpt="it1" data-pagefind-ignore>text</p><span data-credit-mod="it1">Reduced to plain text by Observable.</span>`);
@@ -116,8 +116,11 @@ test('CR-5 checkCredit reads author names as the page shows them: an escaped nam
   assert.deepEqual(checkCredit(good().replace('By Ann Writer', 'By Rhys Evans &amp; Noor Ali'), ctx), []);
   assert.match(checkCredit(good(), ctx).join('|'), /author/);
   const saved = good().replace('</body>', '<button data-save="g1" data-title="Sample headline">s</button></body>');
-  assert.match(checkCredit(saved, { ...CTX(), items: new Map([['it1', { ...ITEM, title: 'Sample headline' }]]) }).join('|'), /save button/);
-  assert.deepEqual(checkCredit(good().replace('</body>', '<button data-save="g1" data-title="Story from Open Ledger">s</button></body>'), { ...CTX(), items: new Map([['it1', { ...ITEM, title: 'Sample headline' }]]) }), []);
+  assert.match(checkCredit(saved, CTX()).join('|'), /save button/);
+  assert.deepEqual(checkCredit(good().replace('</body>', '<button data-save="g1" data-title="Story from Open Ledger">s</button></body>'), CTX()), []);
+  // Another publisher's identical wording is that publisher's text, so it is not flagged.
+  const shared = CTX(); shared.groups.set('g1', { first: 'it1', items: ['it1', 'it2'] }); shared.all.set('it2', { id: 'it2', title: 'Sample headline' });
+  assert.deepEqual(checkCredit(saved, shared), []);
 });
 
 test('CR-6 the search-index check sees indexed text before it says something is absent', () => {

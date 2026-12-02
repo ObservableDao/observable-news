@@ -29,7 +29,7 @@ function elementAt(s, from) {
 const tagsWith = (s, attr) => { const out = [], re = new RegExp(`<[a-zA-Z0-9]+\\b[^>]*\\b${attr}\\b[^>]*>`, 'g'); let m; while ((m = re.exec(s))) out.push({ tag: m[0], at: m.index }); return out; };
 
 /** @param html one page
- *  @param ctx { attribution: {srcId: block}, items: Map(id -> item) (attributed items only), groups?: Map(gid -> {first}), itemsAll?: Map(id -> item) }
+ *  @param ctx { attribution: {srcId: block}, items: Map(id -> item) (attributed items only), groups?: Map(gid -> {items: [id]}), all?: Map(id -> item) (every item) }
  *  @returns array of problem strings */
 export function checkCredit(html, ctx) {
   const errs = [];
@@ -90,11 +90,15 @@ export function checkCredit(html, ctx) {
     const h = textOf(el.html);
     if (h && title.includes(h)) errs.push(`the page title repeats an attributed headline: "${h}"`);
   }
-  // 5. A save button for a story whose first report is attributed carries no publisher wording.
-  if (ctx.groups) {
+  // 5. A save button for a story carries no attributed publisher wording: its title may equal an attributed item's headline only if
+  //    an unattributed item of the same story has the very same words (publishers often agree), in which case it is not that item's text.
+  if (ctx.groups && ctx.all) {
     for (const { tag } of tagsWith(html, 'data-save')) {
-      const gid = attrOfTag(tag, 'data-save'), g = ctx.groups.get(gid), it = g && ctx.items.get(g.first);
-      if (it && attrOfTag(tag, 'data-title') !== undefined && decode(attrOfTag(tag, 'data-title') || '') === it.title) errs.push(`save button for ${gid} carries the publisher's headline of an attributed item`);
+      const gid = attrOfTag(tag, 'data-save'), g = ctx.groups.get(gid), t = attrOfTag(tag, 'data-title');
+      if (!g || t === null) continue;
+      const title = decode(t), members = (g.items || []).map(id => ctx.all.get(id)).filter(Boolean);
+      const attributed = members.some(m => ctx.items.has(m.id) && m.title === title), shared = members.some(m => !ctx.items.has(m.id) && m.title === title);
+      if (attributed && !shared) errs.push(`save button for ${gid} carries the publisher's headline of an attributed item`);
     }
   }
   return errs;
