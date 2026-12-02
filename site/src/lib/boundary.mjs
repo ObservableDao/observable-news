@@ -9,12 +9,10 @@ import { createHash } from 'node:crypto';
 
 export const SEALS = { public: 'observable-public-build', personal: 'observable-personal-build' };
 
-const canonical = v => {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
-  if (v && typeof v === 'object') return `{${Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
-  return JSON.stringify(v);
-};
-const digestOf = snap => { const { seal, ...rest } = snap; return createHash('sha256').update(canonical(rest)).digest('hex'); };
+// The digest is taken over the snapshot's own JSON serialisation without the seal. JSON.parse keeps key order and JSON.stringify is deterministic,
+// so a snapshot written by the build and read back by the site serialises to the same string; this is several times cheaper than a recursive
+// canonical form on a snapshot of tens of megabytes, which matters because the site, the checks and the writer each verify it.
+const digestOf = snap => { const { seal, ...rest } = snap; return createHash('sha256').update(JSON.stringify(rest)).digest('hex'); };
 
 export function sealSnapshot(snap, by) {
   if (by !== SEALS[snap.product]) throw new Error(`a ${snap.product} snapshot is sealed by ${SEALS[snap.product]}, not ${by}`);
