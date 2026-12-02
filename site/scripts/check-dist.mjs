@@ -16,13 +16,15 @@
 import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { join, relative, extname, dirname } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { findRetiredPhrases, checkStoryCount } from '../../src/site/wording.mjs';
+import { findRetiredPhrases, findCorrectionPromises, checkStoryCount, findUnapprovedCorrectionWording, checkCorrectionLabels } from '../../src/site/wording.mjs';
 
 const dir = process.argv[2] || 'dist';
 const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
 const CANARY = 'CANARY-NO-DISPLAY-RIGHTS';
 // A4: text of items the item-level permission policy excludes. Same rule: nowhere in the site or its search index.
 const ITEM_CANARY = 'CANARY-ITEM-EXCLUDED';
+// A3: an earlier headline of an item whose source has no headline-history right. Same rule: nowhere in the site or its index.
+const HISTORY_CANARY = '[NH-XQ]';   // two-letter parts: invisible to the grouping tokeniser (fixtures/site/world.mjs)
 // The news beside History & Impact pieces is chosen with no date filter (any
 // retained story), so these pages must not call it today's or current news.
 const NOT_TODAY = /today[’']s (?:reporting|coverage|headlines|news on)|In the news now|Current reporting|current reporting|Nothing current/;
@@ -43,6 +45,7 @@ for (const f of files) {
   if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { try { buf = gunzipSync(buf); } catch { /* not gzip */ } }
   if (buf.includes(CANARY)) errs.push(`canary found in ${rel(f)}`);
   if (buf.includes(ITEM_CANARY)) errs.push(`item-policy canary found in ${rel(f)}`);
+  if (buf.includes(HISTORY_CANARY)) errs.push(`history canary found in ${rel(f)}`);
 }
 const synthetic = existsSync(join(dir, 'status.json')) && JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).synthetic;
 const resolveLink = (from, href) => {
@@ -83,12 +86,24 @@ for (const f of html) {
   }
   for (const m of s.matchAll(/\b(?:src|href)="(\/[^"]*\.(?:css|js|webp|svg|woff2|xml|json))(?:\?[^"]*)?"/g)) if (!exists.has(m[1])) errs.push(`${r}: missing asset ${m[1]}`);
   if (!r.startsWith('/pagefind/')) {
-    try { for (const h of findRetiredPhrases(s)) errs.push(`${r}: retired wording "${h.phrase}" (${h.why})`); }
+    try { for (const h of [...findRetiredPhrases(s), ...findCorrectionPromises(s)]) errs.push(`${r}: retired wording "${h.phrase}" (${h.why})`); }
     catch (e) { errs.push(`${r}: ${e.message}`); }
   }
+  // A3: Observable's own copy asserts a correction, retraction or amendment only inside the two fixed label templates, and
+  // earlier headlines never reach the search index. (The corrections page explains the policy in its own words.)
+  if (!r.startsWith('/pagefind/') && r !== '/corrections/index.html') {
+    try { for (const w of findUnapprovedCorrectionWording(s)) errs.push(`${r}: Observable's own copy says "${w}" outside the fixed correction-label templates`); }
+    catch (e) { errs.push(`${r}: ${e.message}`); }
+  }
+  for (const e of checkCorrectionLabels(s)) errs.push(`${r}: ${e}`);
+  for (const m of s.matchAll(/<details\b[^>]*class="rev"[^>]*>/g)) if (!/data-pagefind-ignore/.test(m[0])) errs.push(`${r}: earlier-headline disclosure is not excluded from the search index`);
   if (/^\/story\/[^/]+\/index\.html$/.test(r)) {
     // D3 (src/site/wording.mjs): the header's own marked label must exist and agree with the owner headings.
     for (const e of checkStoryCount(s)) errs.push(`${r}: ${e}`);
+    // E: the corrections statement is the conservative one: publisher-marked corrections only where the source's recorded
+    // information supports them, and a headline change alone proves nothing. (The retired "at the next update" promise is
+    // refused everywhere by findRetiredPhrases.)
+    if (!/Observable displays publisher-marked corrections where supported by the source’s recorded information/.test(s) || !/a headline change alone does not establish that a correction has been made/.test(s)) errs.push(`${r}: the story page's corrections statement is missing or changed`);
   }
   if (/^\/(?:history-impact|library)\//.test(r)) { const m = s.match(NOT_TODAY); if (m) errs.push(`${r}: says "${m[0]}" but its news is recent, not filtered to today`); }
   if (synthetic) {

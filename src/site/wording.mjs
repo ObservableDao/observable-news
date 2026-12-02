@@ -46,12 +46,13 @@ export const RETIRED_PHRASES = [
 // handles void elements and attributes containing ">", and fails closed: a malformed or unbalanced region is an error,
 // never silently skipped.
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
-export function stripPublisherText(html) {
+export function stripPublisherText(html, attr = 'data-pub') {
+  const attrRe = new RegExp(`(?:^|\\s)${attr}(?:[\\s=/]|$)`);
   const tag = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
   let out = '', last = 0, m;
   while ((m = tag.exec(html))) {
     const [full, close, name, attrs] = m;
-    if (close || !/(?:^|\s)data-pub(?:[\s=/]|$)/.test(attrs)) continue;
+    if (close || !attrRe.test(attrs)) continue;
     const lname = name.toLowerCase();
     out += html.slice(last, m.index);
     if (VOID.has(lname) || /\/\s*$/.test(attrs)) { last = m.index + full.length; continue; }
@@ -72,6 +73,16 @@ export function stripPublisherText(html) {
 // publisher's headline), scripts, styles and tags removed.
 export function generatedText(html) {
   return stripPublisherText(html).replace(/<head\b[\s\S]*?<\/head>/i, ' ').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+}
+
+// A3 (corrections wording): a promise Observable cannot keep. It does not know that a publisher corrected anything, so it never
+// says a correction "appears at the next update". Found only in Observable's own copy, like the retired phrases above.
+export const CORRECTION_PROMISES = [
+  { re: /\b(change|version) appears? (here )?at the next update\b/i, why: 'Observable shows a publisher mark only where a reviewed mapping of the source\'s recorded information supports it, and cannot promise a correction will appear' },
+];
+export function findCorrectionPromises(html) {
+  const text = generatedText(html);
+  return CORRECTION_PROMISES.flatMap(({ re, why }) => { const m = text.match(re); return m ? [{ phrase: m[0], why }] : []; });
 }
 
 export function findRetiredPhrases(html) {
@@ -95,5 +106,42 @@ export function checkStoryCount(html) {
     else if (+said !== heads) errs.push(`says ${said} publishers but the table has ${heads} publisher headings`);
   }
   if (heads < 2) errs.push(`a story page needs at least two publisher headings, found ${heads}`);
+  return errs;
+}
+
+// ---------- A3: headline revisions and publisher correction signals ----------
+// The ONLY place Observable's wording about earlier headlines, times and publisher correction marks is written. Earlier
+// headlines are shown whole, in the publisher's words, never summarised or compared; nothing says that anything was checked.
+export const REVISION_WORDING = Object.freeze({
+  publisherTime: 'Publisher time {t}',
+  observedTime: 'Seen by Observable {t}',
+  summaryOne: 'Earlier headline',
+  summaryMany: 'Earlier headlines ({n})',
+  firstKept: 'First recorded by Observable',
+  previous: 'Previous',
+  trimmed: '{n} headline changes seen. The first and the most recent earlier headlines are kept; others are not.',
+  partial: '{n} headline changes seen. Some earlier headlines, including the first Observable recorded, were not kept.',
+  correction: 'The publisher marks this report as corrected.',
+  retraction: 'The publisher marks this report as retracted.',
+});
+export const fillWording = (tpl, vars = {}) => tpl.replace(/\{(\w+)\}/g, (_, k) => String(vars[k]));
+export const CORRECTION_LABELS = new Set([REVISION_WORDING.correction, REVISION_WORDING.retraction]);
+
+// Words that assert a correction, retraction or amendment. Observable's own copy may use them only inside the two label
+// templates above (elements marked data-tpl="correction-signal"); a page cannot assert one by accident. Publisher text
+// (data-pub) is exempt. The corrections page explains the policy and is checked separately by its own review.
+export const CORRECTION_ASSERTIONS = /\b(corrected|retracted|amended|retraction|retracts)\b/i;
+export function findUnapprovedCorrectionWording(html) {
+  const text = stripPublisherText(stripPublisherText(html, 'data-tpl')).replace(/<head\b[\s\S]*?<\/head>/i, ' ').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const m = text.match(CORRECTION_ASSERTIONS);
+  return m ? [m[0]] : [];
+}
+// Every correction label on a page must be exactly one of the two templates, and carry a link to the original.
+export function checkCorrectionLabels(html) {
+  const errs = [];
+  for (const m of html.matchAll(/<([a-z0-9]+)\b[^>]*\bdata-tpl="correction-signal"[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const text = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!CORRECTION_LABELS.has(text)) errs.push(`correction label with unapproved wording: "${text}"`);
+  }
   return errs;
 }

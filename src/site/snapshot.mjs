@@ -9,7 +9,9 @@ import { describeGroup, rankGroups, homepage, RANK_RULES_VERSION } from './rank.
 import { buildEdition } from './edition.mjs';
 import { usableLibrary, definitionsFor, backgroundFor, contextFor, oneThing } from './library.mjs';
 import { londonToUtc, londonDate } from './time.mjs';
-import { decideItem, sourceRightsMap, productionItemPolicy, mayGroup } from '../ingest/item-policy.mjs';
+import { decideItem, sourceRightsMap, productionItemPolicy, mayGroup, effectiveHistory, HISTORY_RIGHT } from '../ingest/item-policy.mjs';
+import { productionSignals, titleKey, cleanTimes } from '../ingest/revisions.mjs';
+import { REVISION_WORDING } from './wording.mjs';
 
 // /2 (M2A A2): `publishers` now counts distinct publishing organisations (it counted feeds); groups gain articles, feeds, coverage and byOwner.
 export const SNAPSHOT_SCHEMA = 'observable-site-snapshot/2';
@@ -19,7 +21,7 @@ const mode = list => { const n = new Map(); for (const x of list) if (x) n.set(x
 // itemPolicy (A4): a second, independent check at the last gate before anything is rendered or indexed. Stored state is
 // never trusted to have been filtered: an item of a policy source is re-decided here from its recorded organisation,
 // and one that cannot be allowed (or has no recorded organisation) is left out whatever state says.
-export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy() }) {
+export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy(), signals = productionSignals() }) {
   const T = loadTaxonomy(taxonomy);
   const sources = new Map(register.sources.map(s => [s.id, s]));
   const nowIso = new Date(now).toISOString();
@@ -31,11 +33,11 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     if (!s) { hidden.unknownSource++; continue; }
     // Stored state is never trusted to have been swept: the CURRENT permission is applied here to every item, for ordinary
     // sources and policy sources alike, so a withdrawal shows at once even if no collector run has happened since.
-    let rights = sourceRightsMap(s);
+    let rights = sourceRightsMap(s), decision = { decision: 'allow', rights, profile: null };
     if (itemPolicy.sources.has(s.id)) {
       const d = decideItem({ source: s, org: Array.isArray(it.org) ? it.org : [], orgFrom: it.orgFrom ?? null, policy: itemPolicy, now });
       if (d.decision === 'exclude') { hidden.excludedByItemPolicy++; continue; }
-      rights = d.rights;
+      rights = d.rights; decision = d;
     }
     if (rights.fetch !== 'confirmed') { hidden.fetchNotPermitted++; continue; }
     const rok = r => rights[r] === 'confirmed';   // item-level: the source's right narrowed by any profile
@@ -52,6 +54,22 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     const stale = it.sh !== undefined && !mayGroup(rights);
     if (stale) hidden.ungrouped++;
     const rec = { id: it.id, src: s.id, url: it.url, title: it.title, excerpt, at: it.publishedAt, sec: section, tags, gid: stale ? `u-${it.id}` : it.groupId };
+    // A3: what a retained item may carry beyond its current headline, each under its own CURRENT permission, applied here again
+    // whatever the stored record holds. Previous titles need the history right (effective only where headline is); the
+    // publisher-stated time needs the headline right; a correction signal needs the headline right AND the analyse right its
+    // category field is read under, AND a reviewed mapping that still supports it. The observed time is shown only with
+    // history. Every time is checked against the BUILD time by the one shared rule (revisions.mjs) first: an invalid or
+    // unsupported time in unswept state is never shown, and a stored correction without a valid observation time is not shown.
+    const history = effectiveHistory({ source: s, decision, policy: itemPolicy }) === 'confirmed';
+    const held = cleanTimes(it, now);
+    if (held.stated) rec.stated = held.stated;
+    if (history && held.rev && Array.isArray(held.rev.recent)) {
+      const cur = titleKey(it.title), partial = !!held.rev.partial;
+      const earlier = [held.rev.first, ...held.rev.recent].filter((e, k, a) => e && typeof e.t === 'string' && titleKey(e.t) !== cur && a.findIndex(x => x && titleKey(x.t) === titleKey(e.t)) === k)
+        .map((e, k) => ({ t: e.t, ...(e.seen ? { seen: e.seen } : {}), ...(e.stated ? { stated: e.stated } : {}), first: !partial && k === 0 && titleKey(e.t) === titleKey(held.rev.first.t) }));
+      if (earlier.length) { rec.rev = { n: held.rev.n, earlier, ...(partial ? { partial: true } : {}) }; if (held.ts) rec.seenAt = held.ts; }   // the observed time is shown only where the headline has changed
+    }
+    if (held.corr && analysable && signals.supports(held.corr, s.id, now)) rec.corr = { kind: held.corr.kind, seen: held.corr.seen };
     const img = rok('images') ? imageFor(it, s) : null;
     if (img) {
       const L = img.licence || {};
@@ -148,11 +166,12 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
   return {
     schema: SNAPSHOT_SCHEMA, synthetic: !!synthetic, generatedAt: nowIso, today: londonDate(now), buildId,
     notice: synthetic ? 'Synthetic sample content for design review. Publishers are fictional and no headline here is real reporting.' : null,
+    wording: REVISION_WORDING,
     rules: { rank: RANK_RULES_VERSION, edition: editions[0]?.rulesVersion || null },
     sections: T.sections.map(s => ({ id: s.id, name: s.name, token: s.token, launch: s.launch, priority: s.priority, kind: s.kind || 'news', editorial: !!s.editorial, dek: s.dek })),
     launchSections: T.launchSections,
     tags: T.tags.map(t => ({ id: t.id, label: t.label })),
-    sources: register.sources.filter(s => ok(s, 'headline') && ok(s, 'fetch')).map(s => ({ id: s.id, name: s.name, ownerGroup: s.ownerGroup, sourceType: s.sourceType, typeLabel: s.typeLabel || null, homepage: s.homepage, excerpt: ok(s, 'excerpt'), images: ok(s, 'images'), licence: s.licence || null })),
+    sources: register.sources.filter(s => ok(s, 'headline') && ok(s, 'fetch')).map(s => ({ id: s.id, name: s.name, ownerGroup: s.ownerGroup, sourceType: s.sourceType, typeLabel: s.typeLabel || null, homepage: s.homepage, excerpt: ok(s, 'excerpt'), images: ok(s, 'images'), licence: s.licence || null, history: ok(s, HISTORY_RIGHT), signals: (signals.bySource.get(s.id) || []).length > 0 })),
     items, groups, home, latest, sectionIndex, editions, library: lib, historySubjects, health,
     counts: { items: items.length, groups: groups.length, pages: groups.filter(g => g.page).length, hidden },
   };

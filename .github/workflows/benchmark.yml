@@ -44,6 +44,28 @@ jobs:
           path: bench-out
           retention-days: 30
 
+  # A3: the state size at full design volume with the headline-history right on, against the 18 MiB M2 acceptance target.
+  # Synthetic only; fails the job if any scenario exceeds the target.
+  state-budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: State size at full volume with history (A, B, C and D)
+        run: node scripts/bench-state-budget.mjs --out state-budget.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: state-budget
+          path: state-budget.json
+          retention-days: 30
+
   live:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

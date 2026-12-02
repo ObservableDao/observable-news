@@ -5,6 +5,7 @@
 import { SNAPSHOT_SCHEMA } from './snapshot.mjs';
 import { CAP } from './edition.mjs';
 import { coverageLabel, hasLaterReports } from './wording.mjs';
+import { titleKey, snapshotTimeProblems } from '../ingest/revisions.mjs';
 
 const KINDS = new Set(['definition', 'explainer', 'history', 'bigger-picture', 'ai-evidence', 'context']);
 const host = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return null; } };
@@ -66,6 +67,31 @@ export function validateSnapshot(snap) {
     if (!u || !/^https?:$/.test(new URL(it.url).protocol)) E(`item ${it.id}: bad url`);
     else if (u !== host(s.homepage)) E(`item ${it.id}: link host ${u} is not ${s.name}'s`);
     if (it.excerpt && !s.excerpt) E(`item ${it.id}: excerpt without an excerpt right`);
+    // A3: previous headlines only under the history right; observed times only with them; a publisher-stated time must be
+    // valid and after publication; a correction signal only for a source with a reviewed mapping.
+    const iso = v => typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(Date.parse(v)).toISOString() === v;
+    if (it.rev) {
+      if (!s.history) E(`item ${it.id}: previous headlines without a history right`);
+      if (!Number.isInteger(it.rev.n) || it.rev.n < 1 || it.rev.n > 99) E(`item ${it.id}: revision count ${it.rev.n}`);
+      if (!Array.isArray(it.rev.earlier) || !it.rev.earlier.length || it.rev.earlier.length > 4) E(`item ${it.id}: ${it.rev.earlier?.length ?? 0} earlier headlines (1 to 4 allowed: the first and at most three more)`);
+      else {
+        const keys = it.rev.earlier.map(e => titleKey(e.t));
+        if (new Set(keys).size !== keys.length) E(`item ${it.id}: an earlier headline is listed twice`);
+        if (keys.includes(titleKey(it.title))) E(`item ${it.id}: an earlier headline equals the current one`);
+        for (const e of it.rev.earlier) {
+          if (!e.t || typeof e.t !== 'string') E(`item ${it.id}: an earlier headline is empty`);
+          if (snap.synthetic && !/^sample: /i.test(e.t)) E(`item ${it.id}: synthetic earlier headline without the "Sample:" label`);
+        }
+      }
+    }
+    if (it.rev && it.rev.partial !== undefined && it.rev.partial !== true) E(`item ${it.id}: partial must be true when present`);
+    if (it.rev && it.rev.partial && it.rev.earlier.some(e => e.first)) E(`item ${it.id}: a truncated history claims its oldest retained headline is the first recorded`);
+    if (it.seenAt !== undefined && !s.history) E(`item ${it.id}: observed time without a history right`);
+    if (it.corr !== undefined && (!s.signals || !['correction', 'retraction'].includes(it.corr.kind))) E(`item ${it.id}: correction signal without a reviewed mapping, or malformed`);
+    // The ONE shared timestamp rule, at the build time: publisher times (current and earlier) after publication and not in the
+    // future; observed times (seenAt, earlier seen, correction seen) not before publication less the admission tolerance and
+    // not in the future.
+    for (const p of snapshotTimeProblems(it, Date.parse(snap.generatedAt))) E(`item ${it.id}: ${p}`);
     if (it.img) {
       if (!s.images) E(`item ${it.id}: image without an image right`);
       const L = it.img.licence || {};

@@ -1,0 +1,5 @@
+{
+  "_comment": "Reviewed mappings from an exact feed field and value to a publisher's own correction or retraction marking (docs/attribution/A3-CORRECTIONS-PROPOSAL.md section 6). NO SOURCE HAS A MAPPING: no real source has been evidenced, so no correction or retraction label can appear. A mapping needs a recorded reference and review date; none is inferred from wording.",
+  "version": 1,
+  "sources": {}
+}
