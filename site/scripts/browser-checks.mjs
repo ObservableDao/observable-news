@@ -17,15 +17,22 @@ import { serve } from './serve.mjs';
 const args = process.argv.slice(2);
 const shotsDir = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
 const logShots = args.includes('--log-shots') ? (args[args.indexOf('--log-shots') + 1] || '') : null;
-const shouldLog = f => logShots !== null && f.includes(logShots);
+const shouldLog = f => logShots !== null && logShots.split('|').some(x => f.includes(x));
 const quick = args.includes('--quick');
 const require = createRequire(import.meta.url);
 const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const status = JSON.parse(readFileSync('dist/status.json', 'utf8'));
 const snap = JSON.parse(readFileSync('src/data/snapshot.json', 'utf8'));
 const leadStory = `/story/${snap.home.lead}/`;
+// A story page that shows attributed material (a credit block beside a headline, and one with an excerpt and its change label),
+// and the pages where attributed items appear, so the credit presentation is checked and photographed at every width and theme.
+const attrIds = new Set(snap.items.filter(i => (snap.attribution || {})[i.src]).map(i => i.id));
+const attrGroups = snap.groups.filter(g => g.page && g.items.some(id => attrIds.has(id)));
+const byId = new Map(snap.items.map(i => [i.id, i]));
+const creditStory = (attrGroups.find(g => g.items.some(id => attrIds.has(id) && byId.get(id).excerpt)) || attrGroups[0] || {}).id;
+const creditStoryPath = creditStory ? `/story/${creditStory}/` : null;
 const olderEdition = snap.editions.map(e => e.date).sort().reverse()[1];
-const PAGES = ['/', '/latest/', '/uk/', '/world/', '/business/', '/technology/', '/ai/', '/science/', '/space/', leadStory, '/briefing/', olderEdition ? `/briefing/${olderEdition}/` : null,
+const PAGES = ['/', '/latest/', creditStoryPath, '/uk/', '/world/', '/business/', '/technology/', '/ai/', '/science/', '/space/', leadStory, '/briefing/', olderEdition ? `/briefing/${olderEdition}/` : null,
   '/explore/', '/search/?q=observatory', '/library/hist-launches/', '/history-impact/', '/history-impact/space/', '/history-impact/ai/', '/history-impact/defence-aerospace/', '/about/', '/about/sources/', '/contact/', '/removal/', '/status/', '/no-such-page/'].filter(Boolean);
 const VIEWS = { desktop: { width: 1440, height: 900 }, tablet: { width: 1024, height: 800 }, phone: { width: 390, height: 844 } };
 const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
@@ -153,13 +160,53 @@ await check('Pages work without JavaScript', async () => {
   await ctx.close();
 });
 
+// ---------- credit presentation ----------
+if (attrIds.size) {
+  for (const view of ['desktop', 'phone']) {
+    for (const path of ['/', '/latest/', creditStoryPath, '/briefing/', '/about/sources/'].filter(Boolean)) {
+      await check(`Credit presentation on ${path} (${view})`, async () => {
+        const { ctx, page } = await open(path, view, 'light');
+        const r = await page.evaluate(() => {
+          const out = { blocks: 0, hidden: 0, clipped: 0, noLinks: 0, unfocusable: 0, tiny: 0, labels: 0, missingByline: 0 };
+          for (const b of document.querySelectorAll('[data-credit]')) {
+            out.blocks++;
+            const cs = getComputedStyle(b), rc = b.getBoundingClientRect();
+            if (cs.display === 'none' || cs.visibility === 'hidden' || rc.width === 0 || rc.height === 0) {
+              // Hidden together with its headline or excerpt (a collapsed older item, or an excerpt in compact density) is correct; a credit hidden
+              // while the material it belongs to is visible is not.
+              const id = b.getAttribute('data-credit-item'), box = b.closest('li, article, td, header, section') || document.body;
+              const shown = [...box.querySelectorAll(`[data-attr-item="${id}"], [data-attr-excerpt="${id}"]`)].some(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden'; });
+              if (shown) out.hidden++;
+              continue;
+            }
+            if (b.scrollWidth > b.clientWidth + 1 || rc.right > window.innerWidth + 1) out.clipped++;
+            if (parseFloat(cs.fontSize) < 12) out.tiny++;
+            const links = b.querySelectorAll('a[href]');
+            if (links.length < 2) out.noLinks++;
+            for (const a of links) { a.focus(); if (document.activeElement !== a || a.tabIndex < 0) out.unfocusable++; }
+            if (!b.querySelector('.credit-by')) out.missingByline++;
+          }
+          out.labels = document.querySelectorAll('[data-credit-mod]').length;
+          return out;
+        });
+        await ctx.close();
+        // Hidden blocks are allowed only where the same page hides the headline beside them (compact density); none are on these pages.
+        if (path === '/about/sources/') { assert(r.blocks === 0, 'the sources page lists credit once, in text, not as per-item blocks'); return; }
+        if (path === creditStoryPath) assert(r.blocks > 0, 'no credit block on a page that shows attributed material');
+        assert(r.hidden === 0 && r.clipped === 0 && r.noLinks === 0 && r.unfocusable === 0 && r.tiny === 0 && r.missingByline === 0, `credit presentation problems: ${JSON.stringify(r)}`);
+        if (path === creditStoryPath) assert(r.labels > 0, 'an excerpt of an attributed item without its change label');
+      });
+    }
+  }
+}
+
 // ---------- screenshots ----------
 if (shotsDir) {
   mkdirSync(shotsDir, { recursive: true });
-  const SHOTS = [['home', '/'], ['latest', '/latest/'], ['story', leadStory], ['briefing', '/briefing/'], ['section-uk', '/uk/'], ['ai', '/ai/'], ['history', '/history-impact/'], ['history-space', '/history-impact/space/'], ['history-ai', '/history-impact/ai/'], ['history-empty', '/history-impact/defence-aerospace/'], ['history-piece', '/library/hist-carrington/'], ['explore', '/explore/'], ['library', '/library/hist-launches/'], ['sources', '/about/sources/'], ['contact', '/contact/'], ['removal', '/removal/']];
+  const SHOTS = [['home', '/'], ...(creditStoryPath ? [['credit-story', creditStoryPath]] : []), ['latest', '/latest/'], ['story', leadStory], ['briefing', '/briefing/'], ['section-uk', '/uk/'], ['ai', '/ai/'], ['history', '/history-impact/'], ['history-space', '/history-impact/space/'], ['history-ai', '/history-impact/ai/'], ['history-empty', '/history-impact/defence-aerospace/'], ['history-piece', '/library/hist-carrington/'], ['explore', '/explore/'], ['library', '/library/hist-launches/'], ['sources', '/about/sources/'], ['contact', '/contact/'], ['removal', '/removal/']];
   const combos = [['desktop', 'light'], ['phone', 'light'], ['desktop', 'dark'], ['phone', 'dark'], ['tablet', 'light']];
   for (const [name, path] of SHOTS) for (const [view, theme] of combos) {
-    if ((theme === 'dark' || view === 'tablet') && !['home', 'story', 'briefing', 'latest', 'history', 'history-space'].includes(name)) continue;
+    if ((theme === 'dark' || view === 'tablet') && !['home', 'story', 'credit-story', 'briefing', 'latest', 'history', 'history-space'].includes(name)) continue;
     const { ctx, page } = await open(path, view, theme, { bypassCSP: true });   // screenshots only: un-stick bars for full-page captures
     await page.addStyleTag({ content: '.tabbar{position:static!important}.secbar,.mhead{position:static!important}' });
     // Capture every image in full-page shots: switch lazy images to eager, scroll once so
@@ -179,6 +226,11 @@ if (shotsDir) {
     await page.screenshot({ path: file, fullPage: true, type: 'jpeg', quality: 72 });
     results.shots.push(file);
     if (shouldLog(file.split('/').pop())) console.log(`SHOT ${file.split('/').pop()} ${readFileSync(file).toString('base64')}`);
+    if (name === 'credit-story') {
+      // A close-up of the credit presentation: the first credit block with the headline above it, at this width and theme.
+      const box = await page.evaluate(() => { const b = document.querySelector('[data-credit]'); if (!b) return null; const c = b.closest('header, article, li, td') || b.parentElement; const r = c.getBoundingClientRect(), m = 12; return { x: Math.max(0, r.left - m), y: Math.max(0, window.scrollY + r.top - m), width: Math.min(window.innerWidth, r.width + 2 * m), height: Math.min(900, r.height + 2 * m) }; });
+      if (box) { const cf = `${shotsDir}/credit-closeup-${view}-${theme}.jpg`; await page.screenshot({ path: cf, type: 'jpeg', quality: 80, fullPage: true, clip: box }); results.shots.push(cf); if (shouldLog(cf.split('/').pop())) console.log(`SHOT ${cf.split('/').pop()} ${readFileSync(cf).toString('base64')}`); }
+    }
     if (name === 'home' && view !== 'tablet') {
       await page.click(view === 'desktop' ? '#rail-menu' : '#top-menu');
       await page.waitForSelector('#menu:not([hidden])');

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { loadAllowList, loadApproval, planVerification, preflight, approvedSelection, runVerification, Refused, TOOL } from '../src/sources/verify.mjs';
+import { applyHolds, validateHolds, NO_HOLDS } from '../src/sources/holds.mjs';
 import { prepareOutputDir, claimResultFile } from '../src/sources/verify-output.mjs';
 import { createFetcher } from '../src/ingest/fetcher.mjs';
 import { isEntryPoint } from '../src/util/entrypoint.mjs';
@@ -14,10 +15,19 @@ const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 export async function main(argv, { makeFetcher = opts => createFetcher(opts), out = s => process.stdout.write(s), now = () => new Date(), repoRoot = REPO_ROOT } = {}) {
   const { values } = parseArgs({ args: argv, strict: true, options: {
     register: { type: 'string', default: 'config/sources.json' }, allow: { type: 'string', default: 'config/verification-allowlist.json' },
-    approval: { type: 'string', default: 'config/verification-approval.json' },
+    approval: { type: 'string', default: 'config/verification-approval.json' }, holds: { type: 'string', default: 'config/holds.json' },
     sources: { type: 'string', default: '' }, pages: { type: 'string', default: '' }, 'out-dir': { type: 'string' }, run: { type: 'boolean', default: false } } });
   const csv = v => v.split(',').map(x => x.trim()).filter(Boolean);
-  const register = JSON.parse(readFileSync(values.register, 'utf8'));
+  // A documentary hold suspends the fetch right here as everywhere: a held source is not planned, so it is never contacted by this tool
+  // either. `--holds none` is for reading the record as it stood before a hold (historical plans in the tests); an invalid file refuses.
+  const recorded = JSON.parse(readFileSync(values.register, 'utf8'));
+  let holds = NO_HOLDS;
+  if (values.holds !== 'none') { holds = JSON.parse(readFileSync(values.holds, 'utf8')); const v = validateHolds(holds); if (!v.ok) throw new Error(`${values.holds} is invalid: ${v.errors.join('; ')}`); }
+  // The effective register is used only to PLAN (held rights read as pending, without the marker the schema refuses); the recorded
+  // register stays what preflight validates and what the approval was made against.
+  const register = recorded;
+  const effective = applyHolds(recorded, holds);
+  for (const src of effective.sources) for (const r of Object.values(src.rights)) delete r.held;
   const allow = loadAllowList(JSON.parse(readFileSync(values.allow, 'utf8')));
   const { approval, errors: approvalErrors } = loadApproval(JSON.parse(readFileSync(values.approval, 'utf8')));
 
@@ -26,7 +36,7 @@ export async function main(argv, { makeFetcher = opts => createFetcher(opts), ou
     const named = values.sources || values.pages;
     const sel = named ? { sourceIds: csv(values.sources), pageIds: csv(values.pages) } : approval ? approvedSelection(approval) : null;
     if (!sel) throw new Error('name at least one source id or page id (there is no "all" mode), or record an approval to plan its selection');
-    const plan = planVerification({ register, allow, ...sel });
+    const plan = planVerification({ register: effective, allow, ...sel });
     const check = approval ? preflight({ register, allow, approval, plan, now: now() }) : ['no approval is recorded'];
     const result = { tool: TOOL, mode: 'plan-only', requestsMade: 0, planHash: plan.planHash, requests: plan.requests.map(({ seq, kind, id, url }) => ({ seq, kind, id, url })), refused: plan.refused,
       approval: approval ? { id: approval.id, validFrom: approval.validFrom, validUntil: approval.validUntil } : null, approvalErrors, wouldRunNow: check.length === 0, whyNot: check };
@@ -38,7 +48,7 @@ export async function main(argv, { makeFetcher = opts => createFetcher(opts), ou
   if (values.sources || values.pages) throw new Refused(['--sources and --pages are not accepted with --run: the approved selection is the only selection']);
   if (approvalErrors.length) throw new Refused(approvalErrors);
   if (!approval) throw new Refused(['no approval is recorded']);
-  const plan = planVerification({ register, allow, ...approvedSelection(approval) });
+  const plan = planVerification({ register: effective, allow, ...approvedSelection(approval) });
   const why = preflight({ register, allow, approval, plan, now: now() });
   if (why.length) throw new Refused(why);
   const dir = prepareOutputDir(values['out-dir'], { repoRoot });

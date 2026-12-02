@@ -5,6 +5,7 @@ import { T, ID, check } from '../content/schema.mjs';
 import { COVERAGE_POLICY, activityState, today } from './coverage-policy.mjs';
 import { gateEligible, GATE_PURPOSE } from './eligibility.mjs';
 import { eligibleWithPolicy } from './item-eligibility.mjs';
+import { ATTRIBUTION, attributionProblems } from './attribution.mjs';
 
 export const SECTIONS = ['uk', 'world', 'science-space', 'technology-ai', 'business'];
 export const SECTION_NAMES = { uk: 'UK', world: 'World', 'science-space': 'Science & Space', 'technology-ai': 'Technology & AI', business: 'Business' };
@@ -30,6 +31,8 @@ const SOURCE = T.object({
   // RIGHTS, so no readiness, coverage or gate figure ever counts it.
   rights: T.object({ ...Object.fromEntries(RIGHTS.map(r => [r, RIGHT])), 'headline-history': RIGHT }, ['headline-history']),
   conditions: T.array(T.text(300), { max: 20 }),
+  // Source-configured credit requirements (attribution.mjs). Optional; it states what must be shown, and grants nothing.
+  attribution: ATTRIBUTION,
   evidence: T.object({
     termsArchive: T.object({ status: T.oneOf('pending', 'archived'), sha256: T.pattern(/^[0-9a-f]{64}$/, 64), textSha256: T.pattern(/^[0-9a-f]{64}$/, 64), retrievedAt: T.datetime(), url: T.https() }, ['sha256', 'textSha256', 'retrievedAt', 'url']),
     writtenPermission: T.object({ status: T.oneOf('not-requested', 'to-send', 'requested', 'granted', 'refused'), ref: T.pattern(/^wp-[a-z0-9-]{3,60}$/, 63) }, ['ref']),
@@ -40,7 +43,7 @@ const SOURCE = T.object({
   reviewedBy: ID,
   reviewedAt: T.date(),
   nextReviewAt: T.date(),
-}, ['contact', 'operational', 'linkHosts']);
+}, ['contact', 'operational', 'linkHosts', 'attribution']);
 
 const REGISTER = T.object({
   _comment: T.text(600),
@@ -103,6 +106,7 @@ export function validateRegister(reg) {
     if (s.rights.headline.status === 'confirmed' && s.rights.headline.basis === 'written-permission' && s.evidence.writtenPermission.status !== 'granted') errors.push(`written-permission-not-granted:${p}`);
     if (s.licence && /NC/.test(s.licence.id) && !reg.assumptions.nonCommercial) errors.push(`nc-licence-without-assumption:${p}`);
     if (s.evidence.termsArchive.status === 'archived' && !(s.evidence.termsArchive.sha256 && s.evidence.termsArchive.retrievedAt)) errors.push(`archive-incomplete:${p}`);
+    errors.push(...attributionProblems(s).map(e => `attribution:${e}`));
     if (s.nextReviewAt <= s.reviewedAt) errors.push(`review-dates:${p}`);
     if (s.operational?.newestItemAt && s.operational.newestItemAt > s.operational.checkedAt) errors.push(`newest-item-after-check:${p}.operational`);
   });
@@ -122,8 +126,10 @@ export function validateRegister(reg) {
 // verdict (gate is null), because a figure that ignores fetch rights and evidence must not decide launch.
 // The old "strict" option is now the default behaviour and is accepted only for compatibility.
 // itemPolicy (A4): when given, a source under an item policy counts only through profiles that can let items through.
-export function coverage(reg, { operational = false, asOf = today(), recordedOnly = false, itemPolicy = null } = {}) {
-  const ok = s => (recordedOnly ? s.rights.headline.status === 'confirmed' : (itemPolicy ? eligibleWithPolicy(s, GATE_PURPOSE, itemPolicy, asOf) : gateEligible(s))) && (!operational || activityState(s, asOf).active);
+// ready: an optional predicate for IMPLEMENTATION readiness (for example, that a source's required credit can be rendered). It only
+// narrows, and it never applies to the recorded-status figure, which reports evidence alone.
+export function coverage(reg, { operational = false, asOf = today(), recordedOnly = false, itemPolicy = null, ready = null } = {}) {
+  const ok = s => (recordedOnly ? s.rights.headline.status === 'confirmed' : (itemPolicy ? eligibleWithPolicy(s, GATE_PURPOSE, itemPolicy, asOf) : gateEligible(s)) && (!ready || ready(s))) && (!operational || activityState(s, asOf).active);
   const usable = reg.sources.filter(ok);
   const perSection = Object.fromEntries(reg.sections.map(sec => {
     const list = usable.filter(s => s.sections.includes(sec));

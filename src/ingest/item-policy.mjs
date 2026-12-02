@@ -25,6 +25,7 @@
 //      and policy: a narrowed right strips what it no longer allows; a withdrawn or unknown permission removes the item.
 //
 // A source with no entry in the policy is untouched: its source-level rights apply as before.
+import { needsByline } from '../sources/attribution.mjs';
 import { readFileSync } from 'node:fs';
 import { cleanTimes } from './revisions.mjs';
 // The register's right names. Duplicated here so this module imports nothing from the register (which uses it for
@@ -274,7 +275,7 @@ export function narrowRecord(rec, rights, history = 'absent') {
   // A3: previous titles (and the time each was seen) need the history right; the publisher-stated time and any correction
   // signal need the headline right they are displayed under.
   if (history !== 'confirmed') { delete out.rev; delete out.ts; delete out.hp; }
-  if (rights.headline !== 'confirmed') delete out.stated;
+  if (rights.headline !== 'confirmed') { delete out.stated; delete out.by; }   // `by`: an author credit, shown only with the headline it credits
   // A correction signal is read from the category field (analysis input) for one reviewed purpose, showing the publisher's own
   // mark; it therefore needs the headline right it is shown under AND the analyse right the field is read under. A mapping
   // grants neither (revisions.mjs).
@@ -303,6 +304,7 @@ export function applyDecisionToRecord(state, rec, source, policy, now, allocateG
   if (rights.fetch !== 'confirmed') return { drop: 'fetch-withdrawn' };
   const history = effectiveHistory({ source, decision, policy });
   let next = narrowRecord(rec, rights, history);
+  if (next.by !== undefined && !needsByline(source)) { next = { ...next }; delete next.by; }   // the source no longer asks for an author credit
   // A stored correction signal stays only while the reviewed mapping that produced it is still evidenced and current.
   if (next.corr && !signals.supports(next.corr, source.id, now)) delete next.corr;
   // Every stored time is checked again by the one shared rule, whatever an earlier run kept.

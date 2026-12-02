@@ -2,7 +2,7 @@
 // days across the fixture publishers, 35% in multi-publisher stories. Same
 // labelling rules as the preview: "Sample:" headlines, .example links, a canary
 // source without display rights. Never used for the preview itself.
-import { register, NOW, CANARY } from './world.mjs';
+import { register, NOW, CANARY, bylineFor } from './world.mjs';
 
 function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const WORDS = 'council budget minister vote parliament committee report energy prices inflation rates bank exports rail strike hospital waiting climate flood storm satellite launch telescope mission orbit research study vaccine trial species forest ocean election treaty border summit court ruling inquiry regulator data privacy chip startup model safety software outage network cable housing schools police water farmers harvest wages jobs growth factory steel airport runway frigate drone aircraft engine'.split(' ');
@@ -24,7 +24,7 @@ export function scaleItems({ days = 14, perDay = 2000, seed = 42 } = {}) {
       sec = SECS[Math.floor(r() * SECS.length)];
       if (r() < 0.3) story = { title, sec, left: 2 + Math.floor(r() * 6) };
     }
-    out.push({ sourceId: s.id, title: s.id === 'restricted-review' ? `${CANARY} Sample: ${title}` : `Sample: ${title}`, link: `https://${s.id}.example/n/${k}`, published: new Date(t).toISOString(), category: sec, summary: `Sample excerpt: synthetic benchmark text ${k}.` });
+    out.push({ sourceId: s.id, title: s.id === 'restricted-review' ? `${CANARY} Sample: ${title}` : `Sample: ${title}`, link: `https://${s.id}.example/n/${k}`, published: new Date(t).toISOString(), category: sec, summary: `Sample excerpt: synthetic benchmark text ${k}.`, creator: bylineFor(s.id, String(k), k) });
   }
   return out;
 }

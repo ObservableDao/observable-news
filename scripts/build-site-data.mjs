@@ -51,7 +51,9 @@ export async function fixtureSnapshot({ scale = !!process.env.OBS_SCALE } = {}) 
   const taxonomy = JSON.parse(readFileSync(join(root, 'config/taxonomy.json'), 'utf8'));
   const library = JSON.parse(readFileSync(join(root, 'fixtures/site/library.json'), 'utf8'));
   const dates = scale ? Array.from({ length: 14 }, (_, i) => new Date(now - (13 - i) * 86400_000).toISOString().slice(0, 10)) : ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25'];
-  const snap = buildSiteSnapshot({ register, state, taxonomy, library, imageFor, now, synthetic: true, editionDates: dates, itemPolicy, signals });
+  // The synthetic preview renders the credit of its fictional attributed sources: the site checks (check-dist, browser checks) verify
+  // every surface in this build, which is the evidence the production gate (config/credit-rendering.json) is later opened on.
+  const snap = buildSiteSnapshot({ register, state, taxonomy, library, imageFor, now, synthetic: true, editionDates: dates, itemPolicy, signals, creditRendering: true });
   if (scale) snap.notice += ' Benchmark volume.';
   snap.collection = { at: W.NOW, stats };
   snap.buildId = createHash('sha256').update(JSON.stringify(snap)).digest('hex').slice(0, 12);

@@ -1,0 +1,27 @@
+{
+  "_comment": "Documentary holds (src/sources/holds.mjs). A hold suspends a recorded right in the live pipeline while a documented question is open. It is not a register change, a permission or a finding of prohibition, and it can only narrow. Holds are reviewed like the register: read docs/sources/HOLDS.md first.",
+  "version": 1,
+  "holds": [
+    {
+      "id": "hold-global-voices-attribution",
+      "source": "global-voices",
+      "rights": [
+        "fetch",
+        "excerpt"
+      ],
+      "kind": "documentary",
+      "reason": "Global Voices material is offered under CC BY 3.0, which requires credit (author if supplied, publisher, licence, link, and identification of changes). Observable's pages do not yet render that credit, and whether the author credit applies to a headline-and-link service is undecided. No new live content is collected, and no excerpt is used, until the requirements can be met and Dream has decided the open points.",
+      "evidence": [
+        "docs/sources/EVIDENCE-AUDIT-GV-NASA-2026-12-02.md",
+        "docs/sources/ATTRIBUTION-REQUIREMENTS.md"
+      ],
+      "release": [
+        "The site renders the configured credit for every surface that shows an item of this source, verified by the site checks.",
+        "Dream decides whether the author credit applies to a headline with a link, and whether an excerpt may be used at all.",
+        "Whether the real feed carries a usable author is established by a reviewed desk check; an item without one is not displayed."
+      ],
+      "recordedAt": "2026-12-02",
+      "reviewedBy": "claude-attribution-review"
+    }
+  ]
+}

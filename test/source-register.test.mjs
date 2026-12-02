@@ -54,7 +54,9 @@ test('S14 the M0 verdict from the committed register (after the live check and t
   const legal = coverage(REAL, { recordedOnly: true }), strict = coverage(REAL), active = coverage(REAL, { operational: true, asOf });
   assert.equal(legal.independent.organisations, 3, 'Global Voices, Mongabay, Liberty Investigates');
   assert.equal(legal.independent.meets, false, 'two short of the 5 required');
-  assert.deepEqual(legal.sectionsMeeting, ['uk', 'world', 'science-space']);
+  // Science & Space no longer meets the three-source line on recorded status: NASA's text rights were narrowed to pending on 2 December 2026
+  // (docs/sources/register-history/nasa-2026-12-02-text-rights-narrowed.md), so only Global Voices (recorded) and Mongabay remain.
+  assert.deepEqual(legal.sectionsMeeting, ['uk', 'world']);
   assert.equal(strict.independent.organisations, 3);
   // Activity needs a recent check AND a newest-item date inside the 30-day window. Two independent sources carry both
   // (newest items from the 2026-12-01 verification run); Liberty Investigates is verified stale and Tech Policy Press has no

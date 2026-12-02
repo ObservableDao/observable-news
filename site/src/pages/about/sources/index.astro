@@ -1,8 +1,9 @@
 ---
 import ProsePage from '../../../components/ProsePage.astro';
 import AboutAside from '../../../components/AboutAside.astro';
-import { snap } from '../../../lib/data';
+import { snap, source } from '../../../lib/data';
 const counts = { independent: snap.sources.filter(s => s.sourceType === 'independent-news').length, other: snap.sources.filter(s => s.sourceType !== 'independent-news').length };
+const credited = Object.entries(snap.attribution || {}).map(([id, a]) => ({ id, a, name: source(id)?.name ?? a.publisher })).filter(x => !!x.name);
 ---
 <ProsePage title="How we choose sources" kicker="Sources and methods" dek="Collecting a publisher’s feed and showing its words are different permissions. We record each one, and the site enforces each at its own step.">
 <h2 id="rights">Seven rights, recorded for every source</h2>
@@ -13,6 +14,13 @@ const counts = { independent: snap.sources.filter(s => s.sourceType === 'indepen
 <li>No image right, or an image without a complete licence record: no image.</li>
 </ul>
 <p>Commercial publishers are not shown unless they give written permission. We have sent no request without the owner’s approval, and we list nothing that has not been confirmed.</p>
+{credited.length > 0 && (<>
+<h2 id="credit">Credit and licences</h2>
+<p>Some publishers allow reuse on conditions, such as naming the author, linking to the original and naming the licence. Where a source’s record carries such conditions, every place that shows its headline or excerpt shows them too: the author or credit line it asks for, the publisher, a link to the original article, the licence, any notice it requires, and a note when Observable has shortened or reduced an excerpt to plain text. If that cannot be done for an item or a page, the item is not shown there. Observable makes no claim that a publisher endorses it.</p>
+<ul>
+{credited.map(({ id, a, name }) => <li id={`credit-${id}`}><b class="w7">{name}</b>: <a class="hl c-blu" href={a.licence.url} rel="license noopener">{a.licence.name}</a>. {a.notices.join(' ')} {a.noEndorsement}</li>)}
+</ul>
+</>)}
 <h2 id="independence">Independent reporting</h2>
 <p>Every story shows its source type: independent news, government, institution or company. A publisher’s count never rises because it publishes a second article or has a second feed. {snap.synthetic ? `This preview has ${counts.independent} fictional independent publishers and ${counts.other} fictional official sources.` : ''}</p>
 <h2 id="counts">What the counts mean</h2>

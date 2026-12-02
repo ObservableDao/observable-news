@@ -11,11 +11,15 @@
 //    (elements marked data-pub) is exempt. Unbalanced data-pub markup fails the check.
 //  * story pages (D3): the comparison table has exactly one owner heading per publisher counted, and the count
 //    in the page header agrees with it
+//  * credit (A6/#39): every page that shows an attributed source's headline, excerpt or original link carries that item's credit (author or
+//    credit line, publisher, original link, licence name and link, notices, no-endorsement, and the excerpt change label), kept out of the
+//    search index; no page title repeats an attributed headline; items left out for want of credit appear nowhere (scripts/credit-checks.mjs)
 //  * size: file count under the architecture's 15,000 CI limit; page and asset budgets
 // Usage: node scripts/check-dist.mjs [dist] [--json report.json]
 import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { join, relative, extname, dirname } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { checkCredit, checkIndex } from './credit-checks.mjs';
 import { findRetiredPhrases, findCorrectionPromises, checkStoryCount, findUnapprovedCorrectionWording, checkCorrectionLabels } from '../../src/site/wording.mjs';
 
 const dir = process.argv[2] || 'dist';
@@ -48,6 +52,32 @@ for (const f of files) {
   if (buf.includes(HISTORY_CANARY)) errs.push(`history canary found in ${rel(f)}`);
 }
 const synthetic = existsSync(join(dir, 'status.json')) && JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).synthetic;
+// Attribution context from the snapshot the site was built from (absent only if the site was built some other way).
+const SNAP_PATH = new URL('../src/data/snapshot.json', import.meta.url);
+const SNAP = existsSync(SNAP_PATH) ? JSON.parse(readFileSync(SNAP_PATH, 'utf8')) : null;
+const CREDIT = SNAP ? {
+  attribution: SNAP.attribution || {},
+  items: new Map(SNAP.items.filter(i => (SNAP.attribution || {})[i.src]).map(i => [i.id, i])),
+  groups: new Map(SNAP.groups.map(g => [g.id, { first: g.first, items: g.items }])),
+  all: new Map(SNAP.items.map(i => [i.id, { id: i.id, title: i.title }])),
+} : null;
+const creditStats = { sources: CREDIT ? Object.keys(CREDIT.attribution).length : 0, items: CREDIT ? CREDIT.items.size : 0, blocks: 0, pagesWithCredit: 0, excerptLabels: 0 };
+// Items the snapshot left out because their credit could not be complete (no author, or only an address): their links appear nowhere.
+let creditExcluded = [];
+if (synthetic) { const W = await import('../../fixtures/site/world.mjs'); creditExcluded = W.feedItems().filter(i => i.sourceId === 'open-ledger' && (i.story === 'coast' || i.story === 'quake')).map(i => i.link); }
+for (const f of files) {
+  if (!creditExcluded.length) break;
+  let buf = readFileSync(f);
+  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { try { buf = gunzipSync(buf); } catch { /* not gzip */ } }
+  for (const u of creditExcluded) if (buf.includes(u)) errs.push(`an item left out for want of credit appears in ${rel(f)}: ${u}`);
+}
+// The search index never holds attributed text: author names and notices are words that appear only in credit blocks. A control word
+// that must be indexed proves the method can see the index.
+if (CREDIT && CREDIT.items.size) {
+  const texts = files.filter(f => f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)).map(f => { try { return gunzipSync(readFileSync(f)).toString('utf8'); } catch { return ''; } });
+  const forbidden = [...new Set([...CREDIT.items.values()].map(i => i.credit?.by).filter(Boolean))].map(b => b.split(/\s*&\s*/)[0]).concat(Object.values(CREDIT.attribution).flatMap(a => a.notices));
+  for (const e of checkIndex(texts, { forbidden, control: 'observatory' })) errs.push(e);
+}
 const resolveLink = (from, href) => {
   const u = new URL(href, 'http://site' + rel(from).replace(/index\.html$/, ''));
   let p = decodeURIComponent(u.pathname);
@@ -96,6 +126,10 @@ for (const f of html) {
     catch (e) { errs.push(`${r}: ${e.message}`); }
   }
   for (const e of checkCorrectionLabels(s)) errs.push(`${r}: ${e}`);
+  if (CREDIT && !r.startsWith('/pagefind/')) {
+    for (const e of checkCredit(s, CREDIT)) errs.push(`${r}: ${e}`);
+    const nb = (s.match(/\bdata-credit-item=/g) || []).length; creditStats.blocks += nb; if (nb) creditStats.pagesWithCredit++; creditStats.excerptLabels += (s.match(/\bdata-credit-mod=/g) || []).length;
+  }
   for (const m of s.matchAll(/<details\b[^>]*class="rev"[^>]*>/g)) if (!/data-pagefind-ignore/.test(m[0])) errs.push(`${r}: earlier-headline disclosure is not excluded from the search index`);
   if (/^\/story\/[^/]+\/index\.html$/.test(r)) {
     // D3 (src/site/wording.mjs): the header's own marked label must exist and agree with the owner headings.
@@ -119,10 +153,17 @@ for (const f of files) {
   if (r.endsWith('.css') && s > MAX_CSS) errs.push(`${r}: ${s} bytes of CSS over ${MAX_CSS}`);
 }
 if (!existsSync(join(dir, '_headers')) || !/Content-Security-Policy: default-src 'self'/.test(readFileSync(join(dir, '_headers'), 'utf8'))) errs.push('_headers with the Content-Security-Policy is missing');
-const report = { maxHtmlGzip: maxGz, files: files.length, bytes, html: html.length, byType, errors: errs, warnings: warn, synthetic };
+const report = { maxHtmlGzip: maxGz, files: files.length, bytes, html: html.length, byType, errors: errs, warnings: warn, synthetic, credit: creditStats };
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 2));
 console.log(`dist: ${files.length} files, ${(bytes / 1e6).toFixed(2)} MB, ${html.length} HTML pages, largest page ${(maxGz / 1e3).toFixed(0)} kB compressed`);
 for (const [t, v] of Object.entries(byType).sort((a, b) => b[1].n - a[1].n)) console.log(`  ${t.padEnd(14)} ${String(v.n).padStart(6)} files ${(v.bytes / 1e3).toFixed(0).padStart(8)} kB`);
+if (CREDIT) console.log(`credit: ${creditStats.items} attributed items of ${creditStats.sources} sources; ${creditStats.blocks} credit blocks on ${creditStats.pagesWithCredit} pages; ${creditStats.excerptLabels} excerpt change labels`);
 for (const w of warn) console.log(`warning: ${w}`);
-if (errs.length) { console.error(`\n${errs.length} problem(s):\n  ${errs.slice(0, 80).join('\n  ')}`); process.exit(1); }
+if (errs.length) {
+  // Distinct kinds first (identifiers and paths removed), so a long list of one problem does not hide the others.
+  const kinds = new Map();
+  for (const e of errs) { const k = e.replace(/^\/\S*: /, '').replace(/\b(?:g|it|u-it|s)[0-9a-z-]*\d[0-9a-z-]*\b/g, '#').replace(/\d+/g, 'N').slice(0, 140); kinds.set(k, (kinds.get(k) || 0) + 1); }
+  console.error(`\n${errs.length} problem(s), ${kinds.size} kind(s):\n  ${[...kinds].slice(0, 30).map(([k, n]) => `${n} x ${k}`).join('\n  ')}\n\nfirst problems:\n  ${errs.slice(0, 40).join('\n  ')}`);
+  process.exit(1);
+}
 console.log('all dist checks passed');

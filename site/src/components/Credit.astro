@@ -1,0 +1,21 @@
+---
+// Credit for material of a source whose licence or guidelines ask for it (publisher name, original author or designated party,
+// a link to the original, the licence's name and link, notices, no-endorsement line, and how Observable changed an excerpt).
+// What is required comes from the source's register entry via the snapshot (src/sources/attribution.mjs); nothing here knows
+// any publisher by name. Renders nothing for a source with no requirements. An item that cannot be credited as required stops
+// the build (creditParts throws), so nothing attributed is ever shown without it.
+//   mode "full"   the whole credit, beside a headline (or an excerpt, with the shortening/plain-text label)
+//   mode "label"  only the label that says how an excerpt was changed, directly after the excerpt
+// Attributed material is kept out of the search index (data-pagefind-ignore), so a search result never shows it without its credit.
+import Icon from './Icon.astro';
+import { creditParts, modifiedLabel, type Item } from '../lib/data';
+interface Props { item: Item; mode?: 'full' | 'label'; class?: string }
+const { item, mode = 'full', class: cls = '' } = Astro.props;
+const p = mode === 'full' ? creditParts(item) : null;
+const label = mode === 'label' ? modifiedLabel(item) : null;
+---
+{p && <span class={`credit ${cls}`.trim()} data-credit data-credit-item={item.id} data-pagefind-ignore>
+<span class="credit-l">{p.by && <><span class="credit-by" data-pub>By {p.by}</span><span class="credit-sep">, </span></>}<span>{p.publisher}</span><span class="credit-sep">. </span><a class="hl" href={p.url} rel="noopener" data-credit-original>Original article<Icon name="ext" size={12} class="ext" /><span class="sr"> (opens {p.publisher}’s site)</span></a><span class="credit-sep"> · </span><a class="hl" href={p.licence.url} rel="license noopener" data-credit-licence>{p.licence.name}<Icon name="ext" size={12} class="ext" /></a></span>
+<span class="credit-n">{p.notices.join(' ')} {p.noEndorsement}</span>
+</span>}
+{label && <span class={`credit-mod ${cls}`.trim()} data-credit-mod={item.id} data-pagefind-ignore>{label}</span>}

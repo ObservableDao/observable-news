@@ -7,13 +7,14 @@ import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import Kicker from '../components/Kicker.astro';
 import Headline from '../components/Headline.astro';
+import Credit from '../components/Credit.astro';
 import SaveButton from '../components/SaveButton.astro';
 import Time from '../components/Time.astro';
 import Figure from '../components/Figure.astro';
 import BiggerPicture from '../components/BiggerPicture.astro';
 import FollowGrid from '../components/FollowGrid.astro';
 import Settings from '../components/Settings.astro';
-import { snap, NOW, groups, item, group, source, library, latestEdition, storyHref, othersLine, coverageInline, sectionName, sectionsById, type Group } from '../lib/data';
+import { snap, NOW, groups, item, group, source, library, latestEdition, storyHref, othersLine, coverageInline, sectionName, sectionsById, isAttributed, plainTitle, type Group } from '../lib/data';
 import { weekday, ago } from '../lib/format';
 
 const H = snap.home;
@@ -69,8 +70,9 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 <article class={`grid ${bp || Limg ? 'g-lead' : 'g-lead2'}`} aria-labelledby="lead-h">
 <div class="lead-text">
 <Kicker section={L.section} extra="Lead story" />
-<h1 id="lead-h" class="hL" data-pub><a class="hl" href={storyHref(L, Li).href}>{Li.title}</a></h1>
-{Li.excerpt && <p class="dek comfy-only" data-pub>{Li.excerpt} <span class="meta">({source(Li.src).name})</span></p>}
+<h1 id="lead-h" class="hL" data-pub data-attr-item={isAttributed(Li) ? Li.id : undefined} data-pagefind-ignore={isAttributed(Li) ? '' : undefined}><a class="hl" href={storyHref(L, Li).href}>{Li.title}</a></h1>
+<Credit item={Li} />
+{Li.excerpt && <><p class="dek comfy-only" data-pub data-attr-excerpt={isAttributed(Li) ? Li.id : undefined} data-pagefind-ignore={isAttributed(Li) ? '' : undefined}>{Li.excerpt} <span class="meta">({source(Li.src).name})</span></p><Credit item={Li} mode="label" class="comfy-only" /></>}
 <div class="metaline">
 {L.updated ? <span class="upd"><span class="dot" aria-hidden="true"></span>New reports <Time iso={L.lastSeen} /></span> : <span>First reported <Time iso={L.firstSeen} /></span>}
 <span>{L.coverage}</span>
@@ -78,13 +80,13 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 <div class="lead-actions">
 <a class="lnk" href={storyHref(L, Li).href}><span class="hl">Read the story</span><Icon name="arrow" size={16} /></a>
 {L.page && <a class="lnk c-ink2" href={`/story/${L.id}/#compare`}><span class="hl">Compare coverage</span></a>}
-<SaveButton id={L.id} title={Li.title} href={storyHref(L, Li).href} section={L.section} meta={othersLine(L)} variant="text" />
+<SaveButton id={L.id} title={plainTitle(Li)} href={storyHref(L, Li).href} section={L.section} meta={othersLine(L)} variant="text" />
 </div>
 {(bg || ctx || (newest && newest.id !== Li.id)) && (
 <div class="onstory">
 <span class="kk c-ink3 onstory-h">On this story</span>
 {bg && <a href={`/library/${bg.id}/`}><span class="lab k-ks">Explainer</span><span class="hl hD">{bg.title}</span></a>}
-{newest && newest.id !== Li.id && <a href={newest.url} rel="noopener"><span class="lab c-vert">Latest</span><span class="hl hD">{newest.title}<span class="sr"> ({source(newest.src).name}, opens the publisher’s site)</span></span></a>}
+{newest && newest.id !== Li.id && <div class="stack gap2"><a href={newest.url} rel="noopener"><span class="lab c-vert">Latest</span><span class="hl hD">{newest.title}<span class="sr"> ({source(newest.src).name}, opens the publisher’s site)</span></span></a><Credit item={newest} /></div>}
 {ctx && <a href={`/library/${ctx.id}/`}><span class="lab k-kh">History</span><span class="hl hD">{ctx.title}</span></a>}
 </div>
 )}
@@ -105,8 +107,8 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 {withImg(A) && <Figure img={withImg(A)!.img!} ratio="3/2" />}
 <Kicker section={A.section} />
 <Headline item={gi(A)} group={A} class="hA" tag="h3" />
-{gi(A).excerpt && <p class="dek-s comfy-only">{gi(A).excerpt}</p>}
-<div class="card-meta"><span>{othersLine(A)} · <Time iso={A.lastSeen} /></span><SaveButton id={A.id} title={gi(A).title} href={storyHref(A, gi(A)).href} section={A.section} meta={othersLine(A)} /></div>
+{gi(A).excerpt && <><p class="dek-s comfy-only" data-attr-excerpt={isAttributed(gi(A)) ? gi(A).id : undefined} data-pagefind-ignore={isAttributed(gi(A)) ? '' : undefined}>{gi(A).excerpt}</p><Credit item={gi(A)} mode="label" class="comfy-only" /></>}
+<div class="card-meta"><span>{othersLine(A)} · <Time iso={A.lastSeen} /></span><SaveButton id={A.id} title={plainTitle(gi(A))} href={storyHref(A, gi(A)).href} section={A.section} meta={othersLine(A)} /></div>
 </article>
 )}
 <div class="cr stack gap18">
@@ -115,14 +117,14 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 {withImg(B) && <Figure img={withImg(B)!.img!} ratio="16/10" />}
 <Kicker section={B.section} />
 <Headline item={gi(B)} group={B} class="hB" tag="h3" />
-<div class="card-meta"><span>{metaFor(B)}</span><SaveButton id={B.id} title={gi(B).title} href={storyHref(B, gi(B)).href} section={B.section} meta={othersLine(B)} /></div>
+<div class="card-meta"><span>{metaFor(B)}</span><SaveButton id={B.id} title={plainTitle(gi(B))} href={storyHref(B, gi(B)).href} section={B.section} meta={othersLine(B)} /></div>
 </article>
 )}
 {J && (
 <article class="card gap8 bt pt16">
 <Kicker section={J.section} extra={H.justIn === J.id ? 'Just in' : null} fresh />
 <Headline item={gi(J)} group={J} class="hB" tag="h3" />
-{gi(J).excerpt && <p class="body-s comfy-only">{gi(J).excerpt}</p>}
+{gi(J).excerpt && <><p class="body-s comfy-only" data-attr-excerpt={isAttributed(gi(J)) ? gi(J).id : undefined} data-pagefind-ignore={isAttributed(gi(J)) ? '' : undefined}>{gi(J).excerpt}</p><Credit item={gi(J)} mode="label" class="comfy-only" /></>}
 <div class="meta">{othersLine(J)} · <Time iso={J.firstSeen} /></div>
 </article>
 )}
@@ -186,8 +188,8 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 <div class="stack gap8">
 <span class="kk c-ink3">{gi(aiLead).evidence ? `${library.get(gi(aiLead).evidence!)?.level} · evidence reviewed` : 'Not classified · automated coverage'}</span>
 <Headline item={gi(aiLead)} group={aiLead} class="hB ai-h3" tag="h3" />
-{gi(aiLead).excerpt && <p class="body-s comfy-only">{gi(aiLead).excerpt}</p>}
-<div class="card-meta"><span>{metaFor(aiLead)}</span><SaveButton id={aiLead.id} title={gi(aiLead).title} href={storyHref(aiLead, gi(aiLead)).href} section="ai" meta={othersLine(aiLead)} /></div>
+{gi(aiLead).excerpt && <><p class="body-s comfy-only" data-attr-excerpt={isAttributed(gi(aiLead)) ? gi(aiLead).id : undefined} data-pagefind-ignore={isAttributed(gi(aiLead)) ? '' : undefined}>{gi(aiLead).excerpt}</p><Credit item={gi(aiLead)} mode="label" class="comfy-only" /></>}
+<div class="card-meta"><span>{metaFor(aiLead)}</span><SaveButton id={aiLead.id} title={plainTitle(gi(aiLead))} href={storyHref(aiLead, gi(aiLead)).href} section="ai" meta={othersLine(aiLead)} /></div>
 </div>
 </article>
 {aiRest.length > 0 && (

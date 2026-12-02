@@ -7,7 +7,7 @@ name: site
 on:
   pull_request:
     # "labeled" lets a maintainer add the log-screenshots label to print the History &
-    # Impact screenshots in the log for one run; without the label nothing is printed.
+    # Impact and the credit close-up screenshots in the log for one run; without the label nothing is printed.
     types: [opened, synchronize, reopened, labeled]
     paths:
       - 'site/**'
@@ -66,7 +66,7 @@ jobs:
         run: node ../scripts/check-demonstration.mjs dist --ready
       - name: Browser checks and screenshots
         env:
-          LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'history' || '' }}
+          LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'history|credit-closeup' || '' }}
         run: |
           if [ -n "$LOG_SHOTS" ]; then
             node scripts/browser-checks.mjs --shots shots --log-shots "$LOG_SHOTS"

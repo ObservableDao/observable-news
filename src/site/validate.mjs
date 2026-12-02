@@ -67,6 +67,14 @@ export function validateSnapshot(snap) {
     if (!u || !/^https?:$/.test(new URL(it.url).protocol)) E(`item ${it.id}: bad url`);
     else if (u !== host(s.homepage)) E(`item ${it.id}: link host ${u} is not ${s.name}'s`);
     if (it.excerpt && !s.excerpt) E(`item ${it.id}: excerpt without an excerpt right`);
+    // Attribution requirements (sources/attribution.mjs): an item of a source that carries them must carry what they ask for,
+    // and no other item carries a credit. The snapshot builder leaves out any item that cannot, so this is a second check.
+    const att = (snap.attribution || {})[it.src];
+    if (att) {
+      if (att.author === 'item' && !(it.credit && typeof it.credit.by === 'string' && it.credit.by.trim())) E(`item ${it.id}: its source requires the author's name and the item has none`);
+      if (it.excerpt && !(it.credit && it.credit.modified)) E(`item ${it.id}: an excerpt without the label that says it was shortened`);
+      if (!/^https:\/\//.test(it.url)) E(`item ${it.id}: no link to the original article`);
+    } else if (it.credit) E(`item ${it.id}: a credit for a source with no attribution requirements`);
     // A3: previous headlines only under the history right; observed times only with them; a publisher-stated time must be
     // valid and after publication; a correction signal only for a source with a reviewed mapping.
     const iso = v => typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(Date.parse(v)).toISOString() === v;

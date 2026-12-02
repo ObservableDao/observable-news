@@ -12,6 +12,9 @@ import { londonToUtc, londonDate } from './time.mjs';
 import { decideItem, sourceRightsMap, productionItemPolicy, mayGroup, effectiveHistory, HISTORY_RIGHT } from '../ingest/item-policy.mjs';
 import { productionSignals, titleKey, cleanTimes } from '../ingest/revisions.mjs';
 import { REVISION_WORDING } from './wording.mjs';
+import { applyHolds, productionHolds } from '../sources/holds.mjs';
+import { creditFor, attributionOf } from '../sources/attribution.mjs';
+import { productionCreditRendering } from '../sources/credit-gate.mjs';
 
 // /2 (M2A A2): `publishers` now counts distinct publishing organisations (it counted feeds); groups gain articles, feeds, coverage and byOwner.
 export const SNAPSHOT_SCHEMA = 'observable-site-snapshot/2';
@@ -21,13 +24,15 @@ const mode = list => { const n = new Map(); for (const x of list) if (x) n.set(x
 // itemPolicy (A4): a second, independent check at the last gate before anything is rendered or indexed. Stored state is
 // never trusted to have been filtered: an item of a policy source is re-decided here from its recorded organisation,
 // and one that cannot be allowed (or has no recorded organisation) is left out whatever state says.
-export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy(), signals = productionSignals() }) {
+export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy(), signals = productionSignals(), holds = productionHolds(), creditRendering = productionCreditRendering() }) {
+  // Documentary holds are applied here again, at the last gate, so a held right is never shown whatever the stored state holds.
+  register = applyHolds(register, holds);
   const T = loadTaxonomy(taxonomy);
   const sources = new Map(register.sources.map(s => [s.id, s]));
   const nowIso = new Date(now).toISOString();
 
   // 1. Displayable items.
-  const analysableIds = new Set(), items = [], hidden = { noHeadlineRight: 0, unknownSource: 0, excludedByItemPolicy: 0, fetchNotPermitted: 0, ungrouped: 0 };
+  const analysableIds = new Set(), items = [], hidden = { creditNotRendered: 0, creditIncomplete: 0, noHeadlineRight: 0, unknownSource: 0, excludedByItemPolicy: 0, fetchNotPermitted: 0, ungrouped: 0 };
   for (const it of Object.values(state.items)) {
     const s = sources.get(it.sourceId);
     if (!s) { hidden.unknownSource++; continue; }
@@ -43,6 +48,12 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     const rok = r => rights[r] === 'confirmed';   // item-level: the source's right narrowed by any profile
     if (!rok('headline') || !it.title) { hidden.noHeadlineRight++; continue; }
     const excerpt = rok('excerpt') && it.excerpt ? it.excerpt : null;
+    // A source whose register entry carries attribution requirements is displayed only where the site renders the credit they
+    // ask for (`creditRendering`, false until every surface that shows its items is verified to carry it), and only an item whose
+    // credit can be complete. An item that cannot be credited as required is left out: it fails closed.
+    if (s.attribution && !creditRendering) { hidden.creditNotRendered++; continue; }
+    const cr = creditFor(s, it, { excerpt });
+    if (!cr.ok) { hidden.creditIncomplete++; continue; }
     // Classification reads the item's EFFECTIVE analysis right: without it neither the stored categories nor the headline are
     // inspected, here or for any attachment below, however the stored record came to carry them.
     const analysable = rok('analyse');
@@ -54,6 +65,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     const stale = it.sh !== undefined && !mayGroup(rights);
     if (stale) hidden.ungrouped++;
     const rec = { id: it.id, src: s.id, url: it.url, title: it.title, excerpt, at: it.publishedAt, sec: section, tags, gid: stale ? `u-${it.id}` : it.groupId };
+    if (cr.credit) rec.credit = cr.credit;
     // A3: what a retained item may carry beyond its current headline, each under its own CURRENT permission, applied here again
     // whatever the stored record holds. Previous titles need the history right (effective only where headline is); the
     // publisher-stated time needs the headline right; a correction signal needs the headline right AND the analyse right its
@@ -171,7 +183,8 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     sections: T.sections.map(s => ({ id: s.id, name: s.name, token: s.token, launch: s.launch, priority: s.priority, kind: s.kind || 'news', editorial: !!s.editorial, dek: s.dek })),
     launchSections: T.launchSections,
     tags: T.tags.map(t => ({ id: t.id, label: t.label })),
-    sources: register.sources.filter(s => ok(s, 'headline') && ok(s, 'fetch')).map(s => ({ id: s.id, name: s.name, ownerGroup: s.ownerGroup, sourceType: s.sourceType, typeLabel: s.typeLabel || null, homepage: s.homepage, excerpt: ok(s, 'excerpt'), images: ok(s, 'images'), licence: s.licence || null, history: ok(s, HISTORY_RIGHT), signals: (signals.bySource.get(s.id) || []).length > 0 })),
+    attribution: creditRendering ? Object.fromEntries(register.sources.filter(s => s.attribution && ok(s, 'headline') && ok(s, 'fetch')).map(s => [s.id, attributionOf(s)])) : {},
+    sources: register.sources.filter(s => ok(s, 'headline') && ok(s, 'fetch') && (creditRendering || !s.attribution)).map(s => ({ id: s.id, name: s.name, ownerGroup: s.ownerGroup, sourceType: s.sourceType, typeLabel: s.typeLabel || null, homepage: s.homepage, excerpt: ok(s, 'excerpt'), images: ok(s, 'images'), licence: s.licence || null, history: ok(s, HISTORY_RIGHT), signals: (signals.bySource.get(s.id) || []).length > 0 })),
     items, groups, home, latest, sectionIndex, editions, library: lib, historySubjects, health,
     counts: { items: items.length, groups: groups.length, pages: groups.filter(g => g.page).length, hidden },
   };

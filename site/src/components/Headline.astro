@@ -2,12 +2,15 @@
 // A headline link: to the group page when there is one, otherwise to the
 // publisher's original article (marked as leaving Observable).
 import Icon from './Icon.astro';
-import { storyHref, source as src, type Group, type Item } from '../lib/data';
+import Credit from './Credit.astro';
+import { storyHref, source as src, isAttributed, type Group, type Item } from '../lib/data';
+// An attributed item (its source asks for credit) carries that credit right after the headline and is kept out of the search index.
 interface Props { item: Item; group?: Group; class?: string; tag?: string; id?: string }
 const { item, group, class: cls = 'hC', tag = 'span', id } = Astro.props;
+const attributed = isAttributed(item);
 const { href, external } = storyHref(group, item);
 const Tag = tag as any;
 ---
-<Tag class={cls} id={id} data-pub>{external
+<Tag class={cls} id={id} data-pub data-pagefind-ignore={attributed ? '' : undefined} data-attr-item={attributed ? item.id : undefined}>{external
   ? <a class="hl hl-blk" href={href} rel="noopener" data-ext>{item.title}<Icon name="ext" size={13} class="ext" /><span class="sr"> (opens {src(item.src).name}’s site)</span></a>
-  : <a class="hl hl-blk" href={href}>{item.title}</a>}</Tag>
+  : <a class="hl hl-blk" href={href}>{item.title}</a>}</Tag><Credit item={item} />

@@ -1,0 +1,16 @@
+{
+  "_comment": "The production credit-rendering gate (src/sources/credit-gate.mjs). false: a source with attribution requirements is hidden from every public surface and is not counted usable by readiness or the launch gate. It may be true only with a `verified` record of the workflow run and commit whose generated output passed the credit checks. It is a gate, not a permission: it never confirms a right, releases a hold or enables collection.",
+  "version": 1,
+  "enabled": true,
+  "verified": {
+    "run": "46798259159",
+    "commit": "02cc7e2e1a2c252c3e742558e3bec6dbb4c17a11",
+    "checkedAt": "2026-12-02",
+    "checks": [
+      "check-dist: 35 attributed items, 60 credit blocks on 42 pages, 59 excerpt labels, each block checked against the snapshot",
+      "check-dist: attributed text absent from the search index; items left out for want of credit absent everywhere",
+      "browser-checks: axe 0 violations on 26 pages, 3 widths, 2 themes; credit presentation passes on 5 page types at 2 widths",
+      "bench job (full-volume synthetic build with attribution metadata) passes the same dist checks; compare within budget"
+    ]
+  }
+}

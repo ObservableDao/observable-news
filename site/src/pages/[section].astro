@@ -5,13 +5,14 @@ import Base from '../layouts/Base.astro';
 import Feed from '../components/Feed.astro';
 import FeedAside from '../components/FeedAside.astro';
 import Headline from '../components/Headline.astro';
+import Credit from '../components/Credit.astro';
 import Kicker from '../components/Kicker.astro';
 import Figure from '../components/Figure.astro';
 import Evidence from '../components/Evidence.astro';
 import SaveButton from '../components/SaveButton.astro';
 import Time from '../components/Time.astro';
 import Icon from '../components/Icon.astro';
-import { newsSections, inSection, snap, item, group, library, storyHref, othersLine, coverageInline, source, NOW, subjectForSection, subjectHref, piecesOf } from '../lib/data';
+import { newsSections, inSection, snap, item, group, library, storyHref, othersLine, coverageInline, source, NOW, subjectForSection, subjectHref, piecesOf, isAttributed, plainTitle } from '../lib/data';
 import { hm } from '../lib/format';
 export function getStaticPaths() {
   return newsSections.map(s => ({ params: { section: s.id }, props: { s } }));
@@ -65,10 +66,10 @@ const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedA
 <div class="stack gap10">
 <Kicker section="ai" extra={coverageInline(feature)} />
 <Headline item={fi} group={feature} class="hA" tag="h2" />
-{fi.excerpt && <p class="dek-s" data-pub>{fi.excerpt}</p>}
+{fi.excerpt && <><p class="dek-s" data-pub data-attr-excerpt={isAttributed(fi) ? fi.id : undefined} data-pagefind-ignore={isAttributed(fi) ? '' : undefined}>{fi.excerpt}</p><Credit item={fi} mode="label" /></>}
 {fi.evidence && library.get(fi.evidence) ? <Evidence level={library.get(fi.evidence)!.level} by={library.get(fi.evidence)!.by} /> : <span class="meta">Not classified: automated coverage, not yet checked by an editor.</span>}
 <span class="meta">First reported by <b class="c-ink2 w6">{source(item(feature.first).src).name}</b> at {hm(feature.firstSeen)} · {coverageInline(feature)}{feature.updated ? ` · New reports ${hm(feature.lastSeen)}` : ''}</span>
-<div class="lead-actions">{feature.page && <a class="lnk" href={`/story/${feature.id}/`}><span class="hl">Read the story</span><Icon name="arrow" size={16} /></a>}{feature.page && <a class="lnk c-ink2" href={`/story/${feature.id}/#compare`}><span class="hl">Compare coverage</span></a>}<SaveButton id={feature.id} title={fi.title} href={storyHref(feature, fi).href} section="ai" meta={othersLine(feature)} variant="text" /></div>
+<div class="lead-actions">{feature.page && <a class="lnk" href={`/story/${feature.id}/`}><span class="hl">Read the story</span><Icon name="arrow" size={16} /></a>}{feature.page && <a class="lnk c-ink2" href={`/story/${feature.id}/#compare`}><span class="hl">Compare coverage</span></a>}<SaveButton id={feature.id} title={plainTitle(fi)} href={storyHref(feature, fi).href} section="ai" meta={othersLine(feature)} variant="text" /></div>
 </div>
 </article>
 )}

@@ -52,12 +52,12 @@
         "headline": {
           "status": "confirmed",
           "basis": "open-licence",
-          "clause": "CC BY 3.0 applies to all Global Voices content; Global Voices also invites sites to embed its live headlines using its RSS feeds."
+          "clause": "CC BY 3.0 applies to all content created by Global Voices unless otherwise stated (Republishing Guidelines, updated 9 April 2025). That page says nothing about headlines, excerpts, summaries, feeds or embedding, so the right rests on the licence and its conditions alone."
         },
         "excerpt": {
           "status": "confirmed",
           "basis": "open-licence",
-          "clause": "CC BY permits excerpts with attribution.",
+          "clause": "CC BY 3.0 permits reproducing and adapting with credit and requires changes to be identified (legal code 3(b), 4(b)). The licence does not address excerpts; held pending the credit requirements (config/holds.json).",
           "maxChars": 280
         },
         "images": {
@@ -73,7 +73,10 @@
       },
       "conditions": [
         "Credit Global Voices and the author, link to the original and the licence.",
-        "Do not imply endorsement."
+        "Do not imply endorsement.",
+        "Name the licence with a link to it, and identify any change: an excerpt is shortened and reduced to plain text by Observable.",
+        "Third-party photos, video and audio may be on different terms; none is shown.",
+        "Whether the author credit applies to a headline with a link is undecided; it is applied, and an item with no author is not shown."
       ],
       "evidence": {
         "termsArchive": {
@@ -96,6 +99,30 @@
         "checkedAt": "2026-12-01",
         "note": "verification run 2026-12-01 (manual, by the owner; docs/sources/verification-records): fetched and parsed; 15 entries, all dated, newest 2026-12-01. Activity only; not a permission.",
         "newestItemAt": "2026-12-01"
+      },
+      "attribution": {
+        "version": 1,
+        "basis": "CC BY 3.0 legal code 3(b), 4(a), 4(b), read on creativecommons.org on 2 December 2026; Global Voices Republishing Guidelines (updated 9 April 2025). Whether the author and change-label duties apply to a headline-and-link service is undecided and is applied conservatively.",
+        "reviewedAt": "2026-12-02",
+        "publisherCredit": "Global Voices",
+        "originalLink": true,
+        "licence": {
+          "name": "Creative Commons Attribution 3.0",
+          "url": "https://creativecommons.org/licenses/by/3.0/"
+        },
+        "author": {
+          "required": true,
+          "party": "item-author",
+          "onMissing": "omit-item"
+        },
+        "notices": [
+          "Global Voices content is available under CC BY 3.0 unless otherwise stated. Photos, video and audio may be on different terms."
+        ],
+        "modification": {
+          "shortened": "Shortened by Observable.",
+          "plainText": "Reduced to plain text by Observable: the original formatting, links and images are not shown."
+        },
+        "noEndorsement": "Observable is not endorsed by, or connected with, Global Voices or any of its authors."
       }
     },
     {
@@ -1575,29 +1602,29 @@
       ],
       "rights": {
         "fetch": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "News outlets may use NASA content without explicit permission."
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. No other evidence on file for collecting NASA news-release text. Pending until official evidence is found."
         },
         "analyse": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "As above."
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. No evidence on file for analysing news-release text; not inferred from the media guidelines."
         },
         "group": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "As above."
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. No evidence on file for grouping on news-release text; not inferred from the media guidelines."
         },
         "headline": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "As above."
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. A NASA-written headline is the lowest-risk text, but no evidence on file covers it."
         },
         "excerpt": {
-          "status": "confirmed",
-          "basis": "public-licence-terms",
-          "clause": "As above.",
+          "status": "pending",
+          "basis": "none",
+          "clause": "The cited NASA Brand Center images-and-media page covers images, audio, video and media files and does not mention text or feeds. Excerpts may include third-party or contractor text that the feed does not mark, so an excerpt is the highest-risk use.",
           "maxChars": 400
         },
         "images": {
@@ -1612,7 +1639,8 @@
         }
       },
       "conditions": [
-        "Logos are not public domain."
+        "Logos are not public domain.",
+        "NASA-authored text cannot be told from third-party or contractor text in the feed; no text right is read from the media guidelines."
       ],
       "evidence": {
         "termsArchive": {
@@ -1626,10 +1654,10 @@
           "status": "not-requested"
         }
       },
-      "summary": "Guidelines confirmed in the architecture review.",
-      "reviewedBy": "claude-m0-audit",
-      "reviewedAt": "2026-11-28",
-      "nextReviewAt": "2027-05-28",
+      "summary": "Valuable potential institutional source. Text rights pending: the cited guidelines concern media files, not news-release text. Previous record preserved in docs/sources/register-history/. Desk research continues.",
+      "reviewedBy": "claude-attribution-review",
+      "reviewedAt": "2026-12-02",
+      "nextReviewAt": "2027-06-02",
       "operational": {
         "status": "active",
         "checkedAt": "2026-12-01",

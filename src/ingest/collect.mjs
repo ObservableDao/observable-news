@@ -5,6 +5,8 @@ import { normaliseItem } from './normalise.mjs';
 import { applyRights } from './rights.mjs';
 import { Grouper, WINDOW_MS } from './group.mjs';
 import { decideCopies, sweepState, applyDecisionToRecord, productionItemPolicy, mayGroup, effectiveHistory, narrowRecord } from './item-policy.mjs';
+import { applyHolds, productionHolds, heldRightCount } from '../sources/holds.mjs';
+import { needsByline } from '../sources/attribution.mjs';
 import { applyTitle, newRecordExtras, enforceHistoryBudget, productionSignals, signalSourceProblems } from './revisions.mjs';
 
 // State size. STATE_BYTE_LIMIT is the hard ceiling (the M0 state limit, 25 MiB) and is never raised. STATE_TARGET_BYTES is the
@@ -42,8 +44,13 @@ async function pool(list, n, fn) {
 // fetchSource(source, { etag, lastModified }) → { status: 200|304|error code, body?, etag?, lastModified? }
 // itemPolicy: per-item permissions (item-policy.mjs). The default is the PRODUCTION policy (config/item-policy.json), so a
 // caller that says nothing is protected; only an explicit NO_ITEM_POLICY (tests) applies source-level rights alone.
-export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy(), signals = productionSignals(), stateTarget = STATE_TARGET_BYTES }) {
+export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy(), signals = productionSignals(), stateTarget = STATE_TARGET_BYTES, holds = productionHolds() }) {
+  // Documentary holds (holds.mjs): the live pipeline works from the EFFECTIVE register, in which a held right is pending. Nothing
+  // below can see the recorded status of a held right, so a held source is neither fetched nor retained nor shown.
+  const heldRights = heldRightCount(register, holds);
+  register = applyHolds(register, holds);
   const stats = { feeds: 0, ok: 0, notModified: 0, blocked: 0, failed: 0, parsed: 0, newItems: 0, duplicates: 0, stale: 0, quarantined: 0, groupsCreated: 0, joinedExisting: 0, comparisons: 0, excluded: 0, excludedByReason: {} };
+  if (heldRights) stats.heldRights = heldRights;
   const oldest = now - retentionDays * 86400_000;
   const sources = register.sources.filter(s => s.rights.fetch.status === 'confirmed');
   const badMappings = signalSourceProblems(signals, register);
@@ -148,6 +155,19 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
     const titles = new Set(fresh.map(c => c.n.item.title)), times = new Set(fresh.map(c => c.n.item.stated || ''));
     return titles.size === 1 && times.size === 1 ? ([...times][0] || null) : null;
   };
+  // The author credit a source's attribution block asks for (attribution.mjs). Read only for such a source, only under the
+  // headline right it is shown with, from the byline field (never `author`, which the item policy reads as an organisation).
+  // The listing's own statement is current: copies that agree set it; copies that disagree, or a listing with no usable name,
+  // remove it, and an item without it cannot be displayed (creditFor). Only the name is kept, never an address or a link.
+  const agreedByline = fresh => { const names = new Set(fresh.map(c => c.n.item.byline || '')); return names.size === 1 ? ([...names][0] || null) : null; };
+  const withByline = (rec, g, rights) => {
+    if (!needsByline(g.s) || rights.headline !== 'confirmed') { if (rec.by === undefined) return rec; const o = { ...rec }; delete o.by; return o; }
+    const fresh = freshOf(g); if (!fresh.length) return rec;
+    const by = agreedByline(fresh);
+    for (const c of fresh) tally(c.n.item.byline ? 'bylinePresent' : c.n.item.bylineState === 'discarded' ? 'bylineDiscarded' : 'bylineAbsent');
+    if (by === rec.by) return rec;
+    const o = { ...rec }; if (by) o.by = by; else delete o.by; return o;
+  };
   const refresh = (rec, g, rights, history) => {
     // Without the headline right nothing display-only is kept (a grouping-only item carries no time or correction field).
     if (rights.headline !== 'confirmed') return narrowRecord(rec, rights, history);
@@ -160,7 +180,7 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
       out = applyTitle(rec, [...titles][0], { now, history, stated: agreedStated(fresh) });
       if (out.title !== before.title) { stats.titleUpdates = (stats.titleUpdates || 0) + 1; if (out.rev && out.rev !== before.rev) stats.revisions = (stats.revisions || 0) + 1; }
     }
-    return withSignal(out, signalOf(g, rights));
+    return withByline(withSignal(out, signalOf(g, rights)), g, rights);
   };
 
   // PASS 1. A URL already stored by the SAME source, under an item policy, is decided again from ALL of that source's copies,
@@ -229,6 +249,11 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
     const sig = signalOf(g, v.rights);
     if (sig.state === 'signal') extras.corr = { kind: sig.kind, signal: sig.signal, seen: nowIso };
     else if (sig.state === 'ambiguous') tally('signalsAmbiguous'); else if (sig.state === 'conflict') tally('signalsConflicting');
+    if (needsByline(s) && v.rights.headline === 'confirmed') {
+      const by = agreedByline(freshOf(g));
+      for (const c of freshOf(g)) tally(c.n.item.byline ? 'bylinePresent' : c.n.item.bylineState === 'discarded' ? 'bylineDiscarded' : 'bylineAbsent');
+      if (by) extras.by = by;
+    }
     state.items[item.id] = compact(item, groupId, grouper.lastHash, itemPolicy.sources.has(s.id) ? v.org : null, itemPolicy.sources.has(s.id) ? v.orgFrom : null, extras); stats.newItems++;
   }
   stats.comparisons = grouper.comparisons;

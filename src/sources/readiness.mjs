@@ -17,6 +17,8 @@ import { coverage, RIGHTS } from './register.mjs';
 import { PURPOSES, RIGHT_STATES, rightState, rightEvidenced, purposeStatus, eligibleFor, gateEligible } from './eligibility.mjs';
 import { eligibleWithPolicy, itemPolicyStatus } from './item-eligibility.mjs';
 import { COVERAGE_POLICY, ACTIVITY_STATES, activityState, today } from './coverage-policy.mjs';
+import { applyHolds, holdReport, NO_HOLDS } from './holds.mjs';
+import { attributionProblems, creditRenderable } from './attribution.mjs';
 
 // `evaluate` is proposed (docs/evaluation/EVALUATE-RIGHT-PROPOSAL.md), not yet a register right, so it is
 // "absent" for every source until the schema changes.
@@ -29,7 +31,15 @@ export const NOT_RECORDED = {
   'dataset-redistribution': 'not a register right; evaluation does not imply it',
 };
 
-export function readiness(reg, taxonomy = null, { candidates = null, asOf = today(), itemPolicy = null } = {}) {
+// Documentary holds (holds.mjs) are reported in two figures that are never merged. Everything at the top of the report is the
+// RECORDED register: what the evidence on file says, counted exactly as before. `effective` repeats the key figures for the
+// register as the live pipeline sees it, with each held right treated as pending. A hold appears in `held`; with no holds the two
+// agree. Recorded evidence, implementation readiness and operational activity stay separate throughout.
+//
+// The EFFECTIVE figures are the authoritative ones for launch: the register with holds applied, AND only sources whose required credit
+// can be rendered (attribution.mjs `creditRenderable`: no requirement, or a valid block and the production credit gate open).
+// `creditRendering` is that gate. The recorded figures never consider it: they report what the evidence says.
+export function readiness(reg, taxonomy = null, { candidates = null, asOf = today(), itemPolicy = null, holds = NO_HOLDS, creditRendering = false, _effective = false } = {}) {
   const S = reg.sources;
   const ids = f => S.filter(f).map(s => s.id);
   const op = s => (s.operational && s.operational.status) || 'unchecked';
@@ -40,7 +50,10 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
   const state = s => act.get(s.id).state;
   // A feed the last check could not reach, or was refused, is not accessible. Neither is evidence of inactivity.
   const accessible = s => feed(s) && !['blocked', 'unreachable'].includes(state(s));
-  const eligible = (purpose, s) => (itemPolicy ? eligibleWithPolicy(s, purpose, itemPolicy, asOf) : eligibleFor(s, purpose));
+  // Implementation readiness (effective figures only): whatever is SHOWN (display, excerpts) needs its credit renderable.
+  const ready = s => !_effective || creditRenderable(s, creditRendering);
+  const SHOWN = new Set(['display', 'excerpts']);
+  const eligible = (purpose, s) => (itemPolicy ? eligibleWithPolicy(s, purpose, itemPolicy, asOf) : eligibleFor(s, purpose)) && (!SHOWN.has(purpose) || ready(s));
 
   const byRightState = Object.fromEntries(REPORTED_RIGHTS.map(r => [r, Object.fromEntries(RIGHT_STATES.map(st => [st, ids(s => rightState(s, r) === st).length]))]));
   const purposes = Object.fromEntries(Object.keys(PURPOSES).map(p => {
@@ -52,7 +65,7 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
     return [p, { requires: need, eligible: sts.filter(x => x.eligible).map(x => x.id), oneStepAway, blockedBy }];
   }));
 
-  const launchEligible = s => (itemPolicy ? eligibleWithPolicy(s, 'display', itemPolicy, asOf) : gateEligible(s)) && act.get(s.id).active; // the same predicate as the register gate
+  const launchEligible = s => (itemPolicy ? eligibleWithPolicy(s, 'display', itemPolicy, asOf) : gateEligible(s)) && ready(s) && act.get(s.id).active; // the same predicate as the register gate
   const stages = {
     candidate: ids(() => true),
     accessible: ids(accessible),
@@ -72,7 +85,8 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
   };
   const activity = Object.fromEntries(ACTIVITY_STATES.map(st => [st, ids(s => state(s) === st)]));
 
-  const gateEligibleCov = coverage(reg, { asOf, itemPolicy }), gateActive = coverage(reg, { operational: true, asOf, itemPolicy }), recorded = coverage(reg, { recordedOnly: true });
+  const readyFor = _effective ? ready : null;
+  const gateEligibleCov = coverage(reg, { asOf, itemPolicy, ready: readyFor }), gateActive = coverage(reg, { operational: true, asOf, itemPolicy, ready: readyFor }), recorded = coverage(reg, { recordedOnly: true });
   const indep = {
     candidates: owners(ids(independent)),
     headlineConfirmed: recorded.independent.organisations,          // recorded status only: informational, never the gate
@@ -119,7 +133,25 @@ export function readiness(reg, taxonomy = null, { candidates = null, asOf = toda
     eligible: Object.fromEntries(Object.keys(PURPOSES).map(p => [p, eligible(p, s)])), launchEligible: launchEligible(s),
     itemPolicy: itemPolicy ? (({ required, organisationResolved, allowingProfiles }) => ({ required, organisationResolved: organisationResolved ?? null, allowingProfiles: allowingProfiles ?? null }))(itemPolicyStatus(s, itemPolicy, asOf)) : null }));
 
-  return { registerVersion: reg.version, asOf, policy: COVERAGE_POLICY, counts: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.length])), stages,
+  const held = holdReport(reg, holds);
+  // Implementation readiness, kept apart from rights: for each source with attribution requirements, whether its block is valid and
+  // whether the site can render it (the production credit gate). It narrows only the EFFECTIVE figures.
+  const implementation = { creditRendering: creditRendering === true, attributed: S.filter(s => s.attribution).map(s => ({ id: s.id, requirementsValid: attributionProblems(s).length === 0, renderable: creditRenderable(s, creditRendering) })) };
+  let effective = null;
+  if (!_effective) {
+    const e = readiness(applyHolds(reg, holds), taxonomy, { asOf, itemPolicy, creditRendering, _effective: true });
+    effective = {
+      basis: 'holds applied; attribution implementation considered',
+      counts: { pipelineRightsConfirmed: e.counts.pipelineRightsConfirmed, headlineRightConfirmed: e.counts.headlineRightConfirmed, displayPermitted: e.counts.displayPermitted, groupingPermitted: e.counts.groupingPermitted, excerptsPermitted: e.counts.excerptsPermitted, rightsConfirmedAndActive: e.counts.rightsConfirmedAndActive, rightsConfirmedNotActive: e.counts.rightsConfirmedNotActive },
+      independent: { displayEligible: e.independent.displayEligible, displayEligibleAndActive: e.independent.displayEligibleAndActive, groupingPermitted: e.independent.groupingPermitted, needed: e.independent.needed, activeNeeded: e.independent.activeNeeded },
+      gate: e.gate, byRightState: e.byRightState,
+      sections: e.sections.map(x => ({ section: x.section, rightsConfirmed: x.rightsConfirmed, rightsConfirmedAndActive: x.rightsConfirmedAndActive, independentOwnersConfirmed: x.independentOwnersConfirmed, groupingPermitted: x.groupingPermitted })),
+      displayEligible: e.purposes.display.eligible, groupingEligible: e.purposes.grouping.eligible, excerptEligible: e.purposes.excerpts.eligible, launchEligible: e.stages.rightsConfirmedAndActive,
+    };
+  }
+  // The authoritative launch figures: the effective ones. (`gate` below is the recorded-register figure, informational.)
+  const launchFigures = effective ? { basis: 'effective', displayEligible: effective.gate.displayEligible, displayEligibleAndActive: effective.gate.displayEligibleAndActive, independentOrganisations: effective.independent.displayEligible, independentOrganisationsActive: effective.independent.displayEligibleAndActive, needed: effective.independent.needed, activeNeeded: effective.independent.activeNeeded, sections: effective.sections } : null;
+  return { registerVersion: reg.version, asOf, policy: COVERAGE_POLICY, held, implementation, effective, launch: launchFigures, counts: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, v.length])), stages,
     activity, activityCounts: Object.fromEntries(ACTIVITY_STATES.map(st => [st, activity[st].length])), byRightState, purposes, independent: indep,
     gate: { displayEligible: gateEligibleCov.gate, displayEligibleAndActive: gateActive.gate }, sections, sources, research,
     notRecorded: NOT_RECORDED,
