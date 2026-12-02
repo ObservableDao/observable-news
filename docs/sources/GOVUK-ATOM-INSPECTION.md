@@ -1,12 +1,11 @@
 # GOV.UK Atom metadata inspection (tool merged; not run; not approved)
 
-Status, 1 December 2026 (this change): the tool is merged (PR #26, `6b42f4c3`) and **has not been run**. This change records **one approval**
-(`config/inspection-approval.json`, id `inspect-govuk-atom-2026-12-02`, valid 2, 3 and 4 December 2026 UTC), bound to the plan hash
-`8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b` and to exactly two URLs: `https://www.gov.uk/robots.txt` and
-`https://www.gov.uk/search/news-and-communications.atom`. **The approval exists only if Dream merges this change.** Until then
-`main` holds a `null` approval and the tool refuses to run. How to run it on Windows after approval:
-`GOVUK-ATOM-INSPECTION-RUNBOOK-WINDOWS.md`.
-This is separate from the 23-request verification plan, which is already consumed.
+Status, 2 December 2026: the tool was run **once**, by Dream, by hand, and the approval is **retired**. The result, its validation
+and the negative finding are in `GOVUK-ATOM-INSPECTION-RECORD.md`; the result file is preserved in
+`docs/sources/inspection-records/`. `config/inspection-approval.json` holds a `null` approval and the retired one on a list, so
+the tool refuses to run and the id cannot be approved again. The text below is the design as it stood when the approval was
+recorded (1 December 2026) and is kept as history; the approval it describes has been used. This is separate from the 23-request
+verification plan, which is also consumed.
 
 ## Why
 

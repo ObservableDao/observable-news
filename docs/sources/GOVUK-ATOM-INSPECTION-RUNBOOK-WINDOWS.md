@@ -1,5 +1,7 @@
 # Running the GOV.UK structure inspection on Windows (one run, pinned to the approved commit)
 
+> **Used and retired, 2 December 2026.** The run was completed and its approval is retired (`GOVUK-ATOM-INSPECTION-RECORD.md`). Do not run this again: the tool now refuses, and no replacement approval exists. The instructions below are kept as the record of how the run was done.
+
 Approval `inspect-govuk-atom-2026-12-02`, recorded in `config/inspection-approval.json` once this change is merged. Valid on **2, 3 and 4 December 2026** (inclusive UTC days; in December UTC is the same as UK time). Plan hash `8b8a4757f0d33d2ca92f585436711c4ff5848aedb3eed8b0dd0f2201c517b22b`. Exactly **two** requests, and no others:
 
 * `https://www.gov.uk/robots.txt`
