@@ -50,29 +50,29 @@ Pages checked: homepage, Latest, every section, story pages (including one with 
 
 | Requirement | Test or artifact | Result |
 |---|---|---|
-| Zero axe violations (WCAG 2.0, 2.1, 2.2 A and AA, which includes contrast and target size) on every page at three widths in both themes | `site/scripts/browser-checks.mjs` (CI `site` workflow, `build` job) | see results |
-| Keyboard: the skip link is the first tab stop and works, every tab stop is visible and shows a focus indicator, nothing traps focus | `site/scripts/browser-checks.mjs` ("Keyboard" checks) | see results |
-| Buttons, inputs and selects are at least 24 by 24 CSS pixels on a phone | `site/scripts/browser-checks.mjs` ("Target size") | see results |
-| No sideways scrolling at any width | `site/scripts/browser-checks.mjs` | see results |
-| Every internal link and asset resolves; external links carry `rel="noopener"`; every internal link is a clean trailing-slash path | `site/scripts/check-dist.mjs`; `site/scripts/browser-checks.mjs` ("Canonical URLs") | see results |
-| Canonical URLs: none is declared on a demonstration build (there is no domain), every page is `noindex`, there is no sitemap | `test/demonstration.test.mjs`: D3; `site/scripts/browser-checks.mjs` ("Canonical URLs") | see results |
-| Search controls: labelled input, submit button, status region, empty and no-result states | `site/scripts/browser-checks.mjs` ("Search controls") | see results |
-| Content-Security-Policy: no inline script or style, no violation, no console error on any page | `site/scripts/check-dist.mjs`; `site/scripts/browser-checks.mjs` | see results |
-| Escaping and input validation: a hostile or very long query is shown as text and runs nothing | `site/scripts/browser-checks.mjs` ("Escaping and input validation"); `test/credit-rendering.test.mjs`: CR-5, CR-7 | see results |
+| Zero axe violations (WCAG 2.0, 2.1, 2.2 A and AA, which includes contrast and target size) on every page at three widths in both themes | `site/scripts/browser-checks.mjs` (CI `site` workflow, `build` job) | pass (CI run 46807930404) |
+| Keyboard: the skip link is the first tab stop and works, every tab stop is visible and shows a focus indicator, nothing traps focus | `site/scripts/browser-checks.mjs` ("Keyboard" checks) | pass (CI run 46807930404) |
+| Buttons, inputs and selects are at least 24 by 24 CSS pixels on a phone | `site/scripts/browser-checks.mjs` ("Target size") | pass (CI run 46807930404) |
+| No sideways scrolling at any width | `site/scripts/browser-checks.mjs` | pass (CI run 46807930404) |
+| Every internal link and asset resolves; external links carry `rel="noopener"`; every internal link is a clean trailing-slash path | `site/scripts/check-dist.mjs`; `site/scripts/browser-checks.mjs` ("Canonical URLs") | pass (CI run 46807930404) |
+| Canonical URLs: none is declared on a demonstration build (there is no domain), every page is `noindex`, there is no sitemap | `test/demonstration.test.mjs`: D3; `site/scripts/browser-checks.mjs` ("Canonical URLs") | pass (CI run 46807930404) |
+| Search controls: labelled input, submit button, status region, empty and no-result states | `site/scripts/browser-checks.mjs` ("Search controls") | pass (CI run 46807930404) |
+| Content-Security-Policy: no inline script or style, no violation, no console error on any page | `site/scripts/check-dist.mjs`; `site/scripts/browser-checks.mjs` | pass (CI run 46807930404) |
+| Escaping and input validation: a hostile or very long query is shown as text and runs nothing | `site/scripts/browser-checks.mjs` ("Escaping and input validation"); `test/credit-rendering.test.mjs`: CR-5, CR-7 | pass (CI run 46807930404) |
 | Demonstration provenance: banner, status wording, footer links; no real publisher outside the methodology pages; the artifact records the exact source commit and tree | `test/demonstration.test.mjs`: D1, D2, D8, D9, D10, D19 | pass |
 | Contact, removal and correction pages say what they do: no address and no deadline until approved; silence is not permission | `test/demonstration.test.mjs`: D4, D5, D6, D7, D15 | pass |
-| Pages work without JavaScript | `site/scripts/browser-checks.mjs` | see results |
+| Pages work without JavaScript | `site/scripts/browser-checks.mjs` | pass (CI run 46807930404) |
 
 ### Performance (no paid service, no new runtime dependency)
 
 | Requirement | Test or artifact | Result |
 |---|---|---|
-| Collection compute p95 at most 1.5 s at full volume with attribution metadata | `scripts/bench-integration.mjs` (CI `benchmark` workflow, `integration` job) | see results |
-| SimHash comparisons per new item p95 at most 200 | `scripts/bench-integration.mjs` | see results |
-| State at most 18 MiB target and 25 MiB hard ceiling | `scripts/bench-integration.mjs`; `scripts/bench-state-budget.mjs` | see results |
-| Compressed page at most 80 kB | `site/scripts/check-dist.mjs` | see results |
-| Build time within +10% of the base branch, warning above 7% | `site/scripts/bench-compare.mjs` (CI `site` workflow, `compare` job) | see results |
-| Cumulative build time within +10% of the pinned M1 reference | `site/scripts/bench-compare.mjs` (CI `site` workflow run with `reference`) | see results |
+| Collection compute p95 at most 1.5 s at full volume with attribution metadata | `scripts/bench-integration.mjs` (CI `benchmark` workflow, `integration` job) | pass: 399 ms (run 46807930354) |
+| SimHash comparisons per new item p95 at most 200 | `scripts/bench-integration.mjs` | pass: p95 2 steady state, p95 5 (max 19) over 28,000 warm-up items (run 46807930354) |
+| State at most 18 MiB target and 25 MiB hard ceiling | `scripts/bench-integration.mjs`; `scripts/bench-state-budget.mjs` | pass: 14.84 MiB with attribution; state-budget scenarios 14.17, 14.93, 17.28 MiB, and the hostile bound pruned back to the target (run 46807930354) |
+| Compressed page at most 80 kB | `site/scripts/check-dist.mjs` | pass: largest page 23 kB (preview), 41 kB (full volume) |
+| Build time within +10% of the base branch, warning above 7% | `site/scripts/bench-compare.mjs` (CI `site` workflow, `compare` job) | pass on the final head: total p50 +1.8%, p95 -6.1% (run 46807930404). One earlier run failed on runner noise, see below |
+| Cumulative build time within +10% of the pinned M1 reference | `site/scripts/bench-compare.mjs` (CI `site` workflow run with `reference`) | pass with a warning: total p50 +9.2%, p95 +8.7% (run 46809281136) |
 | Units are reconciled and no threshold is relaxed | `test/a6-integration.test.mjs`: A6-5 | pass |
 
 ## Units
@@ -85,16 +85,66 @@ Eighty synthetic sources, 2,000 items a day, 14-day retention, **an attribution 
 
 ## Results
 
-RESULTS-PLACEHOLDER
+Tested head `5a9ac4dca53e805fad141a725d74f34284d34041` (tree `dde410b310e06ad9a156b9bf4671e3c8ef7f9c35`), on top of main `077426ca7513b56b06525dc7bb1bbc8254a7c2d5`. All three workflows succeeded on it: `site` 46807930404, `benchmark` 46807930354, `ci` 46807930391 (`test`: 559 tests, 557 pass, 1 skipped, 1 todo, 0 fail; the same count locally). The pinned-reference run is `site` 46809281136 (manual dispatch with `reference`).
+
+**Website.** 30 pages × 3 widths (1440, 1024, 390) × 2 themes, axe WCAG 2.0, 2.1 and 2.2 A and AA: **0 violations**. 35 of 35 behaviour checks passed, including 14 keyboard checks (7 pages × desktop and phone), target size, search controls, hostile and 5,000-character queries, canonical URLs, menu focus handling, no-JavaScript. No CSP violation and no console error on any page; no sideways scrolling at any width. `check-dist`: 258 files, 6.92 MB, 107 HTML pages, largest page 23 kB compressed (preview); at full volume (2,000 items a day for 14 days) 7,044 files, 185.79 MB, 3,446 HTML pages, largest page 41 kB compressed. Credit: 35 attributed items of 2 sources carry 60 credit blocks on 42 pages and 59 excerpt change labels, and none is in the search index.
+
+**Findings the new checks made, and their fixes (in this change):** a very long search query widened the page (`overflow-wrap` added to the search status and results); the "All" feed-filter tab was 17 px wide on a phone (minimum width 32 px). Nothing else failed.
+
+**Collection at full volume with attribution metadata** (`integration` job, 20 runs, Node 22, 4 cores):
+
+| Measure | Limit | Measured |
+|---|---|---|
+| Collection compute p95 (steady state) | 1,500 ms | 399 ms (p50 361, max 402) |
+| SimHash comparisons per new item p95, steady-state runs | 200 | 2 (max 2, mean 0.4) |
+| SimHash comparisons per new item p95, 14-day warm-up (28,000 items) | 200 | 5 (max 19) |
+| State, 28,000 retained items | 18 MiB (18,874,368 bytes) | 14.84 MiB (15.57 MB) |
+| State | 25 MiB (26,214,400 bytes) | 14.84 MiB |
+| Bylines kept on retained items that need them | | 20,068 of 28,000 |
+
+The separate state-budget job (history right on every source, then 6 rounds of revisions, then a hostile bound) reports 14.17, 14.93 and 17.28 MiB for its scenarios and brings the maximal-history bound from 31.93 MiB back to the target by dropping history only.
+
+**Build time against `main`** (`compare`, five interleaved pairs on one runner). Three runs on this branch: two passed; one **failed** on commit `670421a` with total p95 +11.0% (p50 +2.0%). The cause is one slow runner sample, not the change: in that run's pair 2 the head's Astro step took 26.1 s against 21.3 to 23.4 s in its other four runs, so the "p95" (the slowest of five) moved while four pairs differed by 1 to 3 per cent; the change between base and head was one CSS rule. The final head passed (total p50 +1.8%, p95 -6.1%; Astro p50 +2.7%). The budget was not raised. The comparison's p95 over five pairs is an empirical maximum (see `docs/BENCHMARKS.md`), so a single outlier can fail a run; a re-run is the remedy, and a fix to the method (more pairs, or deciding on the median) would be a reviewed change to the check, not a budget change.
+
+**Cumulative build time against the pinned M1 reference** (`4ee872cf`, five pairs, full volume): total **p50 +9.2%, p95 +8.7%**, snapshot +13.8% p50, Astro +8.5%, Pagefind +6.3%; **passes the +10% budget, with the +7% warning**. Per pair, the reference's total was 29.1 to 30.3 s and the head's 32.1 to 33.0 s. The integrity check is timed separately and not in the budget (reference 4.4 s, now 16.2 to 17.4 s, because it now checks credit, history and exclusion on every page). The remaining margin is 0.8 to 1.3 points: see limitations.
+
+**Artifacts.** `site-preview-46807930404` (artifact 15569357910: the built demonstration site, `browser-report.json`, screenshots, `dist-report.json` and the source-tree record), `site-compare-46807930404` (15570490763), `site-bench-46807930404` (15569268086), `integration-bench` (15569892213), `state-budget` (15569073077), `benchmark-fixtures` (15569337677), `site-reference-46809281136` (15569799219, kept 90 days). Credit close-up and History screenshots are in the build log of run 46807930404 (label `log-screenshots`).
 
 ## Readiness, recorded and effective
 
-READINESS-PLACEHOLDER
+Computed by `node scripts/source-readiness.mjs --json` on the register at this commit, as of 2026-12-02. The **recorded** figures are the register's recorded rights and activity; the **effective** figures apply the documentary hold and require the attribution requirements to be renderable. The launch gate uses the effective ones.
+
+| Measure | Recorded | Effective |
+|---|---|---|
+| Fetch, analyse, group and headline confirmed (pipeline) | 5 | 4 |
+| Public display of headlines permitted | 4 | 3 |
+| Automatic grouping permitted | 4 | 3 |
+| Public excerpts permitted | 2 | 1 |
+| Rights confirmed and recently verified active | 3 | 2 |
+| Independent organisations, display-eligible | 3 | 2 |
+| Independent organisations, display-eligible and active | 2 | 1 |
+| Independent organisations, grouping-permitted | 3 | 2 |
+| Launch gate, display-eligible (needs 5) | not met | not met |
+| Launch gate, display-eligible and active (needs 5) | not met | not met |
+
+Effective coverage by launch section (rights confirmed / and active / independent organisations): UK 2 / 1 / 1, World 1 / 1 / 1 (recorded 2 / 2 / 2), Science and space 1 / 1 / 1, Technology and AI 0 / 0 / 0, Business 1 / 1 / 0, Defence and aerospace 0 / 0 / 0. The difference between recorded and effective is the Global Voices hold. Effective evaluation eligibility is 0 (no source has the evaluation right). The launch gate therefore remains **not met**, and A6 does not change that.
 
 ## Remaining limitations and deferred work
 
-LIMITS-PLACEHOLDER
+* **The public launch gate is not met** (effective: 2 independent organisations display-eligible, 1 active, against 5 and 5). That needs permissions and active feeds, not engineering. A6 does not and cannot change it.
+* **Global Voices stays on hold** (fetch and excerpt). Whether the author credit applies to a headline-and-link service, and whether an excerpt may be used at all, are Dream's decisions. Completing credit rendering enabled no live collection and released nothing.
+* **NASA text rights are pending**; imagery is untouched. **GOV.UK** has no resolved organisation route, so the item policy excludes every item; the Search API route recorded in the alternative-routes document remains the preferred future candidate and has not been tried.
+* **Canonical URLs.** A demonstration build declares none and is `noindex` everywhere, because there is no domain. The canonical, sitemap and indexing policy for a real deployment is undecided and is part of the deployment approval, which also needs a genuine monitored contact address (none is recorded).
+* **Build-time budget headroom is thin.** The cumulative check against the pinned M1 reference reads +9.2% p50 and +8.7% p95 against a +10% budget, above the +7% warning line. It passes, and the budget was not raised. The next change touching `site/`, `src/` or `fixtures/site/` should be measured against the reference, and one that adds build time should be offset by a saving, or the budget reviewed by Dream before it is spent. Part of the growth is the credit markup and byline handling this work added to every story page.
+* **The per-pull-request build comparison can fail on one slow runner sample** (five pairs, p95 is the maximum). One failure on this branch was exactly that. A sturdier decision rule (median, or more pairs) is a possible reviewed change to the check; it is not made here.
+* **All measurements are synthetic.** Real feed shapes, real byline distributions, real network time and the live-layer build and deploy time are not measured. The live job exists in `benchmark.yml` but only runs from `main` on a manual dispatch, and it has not run.
+* **Browser checks are automated and use Chrome only.** They test tab order, visible focus, target size, contrast (through axe), overflow and escaping on fictional content. They are not a screen-reader or switch-device test, they do not exercise right-to-left or non-Latin bylines, and a person has not reviewed the screenshots at every width.
+* **A5 is internal and low-recall by design**; it is not run by anything, its figures are never shown, and its accuracy has not been evaluated on real data.
+* **Experimental grouping** (group-2, group-3 and the evaluation work) is outside A6 and unchanged.
 
 ## Provenance
 
-PROVENANCE-PLACEHOLDER
+* Base: `main` at `077426ca7513b56b06525dc7bb1bbc8254a7c2d5` (the squash merge of A5, PR #40), after `809e66b5b87b3b88b06c5ed809d2ed8d15c5e8dc` (attribution, PR #39) and `90a1b10f4f7c396cb5270f0fc3912687efad1ef7` (GOV.UK inspection, PR #38).
+* Audited head: `5a9ac4dca53e805fad141a725d74f34284d34041`, tree `dde410b310e06ad9a156b9bf4671e3c8ef7f9c35`, branch `m2/a6-integration-audit`, pull request #41 (draft, not merged). Every CI figure above is from that commit. The only later change on the branch is this document and the BENCHMARKS ledger entry; the final head and its green CI are stated in the pull request.
+* The built site's own record of the exact source (commit, tree, pull request commits, manifest of every `dist` file) is `source-tree` in artifact `site-preview-46807930404`, written by `scripts/record-provenance.mjs` and checked by `test/demonstration.test.mjs` D19.
+* **Confirmation.** No real collection, deployment or publisher contact occurred. No feed or API was fetched or probed; no inspection or verification was repeated; the Global Voices hold and the NASA text exclusion are unchanged; no permission was upgraded; no mailbox, account, domain, Cloudflare project or credential was created; nobody was contacted, including the Ministry of Defence; nothing paid or new was added to the runtime (`check:forbidden`: 0 findings); no history was rewritten. The only manual workflow run was the repository's own pinned-reference build on fictional data.
