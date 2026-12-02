@@ -1,4 +1,4 @@
-# Known attribution defects (D-ATTR-3 open; D-ATTR-1 and 2 fixed in A2)
+# Known attribution defects (D-ATTR-1 and 2 fixed in A2; D-ATTR-3 fixed in A3)
 
 Each defect below is **pinned by a test that fails when the defect disappears** (`test/attribution-characterisation.test.mjs`, tests named `KNOWN DEFECT D-ATTR-n`). The pin records today's behaviour so a refactor cannot change it by accident, and so nobody mistakes it for the intended behaviour. It is **not** a statement that the behaviour is right.
 
@@ -8,7 +8,9 @@ When the owning step fixes a defect, the pin fails on purpose. The fix then repl
 | --- | --- | --- | --- | --- |
 | D-ATTR-1 | The snapshot's per-group `publishers` counts distinct **register sources (feeds)**, not publishing organisations (`describeGroup` in `src/site/rank.mjs`). Two feeds from one organisation read as two "sources" in the interface. | Two reports from two feeds of one organisation: `publishers` 2, `owners` 1. | `publishers` is the number of distinct `ownerGroup`s (`src/site/attribution.mjs`). Same fixture: 1. | **Fixed in A2** |
 | D-ATTR-2 | The stored state and the snapshot disagree. `collect()` stores `groups[id].publishers` as distinct `ownerGroup`s (already the corrected rule), while the snapshot's `publishers` is the feed count. | Same group: state 1, snapshot 2. | One definition, from the shared module, in both. | **Fixed in A2** |
-| D-ATTR-3 | A headline revision is invisible. An item is keyed by its URL hash, and `collect()` skips any item whose id is already stored, so a changed title on the same URL is counted as a duplicate and the first title stays. | Title changes on a second run: stored title unchanged, `duplicates` 1, no record of the change. | Revisions recorded (first title plus the three most recent, only where permission to retain previous wording is recorded) with publisher-stated and observed times kept apart. Neutral revision notes. | A3, after A4 |
+| D-ATTR-3 | A headline revision is invisible. An item is keyed by its URL hash, and `collect()` skips any item whose id is already stored, so a changed title on the same URL is counted as a duplicate and the first title stays. | Title changes on a second run: stored title unchanged, `duplicates` 1, no record of the change. | Revisions recorded (first title plus the three most recent, only where permission to retain previous wording is recorded) with publisher-stated and observed times kept apart. Neutral revision notes. | **Fixed in A3** |
+
+D-ATTR-3 as fixed in A3: the current headline follows the publisher's exact wording; previous wording is kept only under the separate `headline-history` right, which no real source has; correction and retraction labels come only from reviewed mappings, of which none exists. See `A3-CORRECTIONS-PROPOSAL.md` and `test/a3-headline-revisions.test.mjs`.
 
 ## Behaviour that is correct today and also pinned
 

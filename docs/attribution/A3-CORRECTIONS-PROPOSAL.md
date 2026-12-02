@@ -1,6 +1,6 @@
 # A3 proposal: headline revisions, corrections and retractions (1 December 2026)
 
-**Status, 1 December 2026: decisions approved and clarified (section 10); documentation only. Nothing is implemented, no register field is added, no test pins new behaviour.** A4 (item-level permissions) is merged (`22da108d`), which this proposal builds on. **A3 implementation does not begin until the A4 corrective pull request has been reviewed and merged.** A5 and A6 are untouched.
+**Status, 2 December 2026: decisions approved (section 10). Implemented in an open pull request, not merged; see `A3-IMPLEMENTATION.md`. Real-source history and correction labels stay disabled: no source has the right or a mapping.** (Status on 1 December: documentation only.) A4 (item-level permissions) is merged (`22da108d`), which this proposal builds on. The A4 corrective pull request (#32) is merged. A5 and A6 are untouched.
 
 **Principle.** Observable shows a publisher's own words, with the publisher's permission. It never decides that a publisher corrected or retracted something. A revision is a *fact about what the feed said and when*; a correction or retraction is a *statement the publisher made*. Observable records the first and shows the second only when the publisher has said it in a machine-readable way a person has reviewed.
 
