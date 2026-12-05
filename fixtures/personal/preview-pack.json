@@ -1,0 +1,931 @@
+{
+  "product": "personal",
+  "kind": "personal-permissions",
+  "version": 1,
+  "fictional": true,
+  "note": "Fictional preview pack for the P3 local application. No real publisher, feed, headline or person. Every address is on a reserved .example name.",
+  "sources": [
+    {
+      "id": "sample-reading-only",
+      "name": "Sample Reading Only",
+      "fictional": true,
+      "case": "basic-reading-only",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "transient": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "store": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "scope": {
+        "feedUrls": [
+          "https://sample-reading-only.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-reading-only.example"
+        ],
+        "minRefreshMinutes": 30,
+        "attribution": [
+          "Fictional attribution line"
+        ]
+      },
+      "sections": [
+        "world"
+      ],
+      "ownerGroup": "sample-reading-group",
+      "sourceType": "independent-news",
+      "homepage": "https://sample-reading-only.example/"
+    },
+    {
+      "id": "sample-local-keeper",
+      "name": "Sample Local Keeper",
+      "fictional": true,
+      "case": "reading-plus-local-retention",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "scope": {
+        "feedUrls": [
+          "https://sample-local-keeper.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-local-keeper.example"
+        ],
+        "minRefreshMinutes": 30,
+        "maxRetentionDays": 7
+      },
+      "sections": [
+        "uk",
+        "politics"
+      ],
+      "ownerGroup": "sample-keeper-group",
+      "sourceType": "independent-news",
+      "homepage": "https://sample-local-keeper.example/"
+    },
+    {
+      "id": "sample-excerpt-friendly",
+      "name": "Sample Excerpt Friendly",
+      "fictional": true,
+      "case": "excerpt-display",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "excerpt": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "scope": {
+        "feedUrls": [
+          "https://sample-excerpt-friendly.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-excerpt-friendly.example"
+        ],
+        "minRefreshMinutes": 60,
+        "defaultRetentionPermitted": true,
+        "maxExcerptChars": 60
+      },
+      "sections": [
+        "science",
+        "space"
+      ],
+      "ownerGroup": "sample-excerpt-group",
+      "sourceType": "institution",
+      "homepage": "https://sample-excerpt-friendly.example/"
+    },
+    {
+      "id": "sample-categorise-only",
+      "name": "Sample Categorise Only",
+      "fictional": true,
+      "case": "categorisation-permitted-grouping-prohibited",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "store": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "group": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "scope": {
+        "feedUrls": [
+          "https://sample-categorise-only.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-categorise-only.example"
+        ],
+        "minRefreshMinutes": 30
+      },
+      "sections": [
+        "technology",
+        "ai"
+      ],
+      "ownerGroup": "sample-cat-group",
+      "sourceType": "independent-news",
+      "homepage": "https://sample-categorise-only.example/"
+    },
+    {
+      "id": "sample-grouping-ok",
+      "name": "Sample Grouping Ok",
+      "fictional": true,
+      "case": "permitted-grouping",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "group": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "analyse": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "scope": {
+        "feedUrls": [
+          "https://sample-grouping-ok.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-grouping-ok.example"
+        ],
+        "minRefreshMinutes": 30,
+        "maxRetentionDays": 30,
+        "analysisText": "headline"
+      },
+      "sections": [
+        "world",
+        "defence"
+      ],
+      "ownerGroup": "sample-grouping-group",
+      "sourceType": "independent-news",
+      "homepage": "https://sample-grouping-ok.example/"
+    },
+    {
+      "id": "sample-lapsed",
+      "name": "Sample Lapsed",
+      "fictional": true,
+      "case": "withdrawn-and-expired-permissions",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "withdrawnAt": "2026-11-01",
+          "reviewedAt": "2026-10-01"
+        },
+        "excerpt": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "expiresAt": "2026-11-15",
+          "reviewedAt": "2026-10-01"
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "scope": {
+        "feedUrls": [
+          "https://sample-lapsed.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-lapsed.example"
+        ],
+        "minRefreshMinutes": 30,
+        "defaultRetentionPermitted": true,
+        "maxExcerptChars": 80
+      },
+      "sections": [
+        "economy",
+        "business"
+      ],
+      "ownerGroup": "sample-lapsed-group",
+      "sourceType": "independent-news",
+      "homepage": "https://sample-lapsed.example/"
+    },
+    {
+      "id": "sample-shared",
+      "name": "Sample Shared Source",
+      "fictional": true,
+      "case": "shared-between-products-different-uses",
+      "permissions": {
+        "read-display": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "fetch": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "sharedWithPublic": "sample-shared",
+      "reusePublicEvidence": [
+        {
+          "purpose": "read-display",
+          "publicRecord": "sample-shared",
+          "basis": "public-licence-terms",
+          "clause": "Fictional Public clause covering a personal reader",
+          "scope": "personal reading of the headline and link",
+          "conditions": [
+            "fictional attribution line"
+          ],
+          "scopeResolved": true,
+          "reviewedAt": "2026-10-02",
+          "reviewedBy": "fictional-reviewer"
+        },
+        {
+          "purpose": "fetch",
+          "publicRecord": "sample-shared",
+          "basis": "public-licence-terms",
+          "clause": "Fictional Public clause covering a personal reader",
+          "scope": "personal reading of the headline and link",
+          "conditions": [
+            "fictional attribution line"
+          ],
+          "scopeResolved": true,
+          "reviewedAt": "2026-10-02",
+          "reviewedBy": "fictional-reviewer"
+        }
+      ],
+      "scope": {
+        "feedUrls": [
+          "https://sample-shared.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-shared.example"
+        ],
+        "minRefreshMinutes": 30,
+        "defaultRetentionPermitted": true
+      },
+      "sections": [
+        "uk",
+        "economy"
+      ],
+      "ownerGroup": "sample-shared-group",
+      "sourceType": "government",
+      "homepage": "https://sample-shared.example/"
+    },
+    {
+      "id": "sample-prohibited",
+      "name": "Sample Prohibited",
+      "fictional": true,
+      "case": "prohibited-source",
+      "permissions": {
+        "read-display": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "fetch": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "transient": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "store": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "excerpt": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "categorise": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "group": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "analyse": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        },
+        "images": {
+          "status": "not-permitted",
+          "basis": "none",
+          "clause": "Fictional clause: not permitted."
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "scope": {
+        "feedUrls": [
+          "https://sample-prohibited.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-prohibited.example"
+        ]
+      },
+      "sections": [
+        "world"
+      ],
+      "ownerGroup": "sample-prohibited-group",
+      "sourceType": "independent-news",
+      "homepage": "https://sample-prohibited.example/"
+    },
+    {
+      "id": "sample-grouping-two",
+      "name": "Sample Grouping Two",
+      "fictional": true,
+      "case": "preview-extra",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "group": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "analyse": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "scope": {
+        "feedUrls": [
+          "https://sample-grouping-two.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-grouping-two.example"
+        ],
+        "minRefreshMinutes": 30,
+        "maxRetentionDays": 30,
+        "analysisText": "headline"
+      },
+      "sections": [
+        "world",
+        "defence",
+        "aerospace"
+      ],
+      "ownerGroup": "sample-grouping-two-group",
+      "sourceType": "independent-news",
+      "homepage": "https://sample-grouping-two.example/"
+    },
+    {
+      "id": "sample-aero-desk",
+      "name": "Sample Aero Desk",
+      "fictional": true,
+      "case": "preview-extra",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "transient": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived",
+          "note": "fictional archived terms"
+        }
+      },
+      "operational": {
+        "status": "unverified",
+        "note": "fictional; no feed exists"
+      },
+      "scope": {
+        "feedUrls": [
+          "https://sample-aero-desk.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-aero-desk.example"
+        ],
+        "minRefreshMinutes": 30,
+        "maxRetentionDays": 10
+      },
+      "sections": [
+        "aerospace",
+        "defence"
+      ],
+      "ownerGroup": "sample-aero-group",
+      "sourceType": "institution",
+      "homepage": "https://sample-aero-desk.example/"
+    }
+  ],
+  "publicRecords": [
+    {
+      "id": "sample-shared",
+      "name": "Sample Shared Source (Public record)",
+      "fictional": true,
+      "rights": {
+        "headline": {
+          "status": "confirmed",
+          "basis": "public-licence-terms"
+        },
+        "fetch": {
+          "status": "confirmed",
+          "basis": "public-licence-terms"
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none"
+        },
+        "analyse": {
+          "status": "not-permitted",
+          "basis": "none"
+        },
+        "group": {
+          "status": "not-permitted",
+          "basis": "none"
+        },
+        "images": {
+          "status": "not-permitted",
+          "basis": "none"
+        }
+      },
+      "evidence": {
+        "fictional": true,
+        "termsArchive": {
+          "status": "archived"
+        }
+      }
+    }
+  ]
+}

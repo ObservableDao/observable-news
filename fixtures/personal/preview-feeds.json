@@ -1,0 +1,181 @@
+{
+ "_comment": "Fictional feed content for the P3 preview. Served only by the injected FixtureTransport; no network request is ever made. Each item is published minutesAgo before the refresh.",
+ "feeds": {
+  "sample-reading-only": [
+   {
+    "slug": "1",
+    "title": "Sample: Fictional harbour authority reopens the eastern quay after repairs",
+    "summary": "The authority said repairs ran two days ahead of schedule.",
+    "minutesAgo": 35
+   },
+   {
+    "slug": "2",
+    "title": "Sample: Invented regional council approves a new cycle route",
+    "summary": "Councillors voted nine to four in favour of the route.",
+    "minutesAgo": 140
+   },
+   {
+    "slug": "3",
+    "title": "Sample: Imaginary coastal ferry timetable changes from Monday",
+    "summary": "Evening sailings move forty minutes earlier.",
+    "minutesAgo": 400
+   }
+  ],
+  "sample-local-keeper": [
+   {
+    "slug": "1",
+    "title": "Sample: Fictional Treasury publishes a quarterly borrowing summary",
+    "summary": "A short statement set out borrowing for the quarter.",
+    "minutesAgo": 20
+   },
+   {
+    "slug": "2",
+    "title": "Sample: Invented select committee questions the rail minister",
+    "summary": "Members pressed the minister on delivery dates.",
+    "minutesAgo": 95
+   },
+   {
+    "slug": "3",
+    "title": "Sample: Imaginary by-election date confirmed for the northern seat",
+    "summary": "The date was announced in the Commons.",
+    "minutesAgo": 260
+   },
+   {
+    "slug": "4",
+    "title": "Sample: Fictional ministers publish an air-defence review summary",
+    "summary": "The review covers sensors and interceptor stocks.",
+    "minutesAgo": 310
+   }
+  ],
+  "sample-excerpt-friendly": [
+   {
+    "slug": "1",
+    "title": "Sample: Fictional survey spacecraft sends first images from a distant orbit",
+    "summary": "The probe entered its planned orbit after a long cruise and reported all systems healthy.",
+    "minutesAgo": 50
+   },
+   {
+    "slug": "2",
+    "title": "Sample: Invented observatory confirms a faint new comet",
+    "summary": "Astronomers described the object as dim but steady in the southern sky.",
+    "minutesAgo": 180
+   },
+   {
+    "slug": "3",
+    "title": "Sample: Imaginary rocket stage completes a static fire test",
+    "summary": "Engineers said the burn lasted the full planned duration without anomalies.",
+    "minutesAgo": 300
+   }
+  ],
+  "sample-categorise-only": [
+   {
+    "slug": "1",
+    "title": "Sample: Invented chatbot maker publishes safety evaluation results",
+    "summary": "The company released a summary of its internal tests.",
+    "minutesAgo": 70
+   },
+   {
+    "slug": "2",
+    "title": "Sample: Fictional machine learning lab releases an open benchmark",
+    "summary": "The benchmark covers reading comprehension tasks.",
+    "minutesAgo": 210
+   },
+   {
+    "slug": "3",
+    "title": "Sample: Imaginary chip designer announces a new low-power processor",
+    "summary": "The part targets small sensors.",
+    "minutesAgo": 330
+   }
+  ],
+  "sample-grouping-ok": [
+   {
+    "slug": "1",
+    "title": "Sample: Fictional frigate completes sea trials off the Northern Isles",
+    "summary": "The ship returned to port after ten days of trials.",
+    "minutesAgo": 45
+   },
+   {
+    "slug": "2",
+    "title": "Sample: Invented airline reports record summer passenger numbers",
+    "summary": "Passenger numbers rose across all routes.",
+    "minutesAgo": 160
+   },
+   {
+    "slug": "3",
+    "title": "Sample: Imaginary navy awards a support contract for the new frigate",
+    "summary": "The contract runs for five years.",
+    "minutesAgo": 280
+   }
+  ],
+  "sample-grouping-two": [
+   {
+    "slug": "1",
+    "title": "Sample: Fictional frigate completes sea trials off the Northern Isles",
+    "summary": "Officials said the trials met every target.",
+    "minutesAgo": 55
+   },
+   {
+    "slug": "2",
+    "title": "Sample: Invented air force trials a new training jet",
+    "summary": "The jet flew its first formation sortie.",
+    "minutesAgo": 190
+   }
+  ],
+  "sample-lapsed": [
+   {
+    "slug": "1",
+    "title": "Sample: Fictional retailer reports lower quarterly profit",
+    "summary": "Profit fell as costs rose.",
+    "minutesAgo": 85
+   },
+   {
+    "slug": "2",
+    "title": "Sample: Invented bank holds interest rates for a third month",
+    "summary": "The committee voted to hold rates.",
+    "minutesAgo": 230
+   }
+  ],
+  "sample-shared": [
+   {
+    "slug": "1",
+    "title": "Sample: Fictional statistics office publishes the monthly economy figures",
+    "summary": "The release covers output and prices.",
+    "minutesAgo": 25
+   },
+   {
+    "slug": "2",
+    "title": "Sample: Invented regulator opens a consultation on energy bills",
+    "summary": "The consultation closes in six weeks.",
+    "minutesAgo": 150
+   }
+  ],
+  "sample-prohibited": [
+   {
+    "slug": "1",
+    "title": "Sample: This headline must never appear anywhere in Personal",
+    "summary": "It belongs to a source that is not permitted for any purpose.",
+    "minutesAgo": 40
+   }
+  ],
+  "sample-aero-desk": [
+   {
+    "slug": "1",
+    "title": "Sample: Fictional aircraft maker delivers its first regional jet",
+    "summary": "The delivery was marked with a short ceremony.",
+    "minutesAgo": 65
+   },
+   {
+    "slug": "2",
+    "title": "Sample: Invented airport opens a new runway after resurfacing",
+    "summary": "The runway reopened on schedule.",
+    "minutesAgo": 240
+   },
+   {
+    "slug": "3",
+    "title": "Sample: Imaginary space agency selects a launch window for the probe",
+    "summary": "The window opens next spring.",
+    "minutesAgo": 350
+   }
+  ]
+ }
+}

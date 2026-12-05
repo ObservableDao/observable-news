@@ -117,7 +117,7 @@ export function bookmark(store, item, sourcesById, { note = '', tags = [], claim
   const hosts = source.scope && source.scope.linkHosts;
   if (hosts && !hosts.includes(host)) throw new PermissionRefused('bookmark-url-outside-the-source', host);
   const keep = ok(source, 'local-retention', opts) && ok(source, 'read-headlines', opts);
-  const b = { url: item.url, source: source.id, note, tags, headline: keep ? item.title : null, wordingExpiresAt: keep ? addDays(asOf, retentionDays(source)) : null };
+  const b = { itemId: item.id || null, url: item.url, source: source.id, note, tags, headline: keep ? item.title : null, wordingExpiresAt: keep ? addDays(asOf, retentionDays(source)) : null };
   store.bookmarks = store.bookmarks.filter(x => x.url !== b.url).concat(b); return b;
 }
 

@@ -1,0 +1,76 @@
+name: personal
+# P3. Builds the Observable Personal application for real (isolated Astro + Pagefind workspace) from a temporary FICTIONAL preview home,
+# runs the live-server and permission-withdrawal tests against it, and runs the browser checks (accessibility, widths, light/dark, CSP,
+# no outside requests) with screenshots. Fictional content only: no real Personal home, collection, deploy, secrets or schedule.
+on:
+  pull_request:
+    paths:
+      - 'src/personal/**'
+      - 'src/product/**'
+      - 'test/personal-*.test.mjs'
+      - 'scripts/personal*.mjs'
+      - 'fixtures/personal/**'
+      - 'site/**'
+      - '.github/workflows/personal.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Personal build, live server and withdrawal tests (real Astro and Pagefind)
+        env:
+          PERSONAL_BUILD: '1'
+          PERSONAL_BROWSER: '1'
+          PERSONAL_REPORT_DIR: ${{ runner.temp }}/personal-report
+          LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'home-desktop|latest-phone' || '' }}
+        run: |
+          mkdir -p "$PERSONAL_REPORT_DIR"
+          node --test test/personal-build.test.mjs
+      - name: Keep measurements and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: personal-preview-${{ github.run_id }}
+          path: ${{ runner.temp }}/personal-report
+          retention-days: 14
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Prerequisite check, then the runbook commands on Windows (init, refresh, status, config, clean) with a temporary fictional home
+        shell: pwsh
+        run: |
+          node --version
+          $h = Join-Path $env:RUNNER_TEMP 'preview-home'
+          node scripts/personal.mjs init --home $h
+          node scripts/personal.mjs refresh --home $h
+          node scripts/personal.mjs status --home $h
+          node scripts/personal.mjs config --home $h
+          node scripts/personal.mjs clean --home $h
+          if (Test-Path $h) { throw 'the temporary preview data was not removed' }
+      - name: Local server, permission and security tests on Windows (stub builder, fictional fixtures)
+        run: node --test test/personal-app.test.mjs
