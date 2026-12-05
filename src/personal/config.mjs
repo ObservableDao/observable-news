@@ -1,0 +1,132 @@
+// P2. Product-aware loading of the Personal permission configuration. Fails closed: a missing, malformed, inconsistent or wrong-product
+// configuration is refused, there is no default policy, and nothing is borrowed from the Public register unless a source names the purposes
+// it reuses AND is given the matching Public record explicitly.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { PURPOSES, PermissionRefused, isRealDate } from './permissions.mjs';
+
+export const STARTER_PACK_PATH = fileURLToPath(new URL('../../fixtures/personal/starter-pack.json', import.meta.url));
+const STATUS = ['confirmed', 'pending', 'not-permitted'];
+const BASIS = ['open-licence', 'public-licence-terms', 'published-guidelines', 'written-permission', 'none'];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ID = /^[a-z0-9][a-z0-9-]{1,62}$/;
+const only = (o, keys, where) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw new PermissionRefused('unexpected-field', `${where}.${k}`); };
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const realDate = isRealDate;
+const SHA = /^[0-9a-f]{64}$/;
+const HTTPS = /^https:\/\/[^\s]+$/;
+const todayUtc = () => new Date().toISOString().slice(0, 10);
+
+export function validatePersonalConfig(cfg, { today = todayUtc() } = {}) {
+  if (!realDate(today)) throw new PermissionRefused('as-of-date-required');
+  if (!isObj(cfg)) throw new PermissionRefused('not-an-object');
+  if (cfg.product !== 'personal') throw new PermissionRefused('wrong-product', String(cfg.product));
+  if (cfg.kind !== 'personal-permissions' || cfg.version !== 1) throw new PermissionRefused('wrong-kind-or-version');
+  only(cfg, ['product', 'kind', 'version', 'fictional', 'note', 'homeId', 'sources', 'publicRecords'], 'config');
+  if (cfg.fictional === false && !(typeof cfg.homeId === 'string' && /^[0-9a-f]{24}$/.test(cfg.homeId))) throw new PermissionRefused('home-binding-required', 'a live configuration names the home it belongs to');
+  if (typeof cfg.fictional !== 'boolean') throw new PermissionRefused('fictional-flag-required');
+  if (!Array.isArray(cfg.sources) || !cfg.sources.length) throw new PermissionRefused('no-sources');
+  const seen = new Set();
+  for (const s of cfg.sources) {
+    if (!isObj(s)) throw new PermissionRefused('bad-source');
+    only(s, ['id', 'name', 'fictional', 'sharedWithPublic', 'reusePublicEvidence', 'permissions', 'scope', 'evidence', 'operational', 'note', 'items', 'case'], `source`);
+    if (!ID.test(s.id || '')) throw new PermissionRefused('bad-id', s.id);
+    if (seen.has(s.id)) throw new PermissionRefused('duplicate-id', s.id); seen.add(s.id);
+    if (typeof s.name !== 'string' || !s.name) throw new PermissionRefused('name-required', s.id);
+    if (cfg.fictional && s.fictional !== true) throw new PermissionRefused('fictional-config-has-a-non-fictional-source', s.id);
+    if (!isObj(s.permissions)) throw new PermissionRefused('permissions-required', s.id);
+    for (const [purpose, p] of Object.entries(s.permissions)) {
+      if (!PURPOSES.includes(purpose)) throw new PermissionRefused('unknown-purpose', `${s.id}.${purpose}`);
+      if (!isObj(p)) throw new PermissionRefused('bad-permission', `${s.id}.${purpose}`);
+      only(p, ['status', 'basis', 'clause', 'reviewedAt', 'expiresAt', 'withdrawnAt'], `${s.id}.${purpose}`);
+      if (!STATUS.includes(p.status)) throw new PermissionRefused('bad-status', `${s.id}.${purpose}`);
+      if (p.status === 'confirmed' && (!BASIS.includes(p.basis) || p.basis === 'none' || typeof p.clause !== 'string' || !p.clause)) throw new PermissionRefused('confirmed-needs-basis-and-clause', `${s.id}.${purpose}`);
+      if (p.status === 'confirmed' && !(realDate(p.reviewedAt) && p.reviewedAt <= today)) throw new PermissionRefused('review-date-missing-malformed-or-in-the-future', `${s.id}.${purpose}`);
+      for (const k of ['expiresAt', 'withdrawnAt']) if (p[k] !== undefined && !(typeof p[k] === 'string' && realDate(p[k]))) throw new PermissionRefused('bad-date', `${s.id}.${purpose}.${k}`);
+    }
+    const reuse = s.reusePublicEvidence === undefined ? [] : s.reusePublicEvidence;
+    if (!Array.isArray(reuse)) throw new PermissionRefused('bad-reuse-assessment', s.id);
+    for (const a of reuse) {
+      if (!isObj(a)) throw new PermissionRefused('bad-reuse-assessment', s.id);
+      only(a, ['purpose', 'publicRecord', 'basis', 'clause', 'scope', 'conditions', 'scopeResolved', 'reviewedAt', 'reviewedBy'], `${s.id}.reuse`);
+      if (!PURPOSES.includes(a.purpose) || ['store', 'transient'].includes(a.purpose)) throw new PermissionRefused('purpose-cannot-reuse-public-evidence', `${s.id}.${a.purpose}`);
+      if (!s.sharedWithPublic) throw new PermissionRefused('reuse-without-a-public-record', s.id);
+      if (a.publicRecord !== s.sharedWithPublic) throw new PermissionRefused('reuse-names-a-different-public-record', `${s.id}.${a.purpose}`);
+      for (const k of ['basis', 'clause', 'scope', 'reviewedBy']) if (typeof a[k] !== 'string' || !a[k]) throw new PermissionRefused('reuse-assessment-incomplete', `${s.id}.${a.purpose}.${k}`);
+      if (!Array.isArray(a.conditions) || a.conditions.some(c => typeof c !== 'string')) throw new PermissionRefused('reuse-assessment-incomplete', `${s.id}.${a.purpose}.conditions`);
+      if (typeof a.scopeResolved !== 'boolean') throw new PermissionRefused('reuse-assessment-incomplete', `${s.id}.${a.purpose}.scopeResolved`);
+      if (!(realDate(a.reviewedAt) && a.reviewedAt <= today)) throw new PermissionRefused('review-date-missing-malformed-or-in-the-future', `${s.id}.${a.purpose}`);
+    }
+    if (s.scope !== undefined) validateScope(s);
+    if (s.evidence !== undefined) validateEvidence(s, cfg, today);
+  }
+  const pubIds = new Set();
+  for (const r of cfg.publicRecords || []) {
+    if (!isObj(r) || !ID.test(r.id || '') || typeof r.fictional !== 'boolean') throw new PermissionRefused('bad-public-record');
+    if (r.fictional && !cfg.fictional) throw new PermissionRefused('fictional-evidence-cannot-establish-a-real-permission', r.id);
+    // A real record is a reviewed reference to the Public register's evidence, never a copy of terms. (None are added in P2.)
+    if (!r.fictional && !(typeof r.evidenceRef === 'string' && /^(wp|terms)-[a-z0-9-]{3,60}$/.test(r.evidenceRef) && realDate(r.reviewedAt) && r.reviewedAt <= today)) throw new PermissionRefused('real-public-record-needs-a-reviewed-evidence-reference', r.id);
+    pubIds.add(r.id);
+  }
+  for (const s of cfg.sources) if (s.sharedWithPublic && !pubIds.has(s.sharedWithPublic)) throw new PermissionRefused('shared-public-record-missing', s.id);
+  return cfg;
+}
+
+
+function validateScope(s) {
+  const sc = s.scope;
+  if (!isObj(sc)) throw new PermissionRefused('bad-scope', s.id);
+  only(sc, ['feedUrls', 'linkHosts', 'minRefreshMinutes', 'maxRetentionDays', 'defaultRetentionPermitted', 'analysisText', 'maxExcerptChars', 'attribution', 'conditions'], `${s.id}.scope`);
+  if (sc.feedUrls !== undefined && (!Array.isArray(sc.feedUrls) || sc.feedUrls.some(u => typeof u !== 'string' || !HTTPS.test(u)))) throw new PermissionRefused('bad-scope-feed-url', s.id);
+  if (sc.linkHosts !== undefined && (!Array.isArray(sc.linkHosts) || sc.linkHosts.some(h => typeof h !== 'string' || !/^[a-z0-9.-]+$/.test(h)))) throw new PermissionRefused('bad-scope-link-hosts', s.id);
+  for (const k of ['minRefreshMinutes', 'maxRetentionDays', 'maxExcerptChars']) if (sc[k] !== undefined && !(Number.isInteger(sc[k]) && sc[k] > 0)) throw new PermissionRefused('bad-scope-limit', `${s.id}.${k}`);
+  if (sc.defaultRetentionPermitted !== undefined && typeof sc.defaultRetentionPermitted !== 'boolean') throw new PermissionRefused('bad-scope-limit', `${s.id}.defaultRetentionPermitted`);
+  if (sc.analysisText !== undefined && !['headline', 'headline-summary'].includes(sc.analysisText)) throw new PermissionRefused('bad-scope-analysis-text', s.id);
+  for (const k of ['attribution', 'conditions']) if (sc[k] !== undefined && (!Array.isArray(sc[k]) || sc[k].some(x => typeof x !== 'string'))) throw new PermissionRefused('bad-scope-text', `${s.id}.${k}`);
+}
+
+// The evidence a confirmed purpose rests on. A live source needs a real archive (hash, address, retrieval date) or a granted written permission
+// (reference). The fictional pack declares itself fictional and may never be mixed into a live configuration.
+function validateEvidence(s, cfg, today) {
+  const e = s.evidence;
+  if (!isObj(e)) throw new PermissionRefused('bad-evidence', s.id);
+  only(e, ['fictional', 'termsArchive', 'writtenPermission'], `${s.id}.evidence`);
+  if (e.fictional === true && !cfg.fictional) throw new PermissionRefused('fictional-evidence-cannot-establish-a-real-permission', s.id);
+  if (cfg.fictional && e.fictional !== true) throw new PermissionRefused('fictional-config-needs-fictional-evidence', s.id);
+  if (e.termsArchive !== undefined) {
+    const t = e.termsArchive; if (!isObj(t)) throw new PermissionRefused('bad-evidence', s.id);
+    only(t, ['status', 'sha256', 'url', 'retrievedAt', 'note'], `${s.id}.termsArchive`);
+    if (!['pending', 'archived'].includes(t.status)) throw new PermissionRefused('bad-evidence', s.id);
+    if (t.status === 'archived' && !e.fictional && !(SHA.test(t.sha256 || '') && HTTPS.test(t.url || '') && realDate(t.retrievedAt) && t.retrievedAt <= today)) throw new PermissionRefused('archived-terms-need-hash-address-and-date', s.id);
+  }
+  if (e.writtenPermission !== undefined) {
+    const w = e.writtenPermission; if (!isObj(w)) throw new PermissionRefused('bad-evidence', s.id);
+    only(w, ['status', 'ref'], `${s.id}.writtenPermission`);
+    if (!['not-requested', 'to-send', 'requested', 'granted', 'refused'].includes(w.status)) throw new PermissionRefused('bad-evidence', s.id);
+    if (w.status === 'granted' && !/^wp-[a-z0-9-]{3,60}$/.test(w.ref || '')) throw new PermissionRefused('granted-permission-needs-a-reference', s.id);
+  }
+}
+
+// Personal configuration from a Personal home. The path must be inside the initialised home; a Public context is refused.
+export function loadPersonalPermissions(ctx, { path } = {}) {
+  if (!ctx || ctx.product !== 'personal') throw new PermissionRefused('personal-context-required');
+  if (typeof path !== 'string' || !path) throw new PermissionRefused('path-required');
+  const real = ctx.resolveRead(path);
+  let raw;
+  try { raw = JSON.parse(readFileSync(real, 'utf8')); } catch { throw new PermissionRefused('unreadable-or-malformed', 'not valid JSON'); }
+  const cfg = validatePersonalConfig(raw);
+  if (cfg.fictional) throw new PermissionRefused('fictional-configuration-in-a-personal-home');
+  if (cfg.homeId !== ctx.homeId) throw new PermissionRefused('configuration-belongs-to-another-home');   // the starter pack is demonstration material, never live configuration
+  return cfg;
+}
+
+// The tracked fictional starter pack: fixtures only, no home, no real source. Must declare itself fictional and carry no real address.
+export function loadStarterPack(path = STARTER_PACK_PATH, opts = {}) {
+  let raw;
+  try { raw = JSON.parse(readFileSync(path, 'utf8')); } catch { throw new PermissionRefused('unreadable-or-malformed', 'starter pack'); }
+  const cfg = validatePersonalConfig(raw, opts);
+  if (!cfg.fictional) throw new PermissionRefused('starter-pack-must-be-fictional');
+  const text = readFileSync(path, 'utf8');
+  for (const m of text.match(/https?:\/\/[^\s"']+/g) || []) if (!/^https:\/\/[a-z0-9.-]*\.example(\/|$)|^https:\/\/example\.(invalid|test|com|org)(\/|$)/i.test(m) && !/\.invalid(\/|$)/.test(m)) throw new PermissionRefused('real-address-in-starter-pack', m);
+  return cfg;
+}
