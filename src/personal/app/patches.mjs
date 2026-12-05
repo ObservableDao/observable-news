@@ -49,6 +49,20 @@ export const PATCHES = [
 <section aria-labelledby="mg-you">`],
 ];
 
+// The Public demonstration's contact and removal pages read the Public deployment settings from outside the site folder. Personal has no
+// public contact or removal route (it runs on this computer), so the workspace copy gets plain local pages in their place.
+const LOCAL_PAGE = (title, dek, body) => `---
+import ProsePage from '../../components/ProsePage.astro';
+---
+<ProsePage title="${title}" kicker="Observable Personal" dek="${dek}">
+${body}
+</ProsePage>
+`;
+export const REPLACED_PAGES = {
+  'src/pages/contact/index.astro': LOCAL_PAGE('Contact', 'This copy runs on your own computer.', '<p>Observable Personal is a private reader on this computer. There is no public contact address and nothing is sent anywhere.</p>'),
+  'src/pages/removal/index.astro': LOCAL_PAGE('Removal', 'Delete what is kept here.', '<p>Everything kept by Observable Personal is on this computer. Use <a href="/subscriptions/">Subscriptions</a> to delete a source\'s kept stories or all of them, and <a href="/history/">Reading history</a> to clear history.</p>'),
+};
+
 export function applyPatches(dir) {
   const done = [];
   for (const [file, anchor, replacement] of PATCHES) {
@@ -57,6 +71,7 @@ export function applyPatches(dir) {
     if (n !== 1) throw new Error(`personal patch anchor for ${file} occurs ${n} times (expected once)`);
     writeFileSync(f, s.replace(anchor, () => replacement)); done.push(file);
   }
+  for (const [f, text] of Object.entries(REPLACED_PAGES)) { if (!existsSync(join(dir, f))) throw new Error(`personal page to replace is missing: ${f}`); writeFileSync(join(dir, f), text); done.push(f); }
   writeFileSync(join(dir, 'public/js/personal.js'), PERSONAL_JS); done.push('public/js/personal.js');
   return done;
 }
