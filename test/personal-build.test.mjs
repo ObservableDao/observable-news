@@ -30,12 +30,12 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
   const m = {};
   const tr = previewTransport(JSON.parse(readFileSync(PREVIEW_PACK)), JSON.parse(readFileSync(PREVIEW_FEEDS)), NOW);
   let t0 = Date.now();
-  const s = await startServer(ctx, { transport: tr, now: () => NOW, autoStart: false });   // the REAL builder
+  const s = await startServer(ctx, { transport: tr, now: () => NOW, autoStart: false, log: m => console.error('server:', m) });   // the REAL builder
   try {
     const first = await s.refresh(); assert.equal(first.status, 'ok'); m.refreshMs = Date.now() - t0;
     await s.idle(); m.refreshToReadableMs = Date.now() - t0;
     m.firstBuildMs = m.refreshToReadableMs - m.refreshMs;
-    const gen = currentGeneration(ctx); assert.ok(gen.id, 'a generation is live');
+    const gen = currentGeneration(ctx); assert.ok(gen && gen.id, `a generation is live (${s.session.lastError})`);
     const root = join(ctx.home, rel.generations, gen.id), files = walk(root);
     for (const f of ['index.html', 'latest/index.html', 'search/index.html', 'pagefind/pagefind.js']) assert.ok(existsSync(join(root, f)), f);
     // the generated site holds kept stories and no reading-only wording, anywhere (pages, search index, fragments)

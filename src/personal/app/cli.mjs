@@ -24,13 +24,13 @@ const open = () => { if (!existsSync(join(home, 'config'))) throw new Error(`no 
 const say = s => console.log(s);
 
 switch (cmd) {
-  case 'init': { if (existsSync(join(home, 'config'))) { say(`Preview home already exists: ${home}`); break; } initPreviewHome(home); say(`Fictional preview home created: ${home}`); break; }
+  case 'init': { if (existsSync(join(home, 'config'))) { say(`Preview home already exists: ${home}`); break; } initPreviewHome(home, { harness: !!process.env.CI }); say(`Fictional preview home created: ${home}`); break; }
   case 'config': { const c = loadConfig(open()); say(c.sources.map(s => `${s.id}\t${s.name}`).join('\n')); break; }
   case 'refresh': { const r = await refresh(open(), { transport: transport(), force: true }); say(JSON.stringify({ transient: r.transient.length, sources: r.sources }, null, 1)); break; }
   case 'build': { const r = await buildGeneration(open()); say(`Built ${r.id} (${r.itemCount} stories)`); break; }
   case 'status': { const ctx = open(); say(JSON.stringify({ home, generation: (currentGeneration(ctx) || {}).id || null, items: loadStore(ctx).items.length, lastSuccessfulRefresh: loadHealth(ctx).lastSuccessfulRefresh }, null, 1)); break; }
   case 'start': case 'demo': {
-    if (cmd === 'demo' && !existsSync(join(home, 'config'))) initPreviewHome(home);
+    if (cmd === 'demo' && !existsSync(join(home, 'config'))) initPreviewHome(home, { harness: !!process.env.CI });
     const ctx = open(); const s = await startServer(ctx, { port, transport: transport(), log: m => console.error(m) });
     writeFileSync(pid, String(process.pid) + '\n');
     say(`Observable Personal (fictional preview) is running.\nOpen: ${s.url}/\nStop: Ctrl+C here, or  npm run personal:stop`);
