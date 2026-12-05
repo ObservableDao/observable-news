@@ -5,9 +5,9 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { PURPOSES, FEATURES, purposeState, featureStatus, capabilities, viewItem, PermissionRefused } from '../src/personal/permissions.mjs';
+import { PURPOSES, FEATURES, purposeState, featureStatus, capabilities, viewItem, retentionDays, PermissionRefused } from '../src/personal/permissions.mjs';
 import { loadStarterPack, loadPersonalPermissions, validatePersonalConfig, STARTER_PACK_PATH } from '../src/personal/config.mjs';
-import { emptyStore, admit, writeSnapshot, bookmark, sweep, deleteSource, withdraw, guardPersist, RETENTION_RULES } from '../src/personal/retention.mjs';
+import { emptyStore, admit, writeSnapshot, bookmark, sweep, deleteSource, withdraw, guardPersist, addGroup, recordProblems, RETENTION_RULES } from '../src/personal/retention.mjs';
 import { personalReadiness, renderReadiness } from '../src/personal/readiness.mjs';
 import { createProductContext, initPersonalHome } from '../src/product/context.mjs';
 import { loadPublicJson, InputRefused } from '../src/product/intake.mjs';
@@ -76,7 +76,7 @@ test('P2-5 no attestation grants anything; no default policy: dates and configur
   refuses(() => purposeState(byId['sample-local-keeper'], 'telepathy', { asOf: ASOF }), 'unknown-purpose');
   refuses(() => featureStatus(byId['sample-local-keeper'], 'teleport', { asOf: ASOF }), 'unknown-feature');
   // a source that declares only some purposes: the rest are absent, not inherited from anywhere
-  const sparse = { id: 'x-sparse', permissions: { 'read-display': byId['sample-local-keeper'].permissions['read-display'] }, evidence: byId['sample-local-keeper'].evidence };
+  const sparse = { id: 'x-sparse', fictional: true, permissions: { 'read-display': byId['sample-local-keeper'].permissions['read-display'] }, evidence: byId['sample-local-keeper'].evidence };
   assert.equal(featureStatus(sparse, 'read-headlines', { asOf: ASOF }).available, true);
   assert.equal(featureStatus(sparse, 'auto-refresh', { asOf: ASOF }).available, false);
 });
@@ -93,22 +93,27 @@ test('P2-6 configuration fails closed: missing, malformed, inconsistent and wron
   bad(c => { c.sources[0].permissions.store.status = 'granted'; }, 'bad-status');
   bad(c => { c.sources[0].permissions.telepathy = { status: 'pending' }; }, 'unknown-purpose');
   bad(c => { c.sources[5].permissions.store.withdrawnAt = '2026-13-45'; }, 'bad-date');
-  bad(c => { c.sources[0].reusePublicEvidence = ['read-display']; }, 'reuse-without-a-public-record');
-  bad(c => { c.sources[6].reusePublicEvidence = ['store']; }, 'purpose-cannot-reuse-public-evidence');
-  bad(c => { c.sources[6].sharedWithPublic = 'no-such-record'; }, 'shared-public-record-missing');
+  bad(c => { c.sources[0].reusePublicEvidence = [{ ...pack.sources[6].reusePublicEvidence[0] }]; }, 'reuse-without-a-public-record');
+  bad(c => { c.sources[6].reusePublicEvidence = [{ ...pack.sources[6].reusePublicEvidence[0], purpose: 'store' }]; }, 'purpose-cannot-reuse-public-evidence');
+  bad(c => { c.sources[6].sharedWithPublic = 'no-such-record'; }, 'reuse-names-a-different-public-record');
   bad(c => { c.sources[0].fictional = false; }, 'fictional-config-has-a-non-fictional-source');
   bad(c => { c.extra = 1; }, 'unexpected-field');
   refuses(() => validatePersonalConfig(null), 'not-an-object');
   refuses(() => validatePersonalConfig([]), 'not-an-object');
   const d = scratch(); const f = join(d, 'p.json'); writeFileSync(f, '{ not json'); refuses(() => loadStarterPack(f), 'unreadable-or-malformed');
-  const g = join(d, 'p2.json'); writeFileSync(g, JSON.stringify({ ...clone(pack), fictional: false, sources: pack.sources.map(s => ({ ...clone(s), fictional: undefined })) })); refuses(() => loadStarterPack(g), 'starter-pack-must-be-fictional');
+  const g = join(d, 'p2.json'); writeFileSync(g, JSON.stringify(liveConfigFor('c'.repeat(24)))); refuses(() => loadStarterPack(g), 'starter-pack-must-be-fictional');
   const h = join(d, 'p3.json'); writeFileSync(h, JSON.stringify(clone(pack)).replace('sample-reading-only.example', 'news.realpublisher.com')); refuses(() => loadStarterPack(h), 'real-address-in-starter-pack');
 });
 
-test('P2-7 Personal configuration loads only through a Personal home; a Public context and a fictional pack are refused', () => {
+const liveConfig = homeId => {
+  const c = clone(pack); c.fictional = false; c.homeId = homeId; delete c.publicRecords;
+  for (const x of c.sources) { delete x.fictional; delete x.items; delete x.case; delete x.sharedWithPublic; delete x.reusePublicEvidence; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: `https://terms.example/${x.id}`, retrievedAt: '2026-10-01' } }; }
+  return c;
+};
+test('P2-7 Personal configuration loads only through a Personal home bound to it; a Public context and a fictional pack are refused', () => {
   const dir = scratch(); const home = join(dir, 'home'); initPersonalHome(home, { harness: true });
   const ctx = createProductContext({ product: 'personal', home });
-  const cfg = clone(pack); cfg.fictional = false; for (const s of cfg.sources) delete s.fictional;
+  const cfg = liveConfig(ctx.homeId);
   writeFileSync(join(home, 'permissions.json'), JSON.stringify(cfg));
   assert.equal(loadPersonalPermissions(ctx, { path: join(home, 'permissions.json') }).sources.length, 8);
   refuses(() => loadPersonalPermissions(createProductContext({ product: 'public' }), { path: join(home, 'permissions.json') }), 'personal-context-required');
@@ -116,9 +121,10 @@ test('P2-7 Personal configuration loads only through a Personal home; a Public c
   refuses(() => loadPersonalPermissions(null, { path: 'x' }), 'personal-context-required');
   writeFileSync(join(home, 'fict.json'), readFileSync(STARTER_PACK_PATH)); refuses(() => loadPersonalPermissions(ctx, { path: join(home, 'fict.json') }), 'fictional-configuration-in-a-personal-home');
   writeFileSync(join(home, 'pub.json'), JSON.stringify({ ...cfg, product: 'public' })); refuses(() => loadPersonalPermissions(ctx, { path: join(home, 'pub.json') }), 'wrong-product');
+  writeFileSync(join(home, 'other.json'), JSON.stringify({ ...cfg, homeId: 'f'.repeat(24) })); refuses(() => loadPersonalPermissions(ctx, { path: join(home, 'other.json') }), 'configuration-belongs-to-another-home');
+  const nohome = clone(cfg); delete nohome.homeId; writeFileSync(join(home, 'nohome.json'), JSON.stringify(nohome)); refuses(() => loadPersonalPermissions(ctx, { path: join(home, 'nohome.json') }), 'home-binding-required');
   writeFileSync(join(home, 'bad.json'), '[1,2'); refuses(() => loadPersonalPermissions(ctx, { path: join(home, 'bad.json') }), 'unreadable-or-malformed');
   assert.throws(() => loadPersonalPermissions(ctx, { path: join(dir, 'outside.json') }), e => e.code === 'read-outside-home');
-  assert.throws(() => loadPersonalPermissions(ctx, { path: join(home, 'missing.json') }), e => e instanceof PermissionRefused || e.code);
 });
 
 test('P2-8 Public configuration cannot read Personal configuration, and loading Personal configuration changes nothing Public', () => {
@@ -131,133 +137,260 @@ test('P2-8 Public configuration cannot read Personal configuration, and loading 
   assert.deepEqual(files.map(sha), before);
 });
 
-test('P2-9 Public evidence is reusable only where its terms cover the use, and nothing Personal widens Public', () => {
+const reuseOf = (over = {}) => ({ ...byId['sample-shared'].reusePublicEvidence[0], ...over });
+const sharedWith = (reuse, pubOver = {}, srcOver = {}) => {
+  const s = { ...clone(byId['sample-shared']), ...srcOver, reusePublicEvidence: reuse }; const p = { ...clone(pubById['sample-shared']), ...pubOver };
+  return [s, { asOf: ASOF, publicSource: p }];
+};
+
+test('P2-9 Public evidence is reusable only through an explicit Personal assessment of the clause, and nothing Personal widens Public', () => {
   const s = byId['sample-shared'], pub = pubById['sample-shared'], o = { asOf: ASOF, publicSource: pub };
   assert.equal(purposeState(s, 'read-display', o).via, 'public:sample-shared');
   assert.equal(purposeState(s, 'fetch', o).effective, true);
-  assert.equal(purposeState(s, 'excerpt', o).effective, false, 'Public excerpt is pending: not inherited');
+  assert.equal(purposeState(s, 'excerpt', o).effective, false, 'Public excerpt is pending and no assessment names it');
   assert.equal(purposeState(s, 'group', o).effective, false);
   assert.equal(purposeState(s, 'store', o).via, 'personal', 'storage comes only from Personal evidence');
   assert.equal(featureStatus(s, 'read-headlines', { asOf: ASOF }).available, false, 'without the Public record supplied, nothing is borrowed');
-  // inherited only for purposes the profile names
-  const n = clone(s); n.reusePublicEvidence = ['fetch']; assert.equal(purposeState(n, 'read-display', o).effective, false);
-  // a Personal prohibition beats reuse
-  const p = clone(s); p.permissions['read-display'] = { status: 'not-permitted', basis: 'none', clause: 'x' }; assert.equal(purposeState(p, 'read-display', o).effective, false);
-  // Public evidence that is unevidenced does not carry over
-  const u = clone(pub); u.evidence = { termsArchive: { status: 'pending' } }; assert.equal(purposeState(s, 'fetch', { asOf: ASOF, publicSource: u }).effective, false);
+  // a bare Public right with no Personal assessment grants nothing
+  const [bare, ob] = sharedWith([]); assert.equal(purposeState(bare, 'read-display', ob).effective, false);
+  const no = (reuse, pubOver, srcOver, why, purpose = 'read-display') => { const [x, ox] = sharedWith(reuse, pubOver, srcOver); const st = purposeState(x, purpose, ox); assert.equal(st.effective, false, why); assert.equal(st.reason, why); };
+  no([reuseOf({ publicRecord: 'someone-else' })], {}, {}, 'public-record-mismatch');
+  no([reuseOf()], { id: 'unrelated-record' }, {}, 'public-record-mismatch');                        // unrelated Public evidence supplied for this source
+  no([reuseOf({ scopeResolved: false })], {}, {}, 'public-reuse-scope-unresolved');
+  no([reuseOf({ clause: '' })], {}, {}, 'public-reuse-assessment-incomplete');
+  no([reuseOf({ conditions: undefined })], {}, {}, 'public-reuse-assessment-incomplete');
+  no([reuseOf({ reviewedAt: '2027-01-01' })], {}, {}, 'public-reuse-assessment-dated-in-the-future');
+  no([reuseOf({ reviewedAt: 'last week' })], {}, {}, 'public-reuse-assessment-incomplete');
+  const held = clone(pubById['sample-shared']); held.heldRights = ['headline'];
+  no([reuseOf()], { heldRights: ['headline'] }, {}, 'public-right-held');
+  no([reuseOf()], { rights: { ...pub.rights, headline: { ...pub.rights.headline, withdrawnAt: '2026-11-01' } } }, {}, 'public-right-withdrawn');
+  no([reuseOf()], { rights: { ...pub.rights, headline: { ...pub.rights.headline, expiresAt: '2026-11-01' } } }, {}, 'public-right-expired');
+  no([reuseOf()], { evidence: { termsArchive: { status: 'pending' } } }, {}, 'public-right-unevidenced');
+  no([reuseOf()], { rights: { ...pub.rights, headline: { status: 'pending', basis: 'none' } } }, {}, 'public-right-not-confirmed');
+  no([reuseOf()], {}, { fictional: false }, 'fictional-evidence-cannot-establish-a-real-permission');
+  // a Personal prohibition cannot be bypassed through inheritance
+  const prohibited = { ...clone(s), permissions: { ...s.permissions, 'read-display': { status: 'not-permitted', basis: 'none', clause: 'x' } } };
+  assert.equal(purposeState(prohibited, 'read-display', o).reason, 'not-permitted');
   // the Public record is only read
   const frozen = JSON.stringify(pub); purposeState(s, 'read-display', o); capabilities(s, o); assert.equal(JSON.stringify(pub), frozen);
 });
 
-test('P2-10 per-item view: each source shows and processes only what it may', () => {
-  const v = id => viewItem(byId[id].items[0], byId[id], optsFor(id));
-  assert.equal(v('sample-prohibited').headline, null); assert.equal(v('sample-prohibited').url, null);
-  assert.ok(v('sample-excerpt-friendly').excerpt); assert.equal(v('sample-local-keeper').excerpt, null);
-  assert.ok(v('sample-categorise-only').categoryText); assert.equal(v('sample-categorise-only').groupText, null);
-  assert.ok(v('sample-grouping-ok').groupText && v('sample-grouping-ok').analysisText);
-  assert.equal(v('sample-lapsed').excerpt, null);
-  assert.equal(v('sample-reading-only').image, null);
-  const g = pack.sources.filter(s => viewItem(s.items[0], s, optsFor(s.id)).groupText).map(s => s.id); assert.deepEqual(g, ['sample-grouping-ok']);
+test('P2-10 dates: malformed, impossible and future review dates are refused; boundaries are exact', () => {
+  const bad = (mut, code) => { const c = clone(pack); mut(c); refuses(() => validatePersonalConfig(c, { today: '2026-12-05' }), code); };
+  bad(c => { c.sources[0].permissions['read-display'].reviewedAt = '2026-12-06'; }, 'review-date-missing-malformed-or-in-the-future');
+  bad(c => { c.sources[0].permissions['read-display'].reviewedAt = '2026-02-30'; }, 'review-date-missing-malformed-or-in-the-future');
+  bad(c => { delete c.sources[0].permissions['read-display'].reviewedAt; }, 'review-date-missing-malformed-or-in-the-future');
+  bad(c => { c.sources[6].reusePublicEvidence[0].reviewedAt = '2027-01-01'; }, 'review-date-missing-malformed-or-in-the-future');
+  bad(c => { c.sources[5].permissions.excerpt.expiresAt = '15/11/2026'; }, 'bad-date');
+  refuses(() => validatePersonalConfig(clone(pack), { today: 'tomorrow' }), 'as-of-date-required');
+  refuses(() => purposeState(byId['sample-lapsed'], 'store', { asOf: '2026-02-30' }), 'as-of-date-required');
+  const s = clone(byId['sample-local-keeper']); s.permissions['read-display'].reviewedAt = '2026-12-03';
+  assert.equal(purposeState(s, 'read-display', { asOf: '2026-12-02' }).effective, false, 'a review dated after the as-of date is not evidence yet');
+  assert.equal(purposeState(s, 'read-display', { asOf: '2026-12-03' }).effective, true);
+  assert.equal(purposeState(byId['sample-lapsed'], 'store', { asOf: '2026-11-01' }).reason, 'withdrawn', 'withdrawal takes effect on its date');
 });
 
-const opts0 = { asOf: '2026-10-01', publicRecords: pubById }, optsNow = { asOf: ASOF, publicRecords: pubById };
-const fill = (o = opts0) => {
+test('P2-11 evidence structure: a live source needs a real archive or granted permission; fictional evidence cannot back a live one', () => {
+  const live = liveConfigFor('a'.repeat(24));
+  assert.doesNotThrow(() => validatePersonalConfig(live, { today: '2026-12-05' }));
+  const bad = (mut, code) => { const c = clone(live); mut(c); refuses(() => validatePersonalConfig(c, { today: '2026-12-05' }), code); };
+  bad(c => { c.sources[0].evidence.termsArchive.sha256 = 'short'; }, 'archived-terms-need-hash-address-and-date');
+  bad(c => { c.sources[0].evidence.termsArchive.url = 'http://x.example'; }, 'archived-terms-need-hash-address-and-date');
+  bad(c => { c.sources[0].evidence.termsArchive.retrievedAt = '2027-01-01'; }, 'archived-terms-need-hash-address-and-date');
+  bad(c => { c.sources[0].evidence.fictional = true; }, 'fictional-evidence-cannot-establish-a-real-permission');
+  bad(c => { c.sources[0].evidence.writtenPermission = { status: 'granted' }; }, 'granted-permission-needs-a-reference');
+  bad(c => { c.publicRecords = [{ id: 'sample-shared', fictional: true }]; }, 'fictional-evidence-cannot-establish-a-real-permission');
+  bad(c => { c.publicRecords = [{ id: 'real-one', fictional: false }]; }, 'real-public-record-needs-a-reviewed-evidence-reference');
+  // the schema accepts a real reviewed reference (none are added now)
+  const ok = clone(live); ok.publicRecords = [{ id: 'real-one', fictional: false, evidenceRef: 'terms-real-one', reviewedAt: '2026-11-01' }];
+  assert.doesNotThrow(() => validatePersonalConfig(ok, { today: '2026-12-05' }));
+  // a fictional config must use fictional evidence
+  const f = clone(pack); delete f.sources[0].evidence.fictional; refuses(() => validatePersonalConfig(f, { today: '2026-12-05' }), 'fictional-config-needs-fictional-evidence');
+  const fakeLive = clone(byId['sample-local-keeper']); fakeLive.fictional = false;
+  assert.equal(purposeState(fakeLive, 'store', { asOf: ASOF }).reason, 'fictional-evidence-cannot-establish-a-real-permission');
+});
+function liveConfigFor(homeId) {
+  const c = clone(pack); c.fictional = false; c.homeId = homeId; delete c.publicRecords;
+  for (const x of c.sources) { delete x.fictional; delete x.items; delete x.case; delete x.sharedWithPublic; delete x.reusePublicEvidence; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: `https://terms.example/${x.id}`, retrievedAt: '2026-10-01' } }; }
+  return c;
+}
+
+test('P2-12 scope and limits: retention limit, excerpt limit, text scope; no images in V1', () => {
+  const o = { asOf: ASOF };
+  const noLimit = clone(byId['sample-local-keeper']); delete noLimit.scope.maxRetentionDays;
+  assert.equal(purposeState(noLimit, 'store', o).reason, 'retention-limit-required', 'a confirmed store purpose never implies indefinite retention');
+  const dflt = clone(noLimit); dflt.scope.defaultRetentionPermitted = true; assert.equal(purposeState(dflt, 'store', o).effective, true); assert.equal(retentionDays(dflt), 14);
+  assert.equal(retentionDays(byId['sample-local-keeper']), 7, 'a shorter source limit narrows the default');
+  assert.equal(retentionDays(byId['sample-grouping-ok']), 14, 'a longer source limit never exceeds the project default');
+  const noExc = clone(byId['sample-excerpt-friendly']); delete noExc.scope.maxExcerptChars; assert.equal(purposeState(noExc, 'excerpt', o).reason, 'excerpt-limit-required');
+  const long = { ...byId['sample-excerpt-friendly'].items[0], summary: 'word '.repeat(60) };
+  const v = viewItem(long, byId['sample-excerpt-friendly'], o); assert.ok(v.excerpt.length <= 60);
+  // headline-only analysis never receives the summary
+  const it = byId['sample-grouping-ok'].items[0];
+  assert.equal(viewItem(it, byId['sample-grouping-ok'], o).analysisText, it.title);
+  const both = clone(byId['sample-grouping-ok']); both.scope.analysisText = 'headline-summary';
+  assert.ok(viewItem(it, both, o).analysisText.includes(it.summary));
+  // no image feature exists in V1 even when the purpose is confirmed
+  const img = clone(byId['sample-grouping-ok']); img.permissions.images = { ...img.permissions.analyse };
+  assert.equal(featureStatus(img, 'show-images', o).available, false); assert.equal(viewItem(it, img, o).image, null);
+});
+
+const optsAt = asOf => ({ asOf, publicRecords: pubById });
+const fillAt = o => {
   const st = emptyStore();
-  for (const s of pack.sources) for (const it of s.items) {
-    admit(st, { ...it, fingerprint: 'fp-' + it.id, group: 'g-' + s.id, category: 'cat', derived: { k: 1 } }, s, o);
-  }
+  for (const s of pack.sources) for (const it of s.items) admit(st, { ...it, fingerprint: 'fp-' + it.id, category: 'cat', derived: { k: 1 } }, s, o);
   return st;
 };
+const optsFill = optsAt('2026-11-29'), optsNow = optsAt(ASOF);
 
-test('P2-11 retention: a transient-only source is never written to a snapshot, search index or news-state file', () => {
-  const st = fill(); const ids = [...new Set(st.items.map(i => i.source))];
-  for (const t of ['sample-reading-only', 'sample-categorise-only', 'sample-prohibited']) assert.ok(!ids.includes(t), `${t} must not be stored`);
-  assert.deepEqual(st.searchIndex.filter(e => ['sample-reading-only', 'sample-categorise-only'].includes(e.source)), []);
+test('P2-13 a transient-only source is never written to a snapshot, search index or news-state file; unknown kinds are refused', () => {
+  const st = fillAt(optsFill); const ids = [...new Set(st.items.map(i => i.source))];
+  for (const t of ['sample-reading-only', 'sample-categorise-only', 'sample-prohibited', 'sample-lapsed']) assert.ok(!ids.includes(t), `${t} must not be stored`);
   assert.deepEqual(admit(emptyStore(), byId['sample-categorise-only'].items[0], byId['sample-categorise-only'], optsNow), { stored: false, reason: 'transient-only' });
-  refuses(() => guardPersist('snapshot', ['sample-categorise-only'], sources, optsNow), 'not-permitted-for-persistent-storage');
-  refuses(() => guardPersist('search-index', ['sample-prohibited'], sources, optsNow), 'not-permitted-for-persistent-storage');
-  refuses(() => guardPersist('news-state', ['unknown-source'], sources, optsNow), 'not-permitted-for-persistent-storage');
-  const bad = emptyStore(); bad.items.push({ id: 'smuggled', source: 'sample-reading-only' });
-  refuses(() => writeSnapshot(bad, sources, optsNow, 't'), 'not-permitted-for-persistent-storage');
+  const smuggled = { id: 'x', source: 'sample-reading-only', url: 'https://sample-reading-only.example/x', headline: 'Sample: x', storedAt: ASOF, expiresAt: ASOF };
+  refuses(() => guardPersist('snapshot', [smuggled], sources, optsNow), 'not-permitted-for-persistent-storage');
+  refuses(() => guardPersist('item', [{ ...smuggled, source: 'unknown' }], sources, optsNow), 'not-permitted-for-persistent-storage');
+  refuses(() => guardPersist('cache-of-everything', [], sources, optsNow), 'unknown-artefact-kind');
+  refuses(() => guardPersist('snapshot', [], sources, {}), 'as-of-date-required');
+  const bad = emptyStore(); bad.items.push(smuggled); refuses(() => writeSnapshot(bad, sources, optsNow, 't'), 'not-permitted-for-persistent-storage');
 });
 
-test('P2-12 retention: stored data is only what each permission allows', () => {
-  const st = fill(); const rec = id => st.items.find(i => i.id === id);
-  assert.ok(rec('sample-local-keeper-1').headline); assert.equal(rec('sample-local-keeper-1').excerpt, null); assert.equal(rec('sample-local-keeper-1').fingerprint, null); assert.equal(rec('sample-local-keeper-1').category, null);
-  assert.ok(rec('sample-excerpt-friendly-1').excerpt);
-  assert.ok(rec('sample-grouping-ok-1').fingerprint && rec('sample-grouping-ok-1').category && rec('sample-grouping-ok-1').derived);
-  assert.ok(st.searchIndex.every(e => st.items.some(i => i.id === e.id)));
+test('P2-14 content-aware persistence: permission to store headlines does not allow anything else', () => {
+  const s = byId['sample-local-keeper'], it = s.items[0], o = optsAt('2026-11-29');
+  const base = { id: it.id, source: s.id, url: it.url, headline: it.title, excerpt: null, fingerprint: null, category: null, derived: null, group: null, storedAt: '2026-11-29', expiresAt: '2026-12-06' };
+  assert.deepEqual(recordProblems(base, s, o), []);
+  const p = over => recordProblems({ ...base, ...over }, s, o);
+  assert.ok(p({ excerpt: 'Sample excerpt' }).includes('excerpt-not-permitted'));
+  assert.ok(p({ fingerprint: 'fp' }).includes('group-data-not-permitted') && p({ group: 'g1' }).includes('group-data-not-permitted'));
+  assert.ok(p({ category: 'c' }).includes('category-not-permitted'));
+  assert.ok(p({ derived: { a: 1 } }).includes('analysis-not-permitted'));
+  assert.ok(p({ secretNote: 'x' }).includes('unknown-field:secretNote'));
+  assert.ok(p({ expiresAt: '2026-12-20' }).includes('beyond-the-retention-limit'), '7-day source limit');
+  assert.ok(p({ storedAt: undefined }).includes('retention-dates-missing'));
+  assert.ok(recordProblems(base, s, optsAt('2026-12-07')).includes('past-retention'));
+  assert.deepEqual(recordProblems(base, s, optsAt('2026-12-06')), [], 'still retained on the last day');
+  assert.ok(recordProblems({ ...base, storedAt: '2026-12-05' }, s, o).includes('stored-in-the-future'));
+  // excerpt over the limit is refused even where excerpts are permitted
+  const e = byId['sample-excerpt-friendly']; const er = { id: 'e', source: e.id, url: e.items[0].url, headline: 'Sample: e', excerpt: 'x'.repeat(61), storedAt: '2026-11-29', expiresAt: '2026-12-13' };
+  assert.ok(recordProblems(er, e, o).includes('excerpt-over-limit'));
+  // a persisted payload with prohibited fields is refused as a whole, and a search entry cannot carry terms beyond the stored headline
+  const st = fillAt(optsFill); st.items.find(i => i.id === 'sample-local-keeper-1').excerpt = 'smuggled';
+  refuses(() => writeSnapshot(st, sources, optsFill, 't'), 'not-permitted-for-persistent-storage');
+  const st2 = fillAt(optsFill); st2.searchIndex.find(e2 => e2.id === 'sample-local-keeper-1').terms.push('secret');
+  refuses(() => guardPersist('search-index', st2.searchIndex, sources, optsFill, st2), 'not-permitted-for-persistent-storage');
+  const st3 = fillAt(optsFill); assert.ok(writeSnapshot(st3, sources, optsFill, 't').itemIds.length > 0);
 });
 
-test('P2-13 withdrawal and expiry sweep text, indexes, derived data, snapshots, news state and bookmark wording', () => {
-  const st = fill(); const snap = writeSnapshot(st, sources, opts0, 'a');
-  assert.ok(snap.itemIds.length > 0);
-  bookmark(st, byId['sample-local-keeper'].items[0], byId['sample-local-keeper'], { note: 'my note', tags: ['x'] }, opts0);
-  bookmark(st, byId['sample-categorise-only'].items[0], byId['sample-categorise-only'], { note: 'kept', tags: [] }, opts0);
+test('P2-15 retention period, withdrawal and expiry sweep text, indexes, derived data, snapshots, news state and bookmark wording', () => {
+  const st = fillAt(optsFill); writeSnapshot(st, sources, optsFill, 'a');
+  const k = byId['sample-local-keeper'];
+  bookmark(st, { ...k.items[0], source: k.id }, sources, { note: 'my note', tags: ['x'] }, optsFill);
+  bookmark(st, { ...byId['sample-categorise-only'].items[0], source: 'sample-categorise-only' }, sources, { note: 'kept' }, optsFill);
   assert.ok(st.bookmarks[0].headline); assert.equal(st.bookmarks[1].headline, null, 'a transient-only source keeps no publisher wording in a bookmark');
-  // sample-lapsed: store withdrawn 2026-11-01, excerpt expired 2026-11-15 -> everything of it goes at the as-of date
-  const rep = sweep(st, sources, optsNow);
-  assert.ok(!st.items.some(i => i.source === 'sample-lapsed'));
-  assert.ok(!st.searchIndex.some(e => e.source === 'sample-lapsed'));
-  assert.ok(!st.snapshots.at(-1).itemIds.some(id => id.startsWith('sample-lapsed')));
-  assert.ok(!st.newsState.itemIds.some(id => id.startsWith('sample-lapsed')));
-  assert.ok(rep.removedItems >= 2 && rep.removedIndexEntries >= 2);
+  const before = st.items.length;
+  // inside the retention period nothing is removed
+  assert.equal(sweep(st, sources, optsAt('2026-12-02')).removedItems, 0); assert.equal(st.items.length, before);
+  // past the retention period (7 days for the local keeper) its material goes everywhere, and the wording leaves the bookmark
+  const rep = sweep(st, sources, optsAt('2026-12-07'));
+  assert.ok(rep.removedPastRetention > 0);
+  assert.ok(!st.items.some(i => i.source === 'sample-local-keeper'));
+  assert.ok(!st.searchIndex.some(e => e.source === 'sample-local-keeper'));
+  assert.ok(!st.snapshots.at(-1).itemIds.some(id => id.startsWith('sample-local-keeper')) && !st.newsState.itemIds.some(id => id.startsWith('sample-local-keeper')));
+  assert.equal(st.bookmarks[0].headline, null); assert.equal(st.bookmarks[0].note, 'my note'); assert.ok(st.bookmarks[0].url);
+  assert.ok(st.items.some(i => i.source === 'sample-grouping-ok'), 'a source with a longer limit is still inside its period');
 });
 
-test('P2-14 withdrawing one purpose removes only what depends on it', () => {
-  const st = fill(opts0);
-  const lose = (id, purposes) => ({ ...sources, [id]: withdraw(sources[id], purposes, '2026-11-30') });
+test('P2-16 withdrawing one purpose removes only what depends on it', () => {
+  const st = fillAt(optsFill); const lose = (id, purposes) => ({ ...sources, [id]: withdraw(sources[id], purposes, '2026-11-30') });
   let r = sweep(st, lose('sample-excerpt-friendly', ['excerpt']), optsNow);
   assert.equal(r.removedExcerpts, 2); assert.ok(st.items.some(i => i.source === 'sample-excerpt-friendly' && i.headline && !i.excerpt));
-  r = sweep(st, lose('sample-grouping-ok', ['group']), optsNow);
+  sweep(st, lose('sample-grouping-ok', ['group']), optsNow);
   assert.ok(st.items.filter(i => i.source === 'sample-grouping-ok').every(i => !i.fingerprint && !i.group && i.category && i.derived));
-  r = sweep(st, lose('sample-grouping-ok', ['categorise', 'analyse']), optsNow);
+  sweep(st, lose('sample-grouping-ok', ['categorise', 'analyse']), optsNow);
   assert.ok(st.items.filter(i => i.source === 'sample-grouping-ok').every(i => !i.category && !i.derived && i.headline));
-  r = sweep(st, lose('sample-local-keeper', ['read-display']), optsNow);
+  sweep(st, lose('sample-local-keeper', ['read-display']), optsNow);
   assert.ok(!st.items.some(i => i.source === 'sample-local-keeper'));
-  const original = sources['sample-local-keeper']; assert.equal(original.permissions['read-display'].withdrawnAt, undefined, 'withdraw does not edit the source it was given');
+  assert.equal(sources['sample-local-keeper'].permissions['read-display'].withdrawnAt, undefined, 'withdraw does not edit the source it was given');
+  refuses(() => withdraw(sources['sample-local-keeper'], ['store'], 'soon'), 'as-of-date-required');
 });
 
-test('P2-15 deletion on request; a bookmark keeps the person\'s own URL and note unless they ask otherwise', () => {
-  const st = fill(); bookmark(st, byId['sample-local-keeper'].items[0], byId['sample-local-keeper'], { note: 'n', tags: ['t'] }, opts0);
+test('P2-17 mixed-source derived data is recomputed or removed when one contributing permission is withdrawn', () => {
+  const two = ['sample-grouping-ok', 'sample-excerpt-friendly'];
+  const g = { ...clone(byId['sample-excerpt-friendly']), permissions: { ...byId['sample-excerpt-friendly'].permissions, group: { ...byId['sample-grouping-ok'].permissions.group } } };   // a second source that may group
+  const S = { ...sources, 'sample-excerpt-friendly': g };
+  const st = emptyStore();
+  for (const id of two) for (const it of S[id].items) admit(st, it, S[id], optsFill);
+  addGroup(st, 'g1', ['sample-grouping-ok-1', 'sample-excerpt-friendly-1', 'sample-excerpt-friendly-2'], S, optsFill);
+  refuses(() => addGroup(st, 'g2', ['sample-grouping-ok-1', 'sample-local-keeper-1'], S, optsFill), 'group-needs-two-stored-items');
+  const stk = fillAt(optsFill); refuses(() => addGroup(stk, 'g3', ['sample-grouping-ok-1', 'sample-local-keeper-1'], S, optsFill), 'group-not-permitted-for-every-contributing-source');
+  assert.equal(st.groups[0].members.length, 3);
+  const rep = sweep(st, { ...S, 'sample-excerpt-friendly': withdraw(g, ['group'], '2026-11-30') }, optsNow);
+  assert.equal(st.groups.length, 0, 'fewer than two permitted members dissolves the group'); assert.equal(rep.removedGroups, 1);
+  assert.ok(st.items.every(i => i.group === null && (i.fingerprint === null || i.source === 'sample-grouping-ok')));
+  // with three sources, one withdrawal drops that source's members and the group is recomputed from the rest
+  const h = { ...clone(byId['sample-local-keeper']), permissions: { ...byId['sample-local-keeper'].permissions, transient: { ...byId['sample-grouping-ok'].permissions.transient }, group: { ...byId['sample-grouping-ok'].permissions.group } } };
+  const S3 = { ...S, 'sample-local-keeper': h }; const st3 = emptyStore();
+  for (const id of ['sample-grouping-ok', 'sample-excerpt-friendly', 'sample-local-keeper']) admit(st3, S3[id].items[0], S3[id], optsFill);
+  addGroup(st3, 'g9', st3.items.map(i => i.id), S3, optsFill);
+  sweep(st3, { ...S3, 'sample-local-keeper': withdraw(h, ['group'], '2026-11-30') }, optsNow);
+  assert.deepEqual(st3.groups[0].members.sort(), ['sample-excerpt-friendly-1', 'sample-grouping-ok-1']);
+  assert.equal(st3.items.find(i => i.id === 'sample-local-keeper-1').group, null);
+});
+
+test('P2-18 bookmarks take their source from the item\'s provenance; inconsistent claims and foreign URLs are refused', () => {
+  const st = emptyStore(), k = byId['sample-local-keeper'], it = { ...k.items[0], source: k.id };
+  assert.equal(bookmark(st, it, sources, { note: 'n' }, optsFill).source, 'sample-local-keeper');
+  refuses(() => bookmark(st, it, sources, { claimedSource: 'sample-grouping-ok' }, optsFill), 'bookmark-source-inconsistent');
+  refuses(() => bookmark(st, { ...it, source: 'no-such-source' }, sources, {}, optsFill), 'bookmark-source-unknown');
+  refuses(() => bookmark(st, { ...it, url: 'https://elsewhere.example/a' }, sources, {}, optsFill), 'bookmark-url-outside-the-source');
+  refuses(() => bookmark(st, { ...it, url: 'not a url' }, sources, {}, optsFill), 'bookmark-url-invalid');
+  refuses(() => bookmark(st, { ...it, source: undefined }, sources, {}, optsFill), 'bookmark-source-unknown');
+});
+
+test('P2-19 deletion on request covers items, index, snapshots, groups; a bookmark keeps the person\'s own URL and note unless they ask otherwise', () => {
+  const st = fillAt(optsFill); writeSnapshot(st, sources, optsFill, 't'); const k = byId['sample-local-keeper'];
+  bookmark(st, { ...k.items[0], source: k.id }, sources, { note: 'n', tags: ['t'] }, optsFill);
   deleteSource(st, 'sample-local-keeper');
   assert.ok(!st.items.some(i => i.source === 'sample-local-keeper') && !st.searchIndex.some(e => e.source === 'sample-local-keeper'));
+  assert.ok(!st.snapshots[0].itemIds.some(id => id.startsWith('sample-local-keeper')));
   assert.equal(st.bookmarks.length, 1); assert.equal(st.bookmarks[0].headline, null); assert.equal(st.bookmarks[0].note, 'n'); assert.ok(st.bookmarks[0].url);
   deleteSource(st, 'sample-local-keeper', { includeBookmarks: true }); assert.equal(st.bookmarks.length, 0);
 });
 
-test('P2-16 the readiness report: separate figures, fictional sources never counted as real, no Public gate', () => {
+test('P2-20 the readiness report: separate figures, fictional sources never counted as real, no Public gate', () => {
   const r = personalReadiness(pack, { asOf: ASOF });
   assert.equal(r.real.sourceCount, 0);
   for (const [k, v] of Object.entries(r.real)) if (k !== 'sourceCount') assert.deepEqual(v, [], k);
   const f = r.fictional_sources_shown_for_demonstration_only;
   assert.equal(f.sourceCount, 8);
-  assert.deepEqual(f.excerpts, ['sample-excerpt-friendly']); assert.deepEqual(f.grouping, ['sample-grouping-ok']); assert.deepEqual(f.images, []);
+  assert.deepEqual(f.excerpts, ['sample-excerpt-friendly']); assert.deepEqual(f.grouping, ['sample-grouping-ok']); assert.deepEqual(f.images, [], 'no image is fetched in V1');
   assert.deepEqual(f.categorisation, ['sample-categorise-only', 'sample-grouping-ok']);
   assert.ok(f.assessedForBasicReading.includes('sample-prohibited') && !f.basicReading.includes('sample-prohibited'));
-  assert.ok(r.pendingProhibitedOrLapsedPurposes.find(x => x.source === 'sample-lapsed').purposes.store === 'withdrawn');
+  assert.equal(r.pendingProhibitedOrLapsedPurposes.find(x => x.source === 'sample-lapsed').purposes.store, 'withdrawn');
   assert.ok(r.coverageGaps.purposesWithNoRealSource.includes('basicReading'));
   assert.match(r.gate, /does not apply to Personal/); assert.match(r.operationalActivity, /not verified/);
-  assert.ok(!JSON.stringify(r).includes('five-independent') || /does not apply/.test(r.gate));
-  const text = renderReadiness(r); assert.match(text, /never counted as real ready publishers/);
-  // a configuration that is not fictional puts its sources under "real"
-  const live = clone(pack); live.fictional = false; for (const s of live.sources) s.fictional = false;
-  assert.equal(personalReadiness(live, { asOf: ASOF }).real.sourceCount, 8);
+  assert.match(renderReadiness(r), /never counted as real ready publishers/);
+  const live = personalReadiness(liveConfigFor('b'.repeat(24)), { asOf: ASOF });
+  assert.equal(live.real.sourceCount, 8);
 });
 
-test('P2-17 the starter pack is fictional, labelled and carries no real source or address', () => {
+test('P2-21 Public files unchanged and the Public intake refuses the starter pack', () => {
+  const pubCtx = createProductContext({ product: 'public' });
+  assert.throws(() => loadPublicJson(pubCtx, { path: STARTER_PACK_PATH, route: 'config' }), e => e instanceof InputRefused);
+  const files = ['config/sources.json', 'config/holds.json', 'config/source-candidates.json']; const before = files.map(sha);
+  loadStarterPack(); personalReadiness(pack, { asOf: ASOF }); for (const s of pack.sources) capabilities(s, optsFor(s.id));
+  assert.deepEqual(files.map(sha), before);
+});
+
+test('P2-22 the starter pack is fictional, labelled and carries no real source or address; the script reads only it', async () => {
   const text = readFileSync(STARTER_PACK_PATH, 'utf8');
   assert.ok(pack.fictional && pack.sources.every(s => s.fictional));
   for (const m of text.match(/https?:\/\/[^\s"']+/g) || []) assert.match(m, /\.example(\/|$)/);
   for (const s of pack.sources) for (const i of s.items) assert.match(i.title, /^Sample: /);
   for (const real of ['bbc', 'reuters', 'guardian', 'rusi', 'nasa', 'ons.gov', 'mongabay', 'flightglobal', 'arstechnica']) assert.ok(!text.toLowerCase().includes(real), real);
-  assert.ok(!/@/.test(text), 'no email address');
-});
-
-test('P2-18 the readiness script reads only the starter pack and exits non-zero without it', async () => {
+  assert.ok(!/@/.test(text));
   const { spawnSync } = await import('node:child_process');
   const ok = spawnSync(process.execPath, ['scripts/personal-readiness.mjs', '--starter-pack', '--json'], { encoding: 'utf8' });
   assert.equal(ok.status, 0); assert.equal(JSON.parse(ok.stdout).fictional, true);
-  const no = spawnSync(process.execPath, ['scripts/personal-readiness.mjs'], { encoding: 'utf8' });
-  assert.equal(no.status, 2);
+  assert.equal(spawnSync(process.execPath, ['scripts/personal-readiness.mjs'], { encoding: 'utf8' }).status, 2);
 });

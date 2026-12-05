@@ -32,21 +32,21 @@ Rules: a purpose is `confirmed` only with a basis and the clause; silence is `ab
 
 ## 2. Prioritised review order
 
-Chosen for evidence already on file first, then cheapest to complete, then dependence on other decisions.
+Chosen for evidence already on file first, then cheapest to complete. **Personal does not depend on Public republication decisions** where a narrower personal-reading use can be established independently: a Public hold or exclusion governs Public output only, and the Public restrictions stay exactly as they are.
 
 | Order | Source | Why this position | First step when authorised |
 |---|---|---|---|
-| 1 | ONS | Public evidence (OGL v3.0) already covers a personal reader; reuse | Confirm the OGL clause covers retention and analysis; record `reusePublicEvidence` |
-| 2 | Mongabay | Public evidence (CC BY-ND 4.0); read the no-derivatives term against excerpting and categorisation | Same; leave excerpt, categorise pending until read |
-| 3 | RUSI | Official RSS page read in desk research; promising for basic reading | Archive and hash the RSS terms page; transcribe the conditions |
-| 4 | BBC News | Highest value for general news; terms unverified | Find the current official RSS terms page |
-| 5 | The Guardian | Open Platform exists and the source is registered; terms seen only second-hand | Official site and Open Platform terms |
-| 6 | NASA | Registered with a verified feed; text rights pending the existing hold | Wait for the Public NASA text-rights decision, then reuse |
-| 7 | ESA | Registered; terms and feed location missing | ESA terms and feed location |
-| 8 | World Nuclear News | Feed exists; licence scope unknown | Site terms and the licence page's scope |
-| 9 | Ars Technica | Feed exists; terms not retrieved | Official terms |
-| 10 | UK Defence Journal | No terms found; absence is not permission | Only if published terms are found without contact |
-| 11 | Royal Air Force | Depends on the GOV.UK / MOD decision | Wait for that decision |
-| 12 | Reuters, Associated Press, FlightGlobal | No official feed or paywalled | Drop unless a publisher-offered feed appears |
+| 1 | ONS | Public evidence (OGL v3.0) is on file; reuse through an explicit Personal assessment of the clause | Record the clause and scope for personal reading, retention and analysis |
+| 2 | Mongabay | Public evidence (CC BY-ND 4.0); read the no-derivatives term against excerpting and categorisation | Same; leave excerpt and categorise pending until read |
+| 3 | RUSI | Official RSS page read in desk research; promising ordinary RSS-reading candidate | Archive and hash the RSS terms page; transcribe the conditions |
+| 4 | BBC News | Valuable mainstream candidate; terms unverified | Find the current official RSS terms page |
+| 5 | The Guardian | Valuable mainstream candidate; Open Platform exists; terms seen only second-hand | Official site and Open Platform terms |
+| 6 | NASA | Registered, feed marked verified. Its unsupported Public text rights were narrowed to *pending* in the register; it is not under a documentary hold. Personal text use can be investigated on its own terms | NASA's own terms and media guidelines read for a personal reader |
+| 7 | Royal Air Force | Personal routes (the RAF site's own feeds and pages) can be investigated separately from the GOV.UK and MOD Public restrictions, which stay in force | Identify the RAF's own official feed or terms; no Public decision is needed |
+| 8 | ESA | Registered; terms and feed location missing | ESA terms and feed location |
+| 9 | World Nuclear News | Feed exists; licence scope unknown | Site terms and the licence page's scope |
+| 10 | Ars Technica | Feed exists; terms not retrieved | Official terms |
+| 11 | UK Defence Journal | No terms found; absence is not permission | Only if published terms are found without contact |
+| 12 | Reuters, Associated Press, FlightGlobal | Lower priority. No official feed route is known to this project; that is **not** a finding that none exists, because feed availability has not been verified | Revisit only if a publisher-offered feed or terms are found; never an aggregator route |
 
-A realistic first real set, if collection is later approved, is ONS, Mongabay and RUSI for basic reading, adding BBC, The Guardian, NASA, ESA, World Nuclear News and Ars Technica as their evidence is found. That is an order of work, not a permission.
+The objective is a small, useful real-source starter pack across the intended subjects (general and international news, UK politics and economics, RAF, defence, aviation and aerospace, science, space, nuclear energy, technology and AI), not all twelve. A realistic first set, once P3 and the remaining readiness requirements are satisfied and collection is separately approved, is ONS, Mongabay and RUSI plus whichever of BBC, The Guardian, NASA, RAF routes, ESA, World Nuclear News and Ars Technica are assessed by then. That is an order of work, not a permission. No live probe, automated terms acquisition or real collection is part of this round.

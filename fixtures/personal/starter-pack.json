@@ -14,12 +14,14 @@
         "read-display": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "fetch": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "transient": {
           "status": "pending",
@@ -58,6 +60,7 @@
         }
       },
       "evidence": {
+        "fictional": true,
         "termsArchive": {
           "status": "archived",
           "note": "fictional archived terms"
@@ -80,7 +83,19 @@
           "summary": "Sample summary 2 for sample-reading-only, written for tests.",
           "url": "https://sample-reading-only.example/story-2"
         }
-      ]
+      ],
+      "scope": {
+        "feedUrls": [
+          "https://sample-reading-only.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-reading-only.example"
+        ],
+        "minRefreshMinutes": 30,
+        "attribution": [
+          "Fictional attribution line"
+        ]
+      }
     },
     {
       "id": "sample-local-keeper",
@@ -91,22 +106,26 @@
         "read-display": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "fetch": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "transient": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "store": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "excerpt": {
           "status": "pending",
@@ -135,6 +154,7 @@
         }
       },
       "evidence": {
+        "fictional": true,
         "termsArchive": {
           "status": "archived",
           "note": "fictional archived terms"
@@ -157,7 +177,17 @@
           "summary": "Sample summary 2 for sample-local-keeper, written for tests.",
           "url": "https://sample-local-keeper.example/story-2"
         }
-      ]
+      ],
+      "scope": {
+        "feedUrls": [
+          "https://sample-local-keeper.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-local-keeper.example"
+        ],
+        "minRefreshMinutes": 30,
+        "maxRetentionDays": 7
+      }
     },
     {
       "id": "sample-excerpt-friendly",
@@ -168,27 +198,32 @@
         "read-display": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "fetch": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "transient": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "store": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "excerpt": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "categorise": {
           "status": "pending",
@@ -212,6 +247,7 @@
         }
       },
       "evidence": {
+        "fictional": true,
         "termsArchive": {
           "status": "archived",
           "note": "fictional archived terms"
@@ -234,7 +270,18 @@
           "summary": "Sample summary 2 for sample-excerpt-friendly, written for tests.",
           "url": "https://sample-excerpt-friendly.example/story-2"
         }
-      ]
+      ],
+      "scope": {
+        "feedUrls": [
+          "https://sample-excerpt-friendly.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-excerpt-friendly.example"
+        ],
+        "minRefreshMinutes": 60,
+        "defaultRetentionPermitted": true,
+        "maxExcerptChars": 60
+      }
     },
     {
       "id": "sample-categorise-only",
@@ -245,17 +292,20 @@
         "read-display": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "fetch": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "transient": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "store": {
           "status": "pending",
@@ -270,7 +320,8 @@
         "categorise": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "group": {
           "status": "not-permitted",
@@ -289,6 +340,7 @@
         }
       },
       "evidence": {
+        "fictional": true,
         "termsArchive": {
           "status": "archived",
           "note": "fictional archived terms"
@@ -311,7 +363,16 @@
           "summary": "Sample summary 2 for sample-categorise-only, written for tests.",
           "url": "https://sample-categorise-only.example/story-2"
         }
-      ]
+      ],
+      "scope": {
+        "feedUrls": [
+          "https://sample-categorise-only.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-categorise-only.example"
+        ],
+        "minRefreshMinutes": 30
+      }
     },
     {
       "id": "sample-grouping-ok",
@@ -322,22 +383,26 @@
         "read-display": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "fetch": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "transient": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "store": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "excerpt": {
           "status": "pending",
@@ -347,17 +412,20 @@
         "categorise": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "group": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "analyse": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "images": {
           "status": "pending",
@@ -366,6 +434,7 @@
         }
       },
       "evidence": {
+        "fictional": true,
         "termsArchive": {
           "status": "archived",
           "note": "fictional archived terms"
@@ -388,7 +457,18 @@
           "summary": "Sample summary 2 for sample-grouping-ok, written for tests.",
           "url": "https://sample-grouping-ok.example/story-2"
         }
-      ]
+      ],
+      "scope": {
+        "feedUrls": [
+          "https://sample-grouping-ok.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-grouping-ok.example"
+        ],
+        "minRefreshMinutes": 30,
+        "maxRetentionDays": 30,
+        "analysisText": "headline"
+      }
     },
     {
       "id": "sample-lapsed",
@@ -399,29 +479,34 @@
         "read-display": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "fetch": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "transient": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "store": {
           "status": "confirmed",
           "basis": "public-licence-terms",
           "clause": "Fictional clause: permitted for personal, non-commercial reading.",
-          "withdrawnAt": "2026-11-01"
+          "withdrawnAt": "2026-11-01",
+          "reviewedAt": "2026-10-01"
         },
         "excerpt": {
           "status": "confirmed",
           "basis": "public-licence-terms",
           "clause": "Fictional clause: permitted for personal, non-commercial reading.",
-          "expiresAt": "2026-11-15"
+          "expiresAt": "2026-11-15",
+          "reviewedAt": "2026-10-01"
         },
         "categorise": {
           "status": "pending",
@@ -445,6 +530,7 @@
         }
       },
       "evidence": {
+        "fictional": true,
         "termsArchive": {
           "status": "archived",
           "note": "fictional archived terms"
@@ -467,7 +553,18 @@
           "summary": "Sample summary 2 for sample-lapsed, written for tests.",
           "url": "https://sample-lapsed.example/story-2"
         }
-      ]
+      ],
+      "scope": {
+        "feedUrls": [
+          "https://sample-lapsed.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-lapsed.example"
+        ],
+        "minRefreshMinutes": 30,
+        "defaultRetentionPermitted": true,
+        "maxExcerptChars": 80
+      }
     },
     {
       "id": "sample-shared",
@@ -488,12 +585,14 @@
         "transient": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "store": {
           "status": "confirmed",
           "basis": "public-licence-terms",
-          "clause": "Fictional clause: permitted for personal, non-commercial reading."
+          "clause": "Fictional clause: permitted for personal, non-commercial reading.",
+          "reviewedAt": "2026-10-01"
         },
         "excerpt": {
           "status": "pending",
@@ -522,6 +621,7 @@
         }
       },
       "evidence": {
+        "fictional": true,
         "termsArchive": {
           "status": "archived",
           "note": "fictional archived terms"
@@ -547,9 +647,43 @@
       ],
       "sharedWithPublic": "sample-shared",
       "reusePublicEvidence": [
-        "read-display",
-        "fetch"
-      ]
+        {
+          "purpose": "read-display",
+          "publicRecord": "sample-shared",
+          "basis": "public-licence-terms",
+          "clause": "Fictional Public clause covering a personal reader",
+          "scope": "personal reading of the headline and link",
+          "conditions": [
+            "fictional attribution line"
+          ],
+          "scopeResolved": true,
+          "reviewedAt": "2026-10-02",
+          "reviewedBy": "fictional-reviewer"
+        },
+        {
+          "purpose": "fetch",
+          "publicRecord": "sample-shared",
+          "basis": "public-licence-terms",
+          "clause": "Fictional Public clause covering a personal reader",
+          "scope": "personal reading of the headline and link",
+          "conditions": [
+            "fictional attribution line"
+          ],
+          "scopeResolved": true,
+          "reviewedAt": "2026-10-02",
+          "reviewedBy": "fictional-reviewer"
+        }
+      ],
+      "scope": {
+        "feedUrls": [
+          "https://sample-shared.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-shared.example"
+        ],
+        "minRefreshMinutes": 30,
+        "defaultRetentionPermitted": true
+      }
     },
     {
       "id": "sample-prohibited",
@@ -604,6 +738,7 @@
         }
       },
       "evidence": {
+        "fictional": true,
         "termsArchive": {
           "status": "archived",
           "note": "fictional archived terms"
@@ -626,7 +761,15 @@
           "summary": "Sample summary 2 for sample-prohibited, written for tests.",
           "url": "https://sample-prohibited.example/story-2"
         }
-      ]
+      ],
+      "scope": {
+        "feedUrls": [
+          "https://sample-prohibited.example/feed.xml"
+        ],
+        "linkHosts": [
+          "sample-prohibited.example"
+        ]
+      }
     }
   ],
   "publicRecords": [
@@ -661,6 +804,7 @@
         }
       },
       "evidence": {
+        "fictional": true,
         "termsArchive": {
           "status": "archived"
         }
