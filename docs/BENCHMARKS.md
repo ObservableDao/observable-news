@@ -175,6 +175,10 @@ Ledger of measured same-runner increases (each against its own base, so they com
 | A4 (PR #23) | a0d9bc25 | +0.8% | +3.5% |
 | A4 (PR #23), re-run after main moved | 5b37a939 | +0.1% | -0.1% |
 
+### Cumulative reference result for P3 (6 December 2026)
+
+`reference` job, run 47599404369 on head `46b0490e` (the P3 code; later commits change documentation only), five interleaved pairs against the pinned M1 merge `4ee872cf`, full volume: total **p50 -0.8%, p95 -4.8%** against the +10% budget (no warning). By stage (p50): snapshot -32.6%, Astro +5.7%, Pagefind +7.8%. The separately timed integrity check rose by about 287% (p50), which the total does not include; it is a check-time figure, reported here rather than hidden, and was not investigated further in P3. P3 changed `src/site/snapshot.mjs` only by an optional `purposes` argument that Public builds never pass. Budgets and the pinned reference are unchanged. Artifact `site-reference-47599404369` (ID 15965868855).
+
 ### Verification of the reference job before its first use (1 December 2026)
 
 The job had never run, so each assumption was checked against the repository (no build was run for this check).
