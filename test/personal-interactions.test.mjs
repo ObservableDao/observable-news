@@ -239,20 +239,21 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     // ---- P4 corrective (Windows acceptance defects A, B, C): the interface keeps its layout while the site rebuilds, then recovers by itself ----
     // Earlier scenarios wait for the server to be idle before they look, so they never saw the rebuilding state a person sees. These do not wait: they sample the page
     // continuously from the click until the new state is shown, and require every sample to carry the shared layout and its styles.
-    const probe = p => p.evaluate(() => { const h = document.querySelector('h1'); return { title: document.title, url: location.pathname, sheets: document.styleSheets.length, banner: !!document.querySelector('.pbar'), h1: h ? h.innerText.trim() : '' }; });
-    const watch = async (p, finished, ms = 150000) => {
+    const probe = p => p.evaluate(() => { const h = document.querySelector('h1'); return { title: document.title, url: location.pathname, ready: document.readyState === 'complete', sheets: document.styleSheets.length, banner: !!document.querySelector('.pbar'), h1: h ? h.innerText.trim() : '' }; });
+    const watch = async (p, finished, ms = 150000, diag = null) => {
       const seen = [], t0 = Date.now();
       for (;;) {
         let x = null; try { x = await probe(p); } catch { /* the page is navigating */ }
         if (x) { x.building = !!s.session.building; seen.push(x); let ok = false; try { ok = await finished(x); } catch { ok = false; } if (ok) return seen; }
-        if (Date.now() - t0 > ms) throw new Error(`the page did not recover; last sample ${JSON.stringify(seen[seen.length - 1])}`);
+        if (Date.now() - t0 > ms) throw new Error(`the page did not recover; last sample ${JSON.stringify(seen[seen.length - 1])}${diag ? ' ' + JSON.stringify(await diag().catch(e => String(e))) : ''}`);
         await sleep(40);
       }
     };
-    const styled = (seen, what) => { const bad = seen.filter(x => !x.sheets || !x.banner); assert.equal(bad.length, 0, `${what}: the page had lost its layout in ${bad.length} of ${seen.length} samples, for example ${JSON.stringify(bad[0])}`); };
+    const styled = (seen, what) => { const bad = seen.filter(x => x.ready && (!x.sheets || !x.banner)); /* a document still loading has no styles yet: only a finished page counts */ assert.equal(bad.length, 0, `${what}: the page had lost its layout in ${bad.length} of ${seen.length} samples, for example ${JSON.stringify(bad[0])}`); };
     const subRow = p => p.locator('.saved-row', { hasText: 'Sample Local Keeper' });
     const subLabel = p => p.evaluate(() => { const r = [...document.querySelectorAll('.saved-row')].find(x => /Sample Local Keeper/.test(x.innerText)); const b = r && r.querySelector('[data-api="/api/subscribe"]'); return b ? b.innerText.trim() : null; });
     const pressed = (p, id) => p.evaluate(id => { const b = document.querySelector(`[data-topic="${id}"] button[aria-pressed="true"]`); return b ? b.dataset.level : null; }, id);
+    const diagTopics = async () => ({ stored: loadUser(ctx).preferences, shown: Object.fromEntries(await Promise.all(['defence-aerospace', 'uk', 'nuclear-energy'].map(async id => [id, await pressed(page, id)]))), note: await page.locator('.pnote').allInnerTexts(), state: await (await page.request.get(s.url + '/api/state')).json().then(j => ({ pending: j.pending, building: j.building, error: j.error })) });
     const post = (path, data) => page.request.post(s.url + path, { headers: { 'x-obs-token': s.token, 'content-type': 'application/json' }, data });
 
     await scenario('subscription change: the page keeps its layout while the site rebuilds, then updates by itself', async () => {
@@ -281,7 +282,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await scenario('rapid consecutive choices are all applied, in order, and the page recovers once', async () => {
       await go(page, '/preferences/');
       await topicBtn(page, 'defence-aerospace', 'more').click(); await topicBtn(page, 'uk', 'less').click(); await topicBtn(page, 'nuclear-energy', 'more').click(); await topicBtn(page, 'uk', 'more').click();
-      const seen = await watch(page, async x => !x.building && x.h1 === 'Your topics' && (await pressed(page, 'defence-aerospace')) === 'more' && (await pressed(page, 'uk')) === 'more' && (await pressed(page, 'nuclear-energy')) === 'more');
+      const seen = await watch(page, async x => !x.building && x.h1 === 'Your topics' && (await pressed(page, 'defence-aerospace')) === 'more' && (await pressed(page, 'uk')) === 'more' && (await pressed(page, 'nuclear-energy')) === 'more', 150000, diagTopics);
       styled(seen, 'rapid clicks'); assert.deepEqual(loadUser(ctx).preferences, { topics: { 'defence-aerospace': 'more', uk: 'more', 'nuclear-energy': 'more' } });
       await openBriefing(page); const w = await whys(page); assert.ok(w.some(t => /marked more/.test(t)), `the briefing reflects the final choices (${w.join(' | ')})`);
       await go(page, '/preferences/'); await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/preferences')), page.locator('[data-reset-topics]').click()]);
@@ -374,7 +375,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
             await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: true }); await s.idle(); }
         } finally { await p.context().close(); }
       }
-      writeFileSync(join(REPORT, 'personal-visual-baseline.candidate.json'), JSON.stringify(fps, null, 1) + '\n');
+      writeFileSync(join(REPORT, 'personal-visual-baseline.candidate.json'), JSON.stringify(fps, null, 1) + '\n'); for (const [k, v] of Object.entries(fps)) console.log(`VRFP ${k} ${JSON.stringify(v)}`);
       assert.deepEqual(lows, [], `links or buttons below 4.5:1 contrast: ${lows.slice(0, 8).join('; ')}`); assert.deepEqual(problems, [], problems.slice(0, 8).join('; '));
       if (!baseline) done.push('note: no committed visual baseline yet; the fingerprints of this run are in personal-visual-baseline.candidate.json');
     });

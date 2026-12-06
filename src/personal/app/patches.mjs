@@ -29,7 +29,7 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .personal-page .prose .saved-row{color:var(--ink2)}
 .personal-page .prose ul.stack{list-style:none;padding-left:0}
 html.obs-applying main{opacity:.6;transition:opacity .2s}
-.pnote{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:70;max-width:560px;margin:0 auto;padding:12px 16px;background:var(--ink);color:var(--bg);border-left:4px solid var(--ver);font-size:15px;line-height:1.4;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.pnote{pointer-events:none;position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:70;max-width:560px;margin:0 auto;padding:12px 16px;background:var(--ink);color:var(--bg);border-left:4px solid var(--ver);font-size:15px;line-height:1.4;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 .pnote[data-bad]{border-left-color:#ff6448;font-weight:600}
 @media (min-width:641px){.pnote{bottom:24px}}
 .g-lead2:not(:has(>:nth-child(2))){grid-template-columns:1fr}
