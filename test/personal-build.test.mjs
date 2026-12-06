@@ -73,6 +73,7 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     // the workspace dependencies were reused (no second install) and are outside the repository
     assert.ok(existsSync(join(ctx.home, 'build/site/node_modules')));
     writeFileSync(join(REPORT, 'personal-measurements.json'), JSON.stringify({ ...m, note: 'synthetic fictional environment on a CI runner; not a Windows-laptop measurement' }, null, 1));
+    console.log('MEASUREMENTS ' + JSON.stringify(m));
     // browser checks on the first rebuilt generation (screenshots, axe, widths, themes)
     if (process.env.PERSONAL_BROWSER === '1') {
       const r = await new Promise(res => { const c = spawn(process.execPath, [join(REPO_ROOT, 'scripts/personal-browser-checks.mjs'), '--url', s.url, '--workspace', join(ctx.home, 'build/site'), '--shots', join(REPORT, 'shots'), '--log-shots', process.env.LOG_SHOTS || ''], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = '', e = ''; c.stdout.on('data', d => (o += d)); c.stderr.on('data', d => (e += d)); c.on('close', code => res({ status: code, stdout: o, stderr: e })); });
