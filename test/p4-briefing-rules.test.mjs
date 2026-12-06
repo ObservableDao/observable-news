@@ -84,6 +84,17 @@ function check(ed, args, prefs, label) {
     assert.equal(sGen.reason, left.length ? 'publisher-cap' : 'not-enough-stories', `${label}: general shortfall reason`);
     if (left.length) assert.ok(left.every(atCap), `${label}: the remaining general stories are all led by organisations at their limit`);
   } else assert.equal(sGen, undefined, `${label}: general share met, nothing to report`);
+  // 3b. the general-news share is the most that the hard limits and the top stories allow, up to GENERAL_FLOOR. Independent of the selector: the
+  //     general stories reachable are, per organisation, the smaller of its eligible general stories and what its limit leaves after the top stories;
+  //     the top stories that are not general news also use items.
+  {
+    const topUsed = {}; let topGeneral = 0, topOther = 0;
+    for (const id of top) { const c = byId.get(id), o = args.sources.get(c.lead.src).ownerGroup; topUsed[o] = (topUsed[o] || 0) + 1; if (GENERAL_LAUNCHES.includes(c.launch)) topGeneral++; else topOther++; }
+    const perOrg = {}; for (const c of eligibleGeneral) if (!top.includes(c.g.id)) { const o = args.sources.get(c.lead.src).ownerGroup; perOrg[o] = (perOrg[o] || 0) + 1; }
+    let reachable = topGeneral; for (const [o, k] of Object.entries(perOrg)) reachable += Math.max(0, Math.min(k, MAX_LEADS_PER_PUBLISHER - (topUsed[o] || 0)));
+    reachable = Math.min(reachable, CAP - topOther);
+    assert.ok(have >= Math.min(GENERAL_FLOOR, reachable), `${label}: general news is ${have}, but ${Math.min(GENERAL_FLOOR, reachable)} was reachable: something else used the capacity that the general share needed`);
+  }
   // 4. order: top, topic (more), normal, lowered; each in the shared order
   const level = c => groupDecision(groupTopics(c.g, launchOfSection, TOPICS), prefs, TOPICS).level;
   const bucket = e => e.why.rule === 'top' ? 0 : e.why.rule === 'topic' ? 1 : level(byId.get(e.group)) === 'less' ? 3 : 2;
@@ -248,6 +259,54 @@ test('R12 the interface promises only what the rules can deliver, and never call
 });
 
 // ---- the property sweep: sparse, uneven, shared-organisation days against the oracle, over many preference combinations ----
+test('R15 taking a story must not use up capacity that the general-news share still needs (an organisation that leads both kinds)', () => {
+  // Organisation G has four feeds and leads one science story (marked more) and three general stories (UK, World, Business). The limit is three.
+  // H, I and J lead the first (best) general story of each section, so the guarantees take them. Six general stories can then be shown: H, I, J and
+  // all three of G's. Taking G's science story first would leave G room for only two general stories, so general news would end at five of twelve
+  // although six was reachable the whole time. The check "after taking it, are enough general stories still obtainable?" must compare with what
+  // was obtainable BEFORE taking it: it must not accept a story merely because fewer general stories than needed are left after it.
+  const args = scenario({
+    sources: { ...orgsOf('g', 'G', 4), h1: { org: 'H' }, i1: { org: 'I' }, j1: { org: 'J' }, ...distinct('s', 9) },
+    groups: [
+      { id: 'h-uk', launch: 'uk', members: ['h1'] }, { id: 'i-world', launch: 'world', members: ['i1'] }, { id: 'j-biz', launch: 'business', members: ['j1'] },
+      { id: 'g-sci', launch: 'science-space', members: ['g1'] },
+      { id: 'g-uk', launch: 'uk', members: ['g2'] }, { id: 'g-world', launch: 'world', members: ['g3'] }, { id: 'g-biz', launch: 'business', members: ['g4'] },
+      ...Array.from({ length: 9 }, (_, i) => ({ id: `n-${i}`, launch: ['science-space', 'technology-ai', 'defence-aerospace'][i % 3], members: [`s${i + 1}`] })),
+    ],
+  });
+  for (const prefs of [{ topics: { 'science-space': 'more' } }, emptyPreferences(), { topics: { 'science-space': 'more', 'technology-ai': 'more', 'defence-aerospace': 'more' } }]) {
+    const ed = SELECT(prefs)(args); check(ed, args, prefs, 'shared capacity');
+    assert.equal(ed.items.filter(isGeneral).length, GENERAL_FLOOR, 'six general stories: H, I, J and all three of G');
+    assert.equal(ed.items.filter(e => leadOrg(args, e) === 'G').length, MAX_LEADS_PER_PUBLISHER, 'G is used up by the general stories');
+    assert.equal(ed.items.some(e => e.group === 'g-sci'), false, 'the science story of the shared organisation is the one that gives way');
+    assert.equal(shortfall(ed, 'general'), undefined, 'the general share is met, so nothing is reported');
+    assert.equal(ed.items.length, Object.keys(prefs.topics).length ? CAP : GENERAL_FLOOR + 5, 'filled to twelve; with no preference only the usual specialist quotas (2+2+1) apply');
+  }
+});
+
+test('R16 equally valid guarantee combinations: the choice cannot change how much general news is reachable, only which stories fill it', () => {
+  // UK can take X's story (better ranked) or Y's; World and Business have one candidate each. Both combinations meet all three guarantees, and the
+  // general stories that can be shown in the end are the same either way, because the reachable total is, per organisation, the smaller of its
+  // general stories and its limit, whichever of its stories is shown first. Checked by reversing the order of the candidates (which reverses
+  // the tie-break) and by the independent oracle in check().
+  const mk = reverse => {
+    const groups = [
+      { id: 'x-uk', launch: 'uk', members: ['x1'] }, { id: 'y-uk', launch: 'uk', members: ['y1'] }, { id: 'w', launch: 'world', members: ['w1'] }, { id: 'b', launch: 'business', members: ['b1'] },
+      { id: 'x-w', launch: 'world', members: ['x2'] }, { id: 'x-b', launch: 'business', members: ['x3'] }, { id: 'x-u2', launch: 'uk', members: ['x4'] },
+      ...Array.from({ length: 8 }, (_, i) => ({ id: `n-${i}`, launch: ['science-space', 'technology-ai', 'defence-aerospace'][i % 3], members: [`s${i + 1}`] })),
+    ];
+    return scenario({ sources: { ...orgsOf('x', 'X', 4), y1: { org: 'Y' }, w1: { org: 'W' }, b1: { org: 'B' }, ...distinct('s', 8) }, groups: reverse ? groups.slice().reverse() : groups });
+  };
+  const counts = [];
+  for (const reverse of [false, true]) {
+    const args = mk(reverse), ed = SELECT(emptyPreferences())(args); check(ed, args, emptyPreferences(), reverse ? 'reversed' : 'as listed');
+    for (const l of GENERAL_LAUNCHES) assert.ok(ed.items.some(e => e.launch === l), `${l} keeps an item`);
+    counts.push(ed.items.filter(isGeneral).length);
+  }
+  assert.equal(counts[0], counts[1], 'the same amount of general news whichever tie-break applies');
+  assert.equal(counts[0], GENERAL_FLOOR);
+});
+
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function populated(seed) {   // the well-populated day (one organisation per source)
   const r = rng(seed), nS = 16, sources = {}; for (let i = 0; i < nS; i++) sources[`s${i}`] = { org: `o${i}`, type: i % 4 === 0 ? 'institution' : 'independent-news' };

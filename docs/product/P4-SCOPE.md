@@ -19,7 +19,7 @@
 
 ## Precedence of the briefing rules (added after the corrective review)
 
-Dream's review of PR #46 named seven potential defects in `src/personal/briefing.mjs`. Five were reproduced against the first implementation before any change was made (the sixth and seventh were confirmed by reading the code and the interface text), then fixed and covered by tests that fail when the fix is removed:
+Dream's review of PR #46 named seven potential defects in `src/personal/briefing.mjs`, and a second targeted review added two more (rows 8 and 9). Five of the first seven were reproduced against the first implementation before any change was made (the sixth and seventh were confirmed by reading the code and the interface text), then fixed and covered by tests that fail when the fix is removed:
 
 | # | Defect | Reproduced as | Now |
 |---|---|---|---|
@@ -30,6 +30,8 @@ Dream's review of PR #46 named seven potential defects in `src/personal/briefing
 | 5 | the limit counted source ids (feeds) | five feeds of one organisation placed five items against a limit of three | the limit counts the lead source's `ownerGroup`, the same unit the interface calls "publishers" |
 | 6 | a broader section marked less could not be overridden by a narrower topic marked more, and the reverse was wrong | Science & Space more with nuclear energy less treated nuclear stories as more | the narrower marked topic decides over the broader one, in either direction |
 | 7 | the topics page and the briefing text said general news and top stories are "always" included | text | the wording says "where eligible stories exist" and the briefing reports when they do not |
+| 8 | (second review) `canTake()` judged the general share only after taking a story, with `min(need, obtainable)`, so a specialist story could use an organisation's remaining room and be accepted because fewer general stories than needed were left afterwards | one organisation led a science story (marked more) and three general stories: general news ended at 5 of 12 when 6 was reachable; the 120-day sweep also hit it (day 101) once the oracle checked the reachable maximum | a story is taken only if it does not lower the reachable general share below the floor, compared with what was reachable before it (`reach(c) >= min(GENERAL_FLOOR, reach(null))`) |
+| 9 | (second review) could the guarantee search choose between equally valid combinations so that less general news is reachable? | **not reproducible.** The reachable general total is, per organisation, the smaller of its eligible general stories and its limit; which of an organisation's stories is shown first does not change it. R16 runs a day with two valid combinations in both tie-break orders and gets the same amount; a 2,500-day search with the independent oracle found no case | unchanged. The search still maximises sections met, then shared rank; it does not need a general-news tie-break |
 
 **Precedence.** Each rule yields only to the rules above it. A rule that cannot be met is reported on the briefing (`shortfalls`), never hidden and never met by breaking a rule above it.
 
@@ -46,7 +48,7 @@ Dream's review of PR #46 named seven potential defects in `src/personal/briefing
 
 **What the interface may and may not say.** It may say that the briefing keeps up to three top stories and a minimum share of general news as far as eligible stories exist that day, and it shows the shortfall notice when they do not. It does not say general news or top stories are "always" included, does not say a story is confirmed, verified or corroborated, and gives no reassurance that the briefing is balanced beyond what the shortfall notice can show.
 
-**Tests.** `test/p4-briefing-rules.test.mjs` checks every edition against an oracle written independently of the implementation: sparse coverage, a single-publisher day, several feeds of one organisation, missing general sections, exhausted publisher limits, conflicting quotas, no multi-publisher story, a blocked headline, ordering, overlapping preferences, and a sweep of 120 uneven days over a spread of preference combinations (more than 5,000 editions). The existing exhaustive test (all 2,187 combinations on four well-populated days) is retained and passes unchanged in what it asserts.
+**Tests.** `test/p4-briefing-rules.test.mjs` checks every edition against an oracle written independently of the implementation: sparse coverage, a single-publisher day, several feeds of one organisation, missing general sections, exhausted publisher limits, conflicting quotas, no multi-publisher story, a blocked headline, ordering, overlapping preferences, a shared-organisation capacity case (R15), equally valid guarantee combinations (R16), and a sweep of 120 uneven days over a spread of preference combinations (more than 5,000 editions). The oracle also checks that general news reaches the most the hard limits and the top stories allow, up to six of twelve. A one-off sweep of 2,500 further days found no violation. The existing exhaustive test (all 2,187 combinations on four well-populated days) is retained and passes unchanged in what it asserts.
 
 ## What P4 delivers (five items, no more)
 

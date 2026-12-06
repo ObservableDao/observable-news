@@ -16,6 +16,10 @@
 //   3. General-news share. General news is at least half the briefing: GENERAL_FLOOR (6) of the 12 items, or every eligible general story if there
 //      are fewer or the publisher limit stops more. Slots for it are reserved only for general stories that can actually still be added (the
 //      publisher limit is applied to the reserve). The usual section quotas are lifted for the general sections only as far as this needs.
+//      A story from rule 4 or 5 is taken only if it does not lower the general share that is still reachable (below GENERAL_FLOOR): the check
+//      compares with what was reachable BEFORE the story, so a story cannot use up the publisher limit that general stories of the same
+//      organisation needed. The guarantee search (rule 2) needs no such tie-break: which equally valid combination is chosen cannot change how
+//      many general stories are reachable, because that number is, per organisation, the smaller of its general stories and its limit.
 //   4. Preferences. Topics marked "more" come next (up to MORE_MAX items), then the rest by the shared score, with topics marked "less" last, in
 //      what is selected and in the order shown. A narrower topic that is marked decides over its broader section (preferences.mjs groupDecision).
 //      Preferences never change rules 0 to 3.
@@ -30,7 +34,7 @@ import { editionCandidates, QUOTAS, CAP, MIN_ITEMS, MAX_LEADS_PER_PUBLISHER } fr
 import { coverageLabel } from '../site/wording.mjs';
 import { GENERAL_LAUNCHES, groupTopics, groupDecision } from './preferences.mjs';
 
-export const PERSONAL_EDITION_VERSION = 'edition-1+personal-2';
+export const PERSONAL_EDITION_VERSION = 'edition-1+personal-3';
 export const TOP_FLOOR = 3, MORE_MAX = 5, MORE_QUOTA_BONUS = 2;
 export const GENERAL_FLOOR = Math.ceil(CAP / 2);
 const GUARANTEE_OPTIONS = 4;   // organisations tried per section when meeting the guarantees together (three sections: four is enough to resolve any clash)
@@ -85,19 +89,20 @@ export function personalSelector({ prefs, topics, launchNames, launchOfSection }
     const quota = c => (QUOTAS[c.launch] || 0) + (info.get(c).level === 'more' ? MORE_QUOTA_BONUS : 0);
     // A general story may exceed its section's usual quota only while the general-news share is not yet met.
     const quotaOk = c => (perLaunch[c.launch] || 0) < quota(c) || (isGeneral(c) && generalCount < GENERAL_FLOOR);
-    // How many MORE general stories could still be added (publisher limit applied), if `taken` were added first.
-    const obtainable = taken => {
+    // The most general stories the briefing can still end with if `taken` (a story, or none) is added next: those already in it, `taken` if it is
+    // general news, and then, for the slots that remain, the general stories that can really be added. The publisher limit is applied per
+    // organisation, counting `taken`, so a story that uses an organisation's last room reduces what is obtainable from that organisation.
+    const reach = taken => {
       const byOrg = new Map();
       for (const x of generalPool) if (x !== taken && !pickedSet.has(x)) byOrg.set(orgOf(x), (byOrg.get(orgOf(x)) || 0) + 1);
-      let total = 0;
-      for (const [o, k] of byOrg) total += Math.max(0, Math.min(k, MAX_LEADS_PER_PUBLISHER - (perOrg[o] || 0) - (taken && orgOf(taken) === o ? 1 : 0)));
-      return total;
+      let obtainable = 0;
+      for (const [o, k] of byOrg) obtainable += Math.max(0, Math.min(k, MAX_LEADS_PER_PUBLISHER - (perOrg[o] || 0) - (taken && orgOf(taken) === o ? 1 : 0)));
+      return generalCount + (taken && isGeneral(taken) ? 1 : 0) + Math.min(CAP - picked.length - (taken ? 1 : 0), obtainable);
     };
-    // After taking c, can the general-news share still be reached with the slots that remain? Counts only general stories that can really be added.
-    const canTake = c => {
-      const need = Math.max(0, GENERAL_FLOOR - generalCount - (isGeneral(c) ? 1 : 0));
-      return CAP - picked.length - 1 >= Math.min(need, obtainable(c));
-    };
+    // A story may be taken only if it does not lower the general-news share that is still reachable below GENERAL_FLOOR. Comparing with what was
+    // reachable BEFORE the story is what matters: counting only what is left after it would accept a story that uses up the room that general
+    // stories of the same organisation needed, just because fewer than the floor remained.
+    const canTake = c => reach(c) >= Math.min(GENERAL_FLOOR, reach(null));
 
     // 1. Top stories: by the shared score, unaffected by preferences.
     for (const c of eligible.filter(x => x.owners >= 2)) { if (picked.length >= TOP_FLOOR) break; if (fits(c)) add(c, { rule: 'top', articles: c.its.length, publishers: c.owners }); }
