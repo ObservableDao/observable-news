@@ -286,7 +286,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       styled(seen, 'rapid clicks'); assert.deepEqual(loadUser(ctx).preferences, { topics: { 'defence-aerospace': 'more', uk: 'more', 'nuclear-energy': 'more' } });
       await openBriefing(page); const w = await whys(page); assert.ok(w.some(t => /marked more/.test(t)), `the briefing reflects the final choices (${w.join(' | ')})`);
       await go(page, '/preferences/'); await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/preferences')), page.locator('[data-reset-topics]').click()]);
-      styled(await watch(page, async x => !x.building && x.h1 === 'Your topics' && !(await pressed(page, 'uk')) && (await text(page)).includes('No topic is marked')), 'reset');
+      styled(await watch(page, async x => !x.building && x.h1 === 'Your topics' && (await pressed(page, 'uk')) === 'normal' && (await text(page)).includes('No topic is marked')), 'reset');
       assert.deepEqual(loadUser(ctx).preferences, { topics: {} }); assert.deepEqual(page.__errors, [], 'no page errors');
     });
 
