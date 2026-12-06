@@ -38,7 +38,7 @@ jobs:
           PERSONAL_BUILD: '1'
           PERSONAL_BROWSER: '1'
           PERSONAL_REPORT_DIR: ${{ runner.temp }}/personal-report
-          LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'home-desktop|latest-phone|subscriptions-desktop|live-desktop' || '' }}
+          LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'home-desktop|subscriptions-desktop-dark|live-phone-light' || '' }}
         run: |
           mkdir -p "$PERSONAL_REPORT_DIR"
           node --test test/personal-build.test.mjs

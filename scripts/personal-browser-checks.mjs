@@ -26,9 +26,9 @@ for (const path of PAGES) for (const [view, vp] of Object.entries(VIEWS)) for (c
   const tag = `${path} ${view} ${theme}`;
   if (path !== '/no-such-page/' && resp.status() !== 200) fail.push(`${tag} returned ${resp.status()}`);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (over > 1) fail.push(`sideways scrolling on ${tag}: ${over}px`);
-  const name = `${path === '/' ? 'home' : path.replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '')}-${view}-${theme}`;
-  if (SHOTS && (view !== 'tablet' || theme === 'light')) { const f = join(SHOTS, `${name}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 78, fullPage: true }); report.shots.push(f); if (LOG.some(x => name.startsWith(x))) console.log(`SHOT ${name}.jpg ${readFileSync(f).toString('base64')}`); }
   await page.evaluate(() => { const sh = new CSSStyleSheet(); sh.replaceSync('*{position:static !important}'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; });   // a constructable sheet is not an inline style, so the CSP stays in force
+  const name = `${path === '/' ? 'home' : path.replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '')}-${view}-${theme}`;
+  if (SHOTS && (view !== 'tablet' || theme === 'light')) { const f = join(SHOTS, `${name}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 62, fullPage: true }); report.shots.push(f); if (LOG.some(x => name.startsWith(x))) console.log(`SHOT ${name}.jpg ${readFileSync(f).toString('base64')}`); }
   await page.evaluate(AXE);
   const v = await page.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations.map(x => ({ id: x.id, impact: x.impact, target: x.nodes[0] && x.nodes[0].target.join(' ') })));
   for (const x of v) fail.push(`axe ${x.id} (${x.impact}) on ${tag}: ${x.target}`);
