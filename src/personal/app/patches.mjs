@@ -102,6 +102,8 @@ export const PATCHES = [
   ['src/layouts/Base.astro', '<script is:inline src={`/js/prefs.js?v=${v}`}></script>', '<script is:inline src={`/js/prefs.js?v=${v}`}></script>\n<link rel="stylesheet" href="/css/personal.css">\n<script is:inline src="/js/personal.js"></script>'],
   ['src/pages/explore/index.astro', 'Topics, saved stories and settings are stored in this browser only. We do not build a profile of you, and nothing is sent to us.', 'Topics and display settings are stored in this browser. Saved stories are kept by Observable Personal on this computer, never in the browser, and nothing is sent anywhere.'],
   ['src/components/Footer.astro', '<a class="hl" href="/contact/">Contact</a><a class="hl" href="/removal/">Removal requests</a>', ''],
+  ['src/components/Footer.astro', "'Demonstration: every publisher, headline, excerpt and assessment on this site is fictional, and no real news is collected. '", "'Fictional preview: every publisher, headline, excerpt and assessment here is invented, and no real news is collected. '"],
+  ['src/components/Edition.astro', 'This demonstration has no feed and no daily schedule. The editions shown are fictional examples, not a news service.', 'This preview has no daily schedule. The editions shown are fictional examples, not a news service.'],
   ['src/components/Menu.astro', '<section aria-labelledby="mg-you">', `<section aria-labelledby="mg-personal"><h3 id="mg-personal" class="gh">Observable Personal</h3>
 <ul class="mlist">
 <li><a class="mrow" href="/live/"><span class="hl">Reading now</span><span class="meta">Sources that are read, not kept</span></a></li>

@@ -35,7 +35,15 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await c.route(url => new URL(url).hostname !== '127.0.0.1', r => { external.push(r.request().url()); r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Publisher site (test stand-in)</title><p>Publisher page</p>' }); });
     const page = await c.newPage(); page.__errors = []; page.on('pageerror', e => page.__errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/404|503/.test(m.text())) page.__errors.push(m.text()); }); return page;
   };
-  const go = async (page, path) => { const r = await page.goto(s.url + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); return r; };
+  const go = async (page, path) => {
+    // the page reloads itself after a refresh or a change; wait for that to settle and retry a navigation that it interrupted
+    let r, last;
+    for (let i = 0; i < 4; i++) {
+      try { await page.waitForLoadState('load'); r = await page.goto(s.url + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); return r; }
+      catch (e) { last = e; if (!/interrupted by another navigation|Execution context was destroyed/.test(String(e && e.message))) throw e; await sleep(400); }
+    }
+    throw last;
+  };
   const text = page => page.evaluate(() => document.body.innerText);
   const clickRefresh = async page => { const [resp] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/refresh')), page.locator('.pbar [data-personal-refresh]').click()]); await s.idle(); return resp.json(); };
   const keeperHeadline = 'Fictional Treasury publishes a quarterly borrowing summary';
