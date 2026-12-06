@@ -9,7 +9,7 @@ Commands (`npm run …`): `personal:init`, `personal:refresh`, `personal:build`,
 
 ## Windows runbook (fictional preview)
 
-**What you review:** the commit named in the pull request description as the final reviewed head (PR #45, branch `m3/p3-local-app`). The code last changed in `46b0490`; any later commit on that branch changes documentation only. The preview uses fictional data only. It never creates or reads the real Personal home, and it collects nothing from the internet.
+**What you review:** the commit named in the pull request description as the final reviewed head (PR #45, branch `m3/p3-local-app`). The code last changed after the first Windows preview (see "Manual preview results" below); the commit to compare is the one named in the PR description. The preview uses fictional data only. It never creates or reads the real Personal home, and it collects nothing from the internet.
 
 **Prerequisites:** Windows 10 or 11; Node.js 22 or newer (`node --version`); Git; a web browser. The first build downloads the site's dependencies from the npm registry once, so the computer needs internet access for that step (about a minute). No account, key or other install is needed.
 
@@ -39,8 +39,8 @@ npm run personal:demo
 
 **4. Smoke test (about five minutes)**
 1. Press **Refresh**. The status line says the sources were not read again until their minimum interval passes; that is expected.
-2. **Save** a story (the bookmark button on a card). The Saved count in the menu goes to 1. Reload: still saved. Open **Explore, Saved**: the story is listed. Click it there: the browser is sent to the story's fictional publisher address, which does not exist, so an error page is expected; the click is what is recorded.
-3. **Reading history**: open an article link from the front page, (the browser then shows the same expected error page), go back and open Reading history: it is listed. Clear it: the page says nothing has been read.
+2. **Save** a story (the bookmark button on a card). The Saved count goes to 1. Click **Saved** in the navigation (rail, phone tab bar or Menu): it opens the dedicated **Saved stories** page, listing the story with its publisher. Reload: still saved. Click the story: Observable shows a local "Fictional destination" page (the sample publisher address does not exist and is never requested); the click is recorded as read. Use **Remove** on the Saved page: the empty state appears. Real publisher links, when real sources exist, still go straight to the publisher.
+3. **Reading history**: open an article link from the front page (the local "Fictional destination" page appears), then open Reading history: it is listed. Clear it: the page says nothing has been read.
 4. **Subscriptions**: add a feed address (for example `https://my-own-feed.example/rss`): it is recorded as pending and nothing is requested. Unsubscribe from "Sample Local Keeper": its stories leave the front page. Subscribe again.
 5. **Delete kept stories** for one source, then for all: the front page still opens, with nothing kept.
 6. **Reading now** shows the reading-only stories (held in memory, never written to disk). **Sources** shows source health.
@@ -54,6 +54,12 @@ npm run personal:demo
 **Why it can be trusted to show only what is permitted:** every page request re-checks a *decision digest* covering every effective permission condition (capabilities, subscriptions, retention and excerpt limits, text and link scope, attribution, evidence, expiry). If it changed, the live site is retired at once, stored and in-memory material is narrowed or removed, content pages answer "Updating", and a new site is built; a failed build leaves nothing revoked behind. A damaged or missing configuration shows nothing until it is valid again. Refresh respects each source's minimum retrieval interval and has no override.
 
 **Windows CI.** The `windows` job on windows-latest now starts the real preview (`scripts/personal-smoke.mjs`: init, refresh, real Astro and Pagefind build, page requests, path-traversal refusals, a second start refused, clean refused while running, stop, clean). The Ubuntu job drives a real browser through the interactions in step 4.
+
+## Manual preview results (recorded separately from automated tests)
+**Dream's first manual run (Windows laptop, Node v24.13.1, commit 2be3ed88, `npm run personal:demo`, 6 December 2026) confirmed by hand:** it starts; the homepage loads; search works; section navigation works; light and dark themes work; saving a story updates the Saved count to 1; the Personal identity and fictional-preview notice are correct.
+**Defects found by that run:** (1) Saved in the navigation went to Explore rather than a dedicated Saved page; (2) opening a fictional article showed DNS_PROBE_FINISHED_NXDOMAIN; (3) Node printed `[DEP0190]` (a `shell` option with arguments) from the build step.
+**Not manually confirmed in that run:** Refresh, reading history, subscription management, deletion and shutdown. They are covered by automated tests only (real-browser scenarios on Ubuntu; the real start, build, stop and clean on windows-latest). They are not reported as manually tested.
+**Corrections since (automated results only; not yet re-run by hand on the laptop):** a dedicated Saved page behind every Saved entry, with real-browser tests that click the actual navigation control (desktop rail, phone tab bar and Menu; light and dark); a local fictional-destination page for reserved sample addresses; and the npm invocation corrected to run npm's own script with the controlling Node and an argument list, no shell (`shell:false`), with the Windows smoke test also asserting the output carries no DEP0190 or deprecation warning. The next manual check of the Saved page is planned for the next application version.
 
 ## Reader features
 Homepage, Latest, the existing sections, search (Pagefind), sources and health, manual refresh, bookmarks, reading history, subscription management with per-feature availability, and deletion of kept stories. All use the existing Astro design, components and navigation; the Personal pages share the generated site's shell.
