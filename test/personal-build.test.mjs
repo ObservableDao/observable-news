@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync, brotliCompressSync, constants as zc } from 'node:zlib';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import http from 'node:http';
@@ -66,6 +66,9 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     for (const p of ['/', '/latest/', '/search/', '/uk/', '/live/', '/sources/', '/subscriptions/', '/history/', '/explore/']) { const r = await get(s, p); assert.equal(r.status, 200, p); assert.match(r.headers['content-security-policy'], /default-src 'self'/); }
     const home = await get(s, '/'); assert.match(home.text, /data-personal-refresh/, 'the Personal menu is in the page'); assert.match(home.text, /Observable Personal/);
     m.pages = { home: (await get(s, '/')).bytes, latest: (await get(s, '/latest/')).bytes, live: (await get(s, '/live/')).bytes };
+    // compressed sizes of the same pages, as a static host would send them (the local server itself does not compress)
+    m.compressed = {};
+    for (const [k, p] of [['home', '/'], ['latest', '/latest/'], ['live', '/live/']]) { const b = Buffer.from((await get(s, p)).text); m.compressed[k] = { gzip: gzipSync(b, { level: 9 }).length, brotli: brotliCompressSync(b, { params: { [zc.BROTLI_PARAM_QUALITY]: 11 } }).length }; }
     m.stateBytes = statSync(join(ctx.home, rel.store)).size; m.generationBytes = walk(root).reduce((n, f) => n + statSync(f).size, 0); m.generationFiles = files.length;
     // withdrawal after generation
     const keeper = loadStore(ctx).items.find(i => i.source === 'sample-local-keeper'); assert.ok(keeper);
