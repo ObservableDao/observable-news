@@ -13,6 +13,8 @@
 
 ## 2. The twelve candidates
 
+Vocabulary note (6 December 2026): "Ready" and "Desk-supported" below are research labels about layers A and B (see `PERSONAL-TERMS-RESEARCH-2026-12-06.md` section 0). They are not Personal permission states: no Personal configuration exists, so nothing here is effective at runtime, and no collection is authorised.
+
 Status key: **Ready** = evidence on file supports the stated tier; **Desk-supported** = an official page was read in this project's desk research but is not archived or hashed; **Unverified** = only secondary or archived copies seen; **Blocked** = no suitable official feed or access route.
 
 | # | Source | Official feed known? | Evidence on file | Basic reading | Advanced processing | What is needed | Alternative if unsuitable |
