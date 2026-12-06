@@ -1,6 +1,6 @@
 # P4 manual Windows acceptance (fictional preview only)
 
-For Dream, on the Windows laptop, after the corrective review of PR #46. About ten minutes. Nothing here uses a real feed, a real account or the internet beyond the first dependency install. The automated results (Ubuntu real-browser tests, the Windows smoke test on `windows-latest`) are reported separately and are **not** a substitute for these steps: report what you saw, step by step, and mark anything you did not do as not done.
+For Dream, on the Windows laptop, second session, after the defects from the first session were corrected in PR #46. About fifteen minutes. Nothing here uses a real feed, a real account or the internet beyond the first dependency install. The automated results (Ubuntu real-browser tests, the Windows smoke test on `windows-latest`) are reported separately and are **not** a substitute for these steps: report what you saw, step by step, and mark anything you did not do as not done.
 
 **Prerequisites:** as in `P3-LOCAL-APP.md` (Windows 10 or 11, Node.js 22 or newer, Git, a browser).
 
@@ -21,7 +21,22 @@ git rev-parse HEAD                   (compare with the head named in the PR #46 
 npm run personal:demo
 ```
 
-Open `http://127.0.0.1:4399/`. Until the first build finishes the page says "Updating" and reloads itself (about a minute the first time).
+Open `http://127.0.0.1:4399/`. Until the first build finishes the page says "Updating" and reloads itself (about a minute the first time). **Use a clean browser window with no extensions** (an InPrivate or Incognito window, or a fresh profile) for steps 2 to 10, so that extension messages do not appear in the console.
+
+## 2a. Changes keep the site styled and update by themselves (the first-session defects)
+
+Each check is done in both the light and the dark theme where it says so. Report what you saw, including how long a rebuild took.
+
+1. **Subscriptions.** Open **Subscriptions**, press **Subscribe** (or **Unsubscribe**) on one source. Expected: the page keeps its normal layout (banner, masthead, fonts) throughout; a short note says the pages are being rebuilt; the page then shows the new state by itself, with no manual reload. It must never show plain, unstyled browser text.
+2. **Your topics.** Open **Your topics**, press **More** on one topic and **Less** on another. Expected: same as above; the button states change at once; after the rebuild the marks are still set (reload the page to check they persisted). Open **Briefing**: the stories you marked move as described in steps 5 and 6.
+3. **Quick clicks.** Press several More/Less buttons one after another, quickly, and press Subscribe on two sources. Expected: no error page, no unstyled page; the final state shown is the last one you chose.
+4. **During a rebuild.** Straight after a change, open **Saved stories**, **Reading history**, **Reading now** and **Sources** from the bar. Expected: each keeps the normal layout; none shows a story from a source you have just unsubscribed from. The home page may say "Updating" in the normal layout and then update by itself.
+5. **Deletion (untested in the first session).** Save a story, open another, then use **Delete kept stories**, **Delete all** and **Clear reading history** one at a time on the relevant pages. Expected: each says what it removed; the list is then empty; the layout is kept throughout.
+6. **Fictional destination page.** Open any story from the front page. Expected: the **Reading history**, **Saved stories** and **Front page** buttons look alike (one filled, two outlined), with readable text, in **both** light and dark themes.
+
+## 2b. Console
+
+With a clean window, open DevTools, **Console**, clear it, and reload the front page and each page used above. Expected: no errors and no warnings from the application. In particular there must be no "Permissions-Policy" or "interest-cohort" message. Report any message you see and which page it appeared on.
 
 ## 3. Your topics page
 
@@ -54,8 +69,10 @@ Open `http://127.0.0.1:4399/`. Until the first build finishes the page says "Upd
 
 In Edge or Chrome, with the page open: press F12, open **Application**.
 - **Manifest**: name "Observable Personal", short name "Personal", display "standalone", icons present.
-- **Service workers**: none registered.
-- **Cache storage**: empty (no entries).
+- **Service workers**: expand the section on its own and say what it shows: none registered.
+- **Cache storage**: expand the section on its own and say what it shows: no caches.
+- **Storage** summary (0 B in the first session) may be reported as well, but it is not a substitute for expanding the two sections above.
+- Chrome may warn that richer-install screenshots are missing; that is cosmetic and not a failure.
 Do not install the app. Installing to an iPhone home screen is not possible until Personal can be reached from the phone, which is not built and not authorised.
 
 ## 8. Stop and clean up
@@ -64,4 +81,4 @@ Press Ctrl+C in the console (or `npm run personal:stop` from another one), then 
 
 ## What to report
 
-For each numbered step: done and as described, done and different (what you saw), or not done. Include the Node version (`node --version`) and the commit from step 1. Steps 1 to 5 and 7 are manual checks; step 6 is expected not to show the override on this sample.
+For each numbered step: done and as described, done and different (what you saw), or not done. Include the Node version (`node --version`) and the commit from step 1. Steps 1 to 5, 2a, 2b and 7 are manual checks; step 6 is expected not to show the override on this sample.
