@@ -1,8 +1,9 @@
 // P3: the small, asserted patches the Personal build applies to its COPY of the site (never to the tracked Public files), plus the Personal-only
 // script. A patch whose anchor is missing stops the build, so a change to the Public layout cannot silently drop a Personal control.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;min-width:0}\n.personal-page .row{display:flex;flex-wrap:wrap;gap:12px}\n.personal-page .saved-row>*{min-width:0;max-width:100%}\n.personal-page input[type=url]{box-sizing:border-box;max-width:100%;min-width:0;width:100%}\n.personal-page{overflow-wrap:anywhere}\n`;
 export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saves go to this computer's own server, never to browser storage. */
 (function () {
   var tokenMeta = document.querySelector('meta[name="obs-token"]'), token = tokenMeta ? tokenMeta.content : '';
@@ -35,7 +36,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saves go 
 
 // [file in the workspace, anchor that must occur exactly once, replacement]
 export const PATCHES = [
-  ['src/layouts/Base.astro', '<script is:inline src={`/js/site.js?v=${v}`} defer></script>', '<script is:inline src={`/js/site.js?v=${v}`} defer></script>\n<script is:inline src="/js/personal.js" defer></script>'],
+  ['src/layouts/Base.astro', '<script is:inline src={`/js/site.js?v=${v}`} defer></script>', '<script is:inline src={`/js/site.js?v=${v}`} defer></script>\n<link rel="stylesheet" href="/css/personal.css">\n<script is:inline src="/js/personal.js" defer></script>'],
   ['src/components/Menu.astro', '<section aria-labelledby="mg-you">', `<section aria-labelledby="mg-personal"><h3 id="mg-personal" class="gh">Observable Personal</h3>
 <ul class="mlist">
 <li><a class="mrow" href="/live/"><span class="hl">Reading now</span><span class="meta">Sources that are read, not kept</span></a></li>
@@ -72,6 +73,7 @@ export function applyPatches(dir) {
     writeFileSync(f, s.replace(anchor, () => replacement)); done.push(file);
   }
   for (const [f, text] of Object.entries(REPLACED_PAGES)) { if (!existsSync(join(dir, f))) throw new Error(`personal page to replace is missing: ${f}`); writeFileSync(join(dir, f), text); done.push(f); }
+  mkdirSync(join(dir, 'public/css'), { recursive: true }); writeFileSync(join(dir, 'public/css/personal.css'), PERSONAL_CSS); done.push('public/css/personal.css');
   writeFileSync(join(dir, 'public/js/personal.js'), PERSONAL_JS); done.push('public/js/personal.js');
   return done;
 }

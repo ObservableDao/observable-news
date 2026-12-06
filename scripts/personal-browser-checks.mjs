@@ -25,7 +25,7 @@ for (const path of PAGES) for (const [view, vp] of Object.entries(VIEWS)) for (c
   if (path === '/search/?q=fictional') await page.waitForTimeout(800);
   const tag = `${path} ${view} ${theme}`;
   if (path !== '/no-such-page/' && resp.status() !== 200) fail.push(`${tag} returned ${resp.status()}`);
-  await page.addStyleTag({ content: '*{position:static !important}' }).catch(() => {});
+  await page.evaluate(() => { const sh = new CSSStyleSheet(); sh.replaceSync('*{position:static !important}'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; });   // a constructable sheet is not an inline style, so the CSP stays in force
   await page.evaluate(AXE);
   const v = await page.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations.map(x => ({ id: x.id, impact: x.impact, target: x.nodes[0] && x.nodes[0].target.join(' ') })));
   for (const x of v) fail.push(`axe ${x.id} (${x.impact}) on ${tag}: ${x.target}`);
