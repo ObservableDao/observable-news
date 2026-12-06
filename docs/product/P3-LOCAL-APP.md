@@ -35,4 +35,15 @@ Feed responses come only from an injected fixture transport. The application mod
 Persisted Public state and the publish integration; any Public use of Personal data (Public artifact and deploy paths reject Personal input; the final build boundary checks product provenance); P4 personalisation, balance floor and personalised briefing; notes, watchlists, notifications, OPML, scheduling, desktop packaging, remote access; real collection and real source configuration.
 
 ## Measurements
-Synthetic CI environment only (see the workflow artifact `personal-measurements.json`); not a Windows-laptop measurement. The 60-second laptop target stays provisional.
+Synthetic CI environment (ubuntu runner, fictional preview, 17 kept stories plus 8 reading-only), from the `personal` workflow log of the PR head. Not a Windows-laptop measurement; the 60-second laptop target stays provisional.
+
+| Measure | Value |
+|---|---|
+| Refresh-to-readable, cold (fetch + sweep + npm ci + Astro + Pagefind + first page served) | 8.7 s |
+| Withdrawal: content routes stop serving | immediate (the same request); rebuilt and readable again 2.1 s later |
+| State file (`store.json`) | 11.3 KB |
+| Generated site | 125 files, 3.24 MB |
+| Page size, uncompressed | home 68.6 KB, Latest 71.8 KB, Reading now 40.7 KB |
+| Browser checks | 84 page views (14 pages x 3 widths x 2 themes): 0 axe violations (WCAG 2.0/2.1/2.2 A/AA), 0 CSP violations, 0 console errors, 0 sideways scrolling, 0 requests outside the local server |
+
+Public budgets and the pinned reference are untouched; the Public worktree (tracked, untracked and ignored files) is verified byte-for-byte unchanged by a Personal build.
