@@ -147,13 +147,14 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   function linkMap(st) { const out = {}; for (const i of loadStore(ctx).items) { const s = st.S[i.source]; if (s && safeTarget({ url: i.url, source: i.source }, st)) out[i.url] = i.id; } return out; }
   const injectMeta = (html, st) => html.replace(/<head[^>]*>/, m => `${m}<meta name="obs-token" content="${token}"><meta name="obs-saved" content="${esc(JSON.stringify(st && st.ok ? savedMeta(st) : {}))}"><meta name="obs-links" content="${esc(JSON.stringify(st && st.ok ? linkMap(st) : {}))}">`);
 
-  function shell(st, title, bodyHtml) {
+  function shell(st, title, bodyHtml, extraHead = '') {
     const page = readShell(st && st.generation && st.generation.id);
     const main = `<main id="main" class="wrap page-pad stack gap22 personal-page"><header class="ph"><div class="hr2"></div><div class="ph-row"><div><span class="kk c-ink3">Observable Personal</span><h1 class="h1p">${esc(title)}</h1></div></div></header><div class="prose">${bodyHtml}</div></main>`;
-    if (page && /<main[\s>][\s\S]*<\/main>/.test(page)) return injectMeta(page.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(title)} · Observable Personal</title>`).replace(/<main[\s>][\s\S]*<\/main>/, () => main), st);
-    return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${main}<script src="/js/personal.js" defer></script></body></html>`, st);
+    if (page && /<main[\s>][\s\S]*<\/main>/.test(page)) return injectMeta(page.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)} · Observable Personal</title>${extraHead}`).replace(/<main[\s>][\s\S]*<\/main>/, () => main), st);
+    return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1">${extraHead}</head><body>${main}</body></html>`, st);
   }
-  const updatingPage = st => shell(st, 'Updating', '<p class="body-s">Observable Personal is rebuilding after a change to what may be shown. This page refreshes itself.</p>');
+  // The page asks the browser to try again by itself (a meta refresh needs no script, and no script can be served while there is no live site).
+  const updatingPage = st => shell(st, 'Updating', '<p class="body-s">Observable Personal is rebuilding after a change to what may be shown. This page refreshes itself.</p>', '<meta http-equiv="refresh" content="3">');
 
   function sourceChips(s, O) {
     const cap = capabilities(s, O); const names = { 'read-headlines': 'Reads', 'auto-refresh': 'Refreshes', 'local-retention': 'Keeps', 'show-excerpts': 'Excerpts', categorise: 'Categorises', group: 'Groups', analyse: 'Analyses' };

@@ -40,12 +40,12 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     let r, last;
     for (let i = 0; i < 4; i++) {
       try { await page.waitForLoadState('load'); r = await page.goto(s.url + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); return r; }
-      catch (e) { last = e; if (!/interrupted by another navigation|Execution context was destroyed/.test(String(e && e.message))) throw e; await sleep(400); }
+      catch (e) { last = e; if (!/interrupted by another navigation|Execution context was destroyed|ERR_ABORTED/.test(String(e && e.message))) throw e; await sleep(400); }
     }
     throw last;
   };
   const text = page => page.evaluate(() => document.body.innerText);
-  const clickRefresh = async page => { const [resp] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/refresh')), page.locator('.pbar [data-personal-refresh]').click()]); await s.idle(); return resp.json(); };
+  const clickRefresh = async page => { const [resp] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/refresh')), page.locator('.pbar [data-personal-refresh]').click()]); await s.idle(); await sleep(300); await page.waitForLoadState('load'); return { ok: resp.status() === 200 }; };
   const keeperHeadline = 'Fictional Treasury publishes a quarterly borrowing summary';
   let page;
   try {
@@ -85,8 +85,8 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await go(page, '/explore/#saved'); assert.equal((await page.locator('[data-saved-count]').first().innerText()).trim(), '1');
       const link = page.locator('[data-saved-list] a').first(); assert.match(await link.getAttribute('href'), /^\/go\//);
       await snapshot(page, 'ia-saved-desktop');
-      await Promise.all([page.waitForURL(u => !u.href.startsWith(s.url)), link.click()]);
-      assert.match(new URL(page.url()).hostname, /\.example$/, 'the saved article opened its publisher page');
+      const [go302] = await Promise.all([page.waitForResponse(r => /\/go\//.test(r.url())), link.click()]);
+      assert.equal(go302.status(), 302, 'the saved article link redirects'); assert.match(new URL(go302.headers().location).hostname, /\.example$/, 'the saved article opened its publisher page');
       await until(() => loadUser(ctx).history.length === 1, 'the read in the history');
       await go(page, '/explore/#saved'); await page.locator('[data-unsave]').first().click();
       await until(() => loadStore(ctx).bookmarks.length === 0, 'the bookmark removed'); assert.equal((await page.locator('[data-saved-count]').first().innerText()).trim(), '0');
@@ -100,12 +100,12 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await until(() => loadUser(ctx).history.length === before + 1, 'the read recorded');
       await go(page, '/history/'); assert.ok(loadUser(ctx).history.length > 0); assert.match(await text(page), /Sample:/);
       await page.getByRole('button', { name: /Clear reading history/ }).click(); await until(() => loadUser(ctx).history.length === 0, 'history cleared');
-      await page.waitForLoadState('load'); assert.match(await text(page), /Nothing read yet/);
+      await page.waitForFunction(() => /Nothing read yet/.test(document.body.innerText), null, { timeout: 15000 });
     });
 
     await scenario('subscriptions: add a pending feed (nothing is requested), unsubscribe and subscribe, delete kept stories', async () => {
       await go(page, '/subscriptions/'); await page.fill('#cf', 'https://my-own-feed.example/rss'); await page.getByRole('button', { name: 'Add' }).click();
-      await until(() => loadUser(ctx).customFeeds.length === 1, 'the pending feed recorded'); await page.waitForLoadState('load');
+      await until(() => loadUser(ctx).customFeeds.length === 1, 'the pending feed recorded'); await page.waitForFunction(() => /pending/.test(document.body.innerText), null, { timeout: 15000 });
       assert.match(await text(page), /pending/); assert.ok(!external.some(u => u.includes('my-own-feed')) && !tr.requests.some(u => u.includes('my-own-feed')), 'no request was made to the new address');
       await snapshot(page, 'ia-subscriptions-desktop');
       const row = () => page.locator('.saved-row', { hasText: 'Sample Local Keeper' });
