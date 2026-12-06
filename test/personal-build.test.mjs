@@ -2,7 +2,7 @@
 // run with PERSONAL_BUILD=1. Fictional content and a temporary preview home only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
@@ -75,8 +75,8 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     writeFileSync(join(REPORT, 'personal-measurements.json'), JSON.stringify({ ...m, note: 'synthetic fictional environment on a CI runner; not a Windows-laptop measurement' }, null, 1));
     // browser checks on the first rebuilt generation (screenshots, axe, widths, themes)
     if (process.env.PERSONAL_BROWSER === '1') {
-      const r = spawnSync(process.execPath, [join(REPO_ROOT, 'scripts/personal-browser-checks.mjs'), '--url', s.url, '--workspace', join(ctx.home, 'build/site'), '--shots', join(REPORT, 'shots'), '--log-shots', process.env.LOG_SHOTS || ''], { encoding: 'utf8', maxBuffer: 1 << 28 });
-      process.stdout.write(r.stdout.replace(/^SHOT .*$/gm, l => l.length > 200 ? l : l) + r.stderr);
+      const r = await new Promise(res => { const c = spawn(process.execPath, [join(REPO_ROOT, 'scripts/personal-browser-checks.mjs'), '--url', s.url, '--workspace', join(ctx.home, 'build/site'), '--shots', join(REPORT, 'shots'), '--log-shots', process.env.LOG_SHOTS || ''], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = '', e = ''; c.stdout.on('data', d => (o += d)); c.stderr.on('data', d => (e += d)); c.on('close', code => res({ status: code, stdout: o, stderr: e })); });
+      process.stdout.write(r.stdout + r.stderr);
       assert.equal(r.status, 0, `browser checks passed: ${(r.stdout.replace(/^SHOT .*$/gm, '') + r.stderr).slice(-3000)}`);
     }
   } finally { await s.close(); }
