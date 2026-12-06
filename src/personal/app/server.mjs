@@ -72,7 +72,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   function shell(gen, title, bodyHtml) {
     let page = null;
     if (gen) { const f = join(ctx.home, rel.generations, gen.id, '404.html'); if (existsSync(f)) page = readFileSync(f, 'utf8'); }
-    const main = `<main id="main" class="personal-page"><h1 class="hl hA">${esc(title)}</h1>${bodyHtml}</main>`;
+    const main = `<main id="main" class="wrap page-pad stack gap22 personal-page"><header class="ph"><div class="hr2"></div><div class="ph-row"><div><span class="kk c-ink3">Observable Personal</span><h1 class="h1p">${esc(title)}</h1></div></div></header><div class="prose">${bodyHtml}</div></main>`;
     if (page && /<main[\s>][\s\S]*<\/main>/.test(page)) return injectToken(page.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(title)} · Observable Personal</title>`).replace(/<main[\s>][\s\S]*<\/main>/, () => main));
     return injectToken(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${main}<script src="/js/personal.js" defer></script></body></html>`);
   }
