@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const A = process.argv.slice(2), arg = n => (A.includes('--' + n) ? A[A.indexOf('--' + n) + 1] : null);
 const BASE = arg('url'), WS = arg('workspace'), SHOTS = arg('shots'), LOG = (arg('log-shots') || '').split('|').filter(Boolean);
 const req = createRequire(join(WS, 'package.json'));
-const { chromium } = await import(req.resolve('playwright-core'));
+const pw = req('playwright-core'), chromium = pw.chromium;
 const AXE = readFileSync(req.resolve('axe-core/axe.min.js'), 'utf8');
 const PAGES = ['/', '/latest/', '/uk/', '/world/', '/science/', '/defence/', '/search/?q=fictional', '/history-impact/', '/live/', '/bookmarks/', '/history/', '/subscriptions/', '/sources/', '/no-such-page/'];
 const VIEWS = { desktop: { width: 1440, height: 900 }, tablet: { width: 1024, height: 800 }, phone: { width: 390, height: 844 } };
