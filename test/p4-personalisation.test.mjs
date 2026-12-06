@@ -83,7 +83,7 @@ test('P4-3 nuclear energy: phrase rules, section and the false-positive checks',
   assert.deepEqual(tagsFor('A solar storm hits and the central bank moves', TAX).sort(), ['interest-rates', 'space-weather']);
 });
 
-test('P4-4 the balance floor holds for every preference combination: top stories, general news, per-source and length limits', () => {
+test('P4-4 the balance floor holds for every preference combination: top stories, general news, per-organisation and length limits', () => {
   const combos = allPreferences(); assert.equal(combos.length, 2187);
   let checked = 0;
   for (const seed of [1, 2, 3, 4]) {
@@ -97,8 +97,8 @@ test('P4-4 the balance floor holds for every preference combination: top stories
       assert.deepEqual(ids.slice(0, baseTop.length), baseTop, `top stories first and unchanged (seed ${seed}, ${JSON.stringify(prefs)})`);
       assert.ok(ed.items.length <= CAP, 'length cap'); assert.equal(new Set(ids).size, ids.length, 'one item per story group');
       const perPub = {}; for (const e of ed.items) perPub[e.lead] = 0;
-      const lead = new Map(candidates.map(c => [c.g.id, c.lead.src])); const count = {}; for (const id of ids) count[lead.get(id)] = (count[lead.get(id)] || 0) + 1;
-      assert.ok(Object.values(count).every(v => v <= MAX_LEADS_PER_PUBLISHER), 'no more than the stated number from one source');
+      const lead = new Map(candidates.map(c => [c.g.id, args.sources.get(c.lead.src).ownerGroup])); const count = {}; for (const id of ids) count[lead.get(id)] = (count[lead.get(id)] || 0) + 1;
+      assert.ok(Object.values(count).every(v => v <= MAX_LEADS_PER_PUBLISHER), 'no more than the stated number from one publishing organisation');
       for (const l of GENERAL_LAUNCHES) if (generalCandidates.some(c => c.launch === l)) assert.ok(ed.items.some(e => e.launch === l), `${l} keeps an item (${JSON.stringify(prefs)})`);
       assert.ok(ed.items.filter(isGeneral).length >= Math.min(GENERAL_FLOOR, generalCandidates.length), `at least ${GENERAL_FLOOR} general-news items (${JSON.stringify(prefs)})`);
       assert.equal(ed.rulesVersion, PERSONAL_EDITION_VERSION); assert.equal(ed.personal, true);
@@ -141,7 +141,7 @@ test('P4-7 every explanation is generated from the rule data that placed the sto
     const baseTop = new Set(candidates.filter(c => c.owners >= 2).slice(0, TOP_FLOOR).map(c => c.g.id)), byId = new Map(args.groups.map(g => [g.id, g]));
     for (const prefs of [emptyPreferences(), { topics: { 'nuclear-energy': 'more', 'technology-ai': 'less' } }, { topics: { 'science-space': 'more', uk: 'less', world: 'less' } }, { topics: Object.fromEntries(TOPICS.map(t => [t.id, 'less'])) }]) {
       for (const e of SELECT(prefs)(args).items) {
-        const w = e.why, g = byId.get(e.group), topics = groupTopics(g, launchOfSection, TOPICS), level = groupLevel(topics, prefs); kinds.add(w.rule);
+        const w = e.why, g = byId.get(e.group), topics = groupTopics(g, launchOfSection, TOPICS), level = groupLevel(topics, prefs, TOPICS); kinds.add(w.rule);
         assert.equal(w.text, whyText(w), 'the text is produced from the rule data');
         assert.equal(w.text.includes('marked more'), w.rule === 'topic', 'only a topic placement says "marked more"');
         assert.equal(/marked less/.test(w.text), w.rule === 'ranked' && w.lowered === true, 'only a lowered story says "marked less"');
@@ -233,7 +233,10 @@ test('P4-10 the topics page and API: levels are validated, only ids and levels a
     await until(() => currentGeneration(ctx).id, 'the first generation');
     const page = await req(s, { path: '/preferences/', headers: NAV });
     assert.equal(page.status, 200); assert.match(page.text, /Your topics/); for (const t of TOPICS) assert.ok(page.text.includes(t.name.replace(/&/g, '&amp;')), `lists ${t.name}`);
-    assert.match(page.text, /top stories and general news \(UK, World and Business\) are always in the briefing/);
+    assert.match(page.text, /up to three top stories and a minimum share of general news \(UK, World and Business\), as far as eligible stories exist/);
+    assert.match(page.text, /the briefing says so rather than filling the gap/);
+    assert.ok(!/\balways\b/i.test(page.text.replace(/<[^>]+>/g, ' ')), 'the topics page never says coverage is "always" kept');
+    assert.ok(!/confirm|verified|corroborat/i.test(page.text.replace(/<[^>]+>/g, ' ').replace(/<!--.*?-->/g, '')), 'no corroboration wording on the topics page');
     assert.equal((page.text.match(/data-level="more"/g) || []).length, 7); assert.match(page.text, /data-no-marks/);
     // refused: a bad topic, a bad level, free text, no token
     for (const b of [{ topic: 'rockets', level: 'more' }, { topic: 'uk', level: 'lots' }, { topic: 'uk' }, {}, { topic: 'uk', level: 'more', note: 'x' }]) { const r = await post(s, '/api/preferences', b); if (b.note) assert.equal(r.status, 200); else assert.equal(r.status, 400, JSON.stringify(b)); }

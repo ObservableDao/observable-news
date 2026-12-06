@@ -48,7 +48,7 @@ npm run personal:demo
 
 **4b. From the P4 version onward: topics and the briefing (about two minutes)**
 1. Open **Your topics** (in the bar, or Menu on a phone). Mark **Nuclear energy: More**. The page reloads; the pressed button is More.
-2. Open **Briefing**. Each story shows a line saying why it is there, and the "Fictional nuclear power station" story is near the top. General news (UK) is still present.
+2. Open **Briefing**. Each story shows a line saying why it is there, and the "Fictional nuclear power station" story is near the top. General news (UK) is still present. On this small sample a notice says World and Business have no story (none exists in the sample): the briefing reports what it could not deliver. The full corrected steps are in `P4-WINDOWS-ACCEPTANCE.md`.
 3. Mark **UK: Less** and open the Briefing again: UK stories are still there, lower down. Press **Reset all topics to normal**.
 4. On an iPhone (only possible once Personal can be reached from the phone, which is not built), Share, Add to Home Screen would install it; on the laptop, nothing changes.
 

@@ -44,9 +44,18 @@ export function groupTopics(group, launchOfSection, topics) {
   return out;
 }
 
-// The level a story takes from the topics it belongs to: "more" if any of them is marked more (more wins over less), otherwise "less" if any
-// is marked less, otherwise "normal".
-export function groupLevel(topicIds, prefs) {
-  const levels = topicIds.map(id => levelOf(prefs, id));
-  return levels.includes('more') ? 'more' : levels.includes('less') ? 'less' : 'normal';
+// The level a story takes from the topics it belongs to, and the topic that decided it. A NARROWER topic (a reviewed tag, today nuclear energy)
+// that is marked decides over the BROADER one (the launch section), in either direction: with Science & Space marked less and nuclear energy
+// marked more, a nuclear-power story is "more"; with Science & Space more and nuclear energy less, it is "less". Within one tier, more wins over
+// less (a person who asked for more of something is not shown it later because they also asked for less of something it overlaps with).
+// A topic left at normal is not a mark, so it leaves the broader section in charge. A story without the narrower topic is not affected by it.
+export function groupDecision(topicIds, prefs, topics) {
+  const kind = id => (topics.find(t => t.id === id) || {}).kind;
+  for (const tier of ['tag', 'section']) {
+    const marked = topicIds.filter(id => kind(id) === tier && levelOf(prefs, id) !== 'normal');
+    const more = marked.find(id => levelOf(prefs, id) === 'more'); if (more) return { level: 'more', topic: more };
+    const less = marked.find(id => levelOf(prefs, id) === 'less'); if (less) return { level: 'less', topic: less };
+  }
+  return { level: 'normal', topic: null };
 }
+export const groupLevel = (topicIds, prefs, topics) => groupDecision(topicIds, prefs, topics).level;
