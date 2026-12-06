@@ -44,7 +44,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     }
     throw last;
   };
-  const text = page => page.evaluate(() => document.body.innerText);
+  const text = async page => { for (let i = 0; ; i++) { try { await page.waitForLoadState('load'); return await page.evaluate(() => document.body.innerText); } catch (e) { if (i > 5 || !/Execution context was destroyed/.test(String(e && e.message))) throw e; await sleep(300); } } }; // the page reloads itself when a rebuild finishes; read again after such a reload
   const clickRefresh = async page => { const [resp] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/refresh')), page.locator('.pbar [data-personal-refresh]').click()]); await s.idle(); await sleep(300); await page.waitForLoadState('load'); return { ok: resp.status() === 200 }; };
   const keeperHeadline = 'Fictional Treasury publishes a quarterly borrowing summary';
   let page;
