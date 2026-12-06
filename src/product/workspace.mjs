@@ -7,7 +7,7 @@
 // home, or through a link. The copy is recreated from the tracked tree on every build, so it cannot drift, and is identified by a hash
 // of the tracked files it was made from.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, mkdirSync, writeFileSync, rmSync, renameSync, lstatSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, rmSync, renameSync, lstatSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import nodePath from 'node:path';
 import { validateSnapshot } from '../site/validate.mjs';
@@ -53,6 +53,9 @@ export function prepareBuildWorkspace(ctx, { snapshot, files } = {}) {
   const snapPath = ctx.resolveWrite(nodePath.join(next, SNAPSHOT_REL));
   mkdirSync(nodePath.dirname(snapPath), { recursive: true });
   writeFileSync(snapPath, JSON.stringify(sealed, null, 1) + '\n', { mode: 0o600 });
+  // Installed dependencies are not part of the copy, so they are carried across the replacement instead of reinstalled every build.
+  const nm = nodePath.join(final, 'node_modules');
+  if (existsSync(nm)) renameSync(nm, nodePath.join(next, 'node_modules'));
   rmSync(final, { recursive: true, force: true });
   renameSync(next, final);
   const treeHash = h.digest('hex');

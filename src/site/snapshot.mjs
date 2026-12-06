@@ -26,7 +26,7 @@ const mode = list => { const n = new Map(); for (const x of list) if (x) n.set(x
 // itemPolicy (A4): a second, independent check at the last gate before anything is rendered or indexed. Stored state is
 // never trusted to have been filtered: an item of a policy source is re-decided here from its recorded organisation,
 // and one that cannot be allowed (or has no recorded organisation) is left out whatever state says.
-export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy(), signals = productionSignals(), holds = productionHolds(), creditRendering = productionCreditRendering(), stamp = { product: 'public' } }) {
+export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor = () => null, now, synthetic, editionDates = [], buildId = null, itemPolicy = productionItemPolicy(), signals = productionSignals(), holds = productionHolds(), creditRendering = productionCreditRendering(), stamp = { product: 'public' }, purposes = null }) {
   requireStamp(state, stamp, 'state', { legacyPublic: isTrustedState(state, stamp.product) });
   // Documentary holds are applied here again, at the last gate, so a held right is never shown whatever the stored state holds.
   register = applyHolds(register, holds);
@@ -59,8 +59,11 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     if (!cr.ok) { hidden.creditIncomplete++; continue; }
     // Classification reads the item's EFFECTIVE analysis right: without it neither the stored categories nor the headline are
     // inspected, here or for any attachment below, however the stored record came to carry them.
-    const analysable = rok('analyse');
-    const { section } = sectionFor(it, s, T, rights);
+    // `purposes` is passed only by the Personal build: a map of source id -> { categorise, analyse } holding that source's own effective purposes, so
+    // the one shared `analyse` right cannot stand in for them. Absent (every Public build), it changes nothing.
+    const P = purposes ? (purposes[s.id] || { categorise: false, analyse: false }) : null;
+    const analysable = rok('analyse') && (!P || P.analyse);
+    const { section } = sectionFor(it, s, T, !P || P.categorise ? rights : { ...rights, analyse: 'not-permitted' });
     const tags = analysable ? tagsFor(`${it.title} ${excerpt || ''}`, T) : [];
     if (analysable) analysableIds.add(it.id);
     // An item whose group right is no longer confirmed but still carries a stored hash (state not yet swept) does not take
