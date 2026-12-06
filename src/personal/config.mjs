@@ -29,10 +29,13 @@ export function validatePersonalConfig(cfg, { today = todayUtc() } = {}) {
   const seen = new Set();
   for (const s of cfg.sources) {
     if (!isObj(s)) throw new PermissionRefused('bad-source');
-    only(s, ['id', 'name', 'fictional', 'sharedWithPublic', 'reusePublicEvidence', 'permissions', 'scope', 'evidence', 'operational', 'note', 'items', 'case'], `source`);
+    only(s, ['id', 'name', 'sections', 'ownerGroup', 'sourceType', 'homepage', 'fictional', 'sharedWithPublic', 'reusePublicEvidence', 'permissions', 'scope', 'evidence', 'operational', 'note', 'items', 'case'], `source`);
     if (!ID.test(s.id || '')) throw new PermissionRefused('bad-id', s.id);
     if (seen.has(s.id)) throw new PermissionRefused('duplicate-id', s.id); seen.add(s.id);
     if (typeof s.name !== 'string' || !s.name) throw new PermissionRefused('name-required', s.id);
+    if (s.sections !== undefined && (!Array.isArray(s.sections) || s.sections.some(x => typeof x !== 'string'))) throw new PermissionRefused('bad-sections', s.id);
+    if (s.sourceType !== undefined && !['independent-news', 'government', 'institution', 'company'].includes(s.sourceType)) throw new PermissionRefused('bad-source-type', s.id);
+    if (s.homepage !== undefined && !HTTPS.test(s.homepage)) throw new PermissionRefused('bad-homepage', s.id);
     if (cfg.fictional && s.fictional !== true) throw new PermissionRefused('fictional-config-has-a-non-fictional-source', s.id);
     if (!isObj(s.permissions)) throw new PermissionRefused('permissions-required', s.id);
     for (const [purpose, p] of Object.entries(s.permissions)) {
@@ -108,14 +111,16 @@ function validateEvidence(s, cfg, today) {
 }
 
 // Personal configuration from a Personal home. The path must be inside the initialised home; a Public context is refused.
-export function loadPersonalPermissions(ctx, { path } = {}) {
+export function loadPersonalPermissions(ctx, { path, allowFictionalPreview = false } = {}) {
   if (!ctx || ctx.product !== 'personal') throw new PermissionRefused('personal-context-required');
   if (typeof path !== 'string' || !path) throw new PermissionRefused('path-required');
   const real = ctx.resolveRead(path);
   let raw;
   try { raw = JSON.parse(readFileSync(real, 'utf8')); } catch { throw new PermissionRefused('unreadable-or-malformed', 'not valid JSON'); }
   const cfg = validatePersonalConfig(raw);
-  if (cfg.fictional) throw new PermissionRefused('fictional-configuration-in-a-personal-home');
+  // Fictional configuration is accepted only in a home made as a fictional preview; a real home never holds it.
+  if (cfg.fictional && !(allowFictionalPreview && ctx.fictionalPreview === true)) throw new PermissionRefused('fictional-configuration-in-a-personal-home');
+  if (!cfg.fictional && ctx.fictionalPreview === true) throw new PermissionRefused('live-configuration-in-a-preview-home');
   if (cfg.homeId !== ctx.homeId) throw new PermissionRefused('configuration-belongs-to-another-home');   // the starter pack is demonstration material, never live configuration
   return cfg;
 }

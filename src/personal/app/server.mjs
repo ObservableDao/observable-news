@@ -1,0 +1,345 @@
+// P3 local server. Binds only to 127.0.0.1; validates Host, Origin and Sec-Fetch-Site; needs a per-launch token for every state change;
+// serves only the live generation through the P1 path safeguards; sets a strict CSP and no-store caching; no analytics, fonts or third-party requests.
+// Permissions are re-checked on every request: when they changed since the live generation was made (or the configuration is unusable) the
+// generation and every content-bearing workspace path are removed at once, retained material is swept, and content routes answer "updating"
+// until a generation made under the decisions now in force replaces it.
+import http from 'node:http';
+import { readFileSync, existsSync, lstatSync, statSync } from 'node:fs';
+import { join, sep, extname } from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel, pathIn, withLock } from './home.mjs';
+import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
+import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, realRunner } from './build.mjs';
+import { decisionDigest } from './decision.mjs';
+import { opts } from './register.mjs';
+import { capabilities, featureStatus, viewItem } from '../permissions.mjs';
+import { bookmark, deleteSource, hostOk } from '../retention.mjs';
+import { refuseUnsafeForm, canonicalPath, isInside, hasLinkBelow } from '../../product/paths.mjs';
+
+const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const SECURITY = {
+  'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+  'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Robots-Tag': 'noindex, nofollow',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()', 'Cache-Control': 'no-store, max-age=0', Pragma: 'no-cache',
+};
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.pf_meta': 'application/octet-stream', '.pf_index': 'application/octet-stream', '.pf_fragment': 'application/octet-stream', '.pf_filter': 'application/octet-stream', '.pagefind': 'application/octet-stream' };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MAX_BODY = 16 * 1024;
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
+
+// Names reserved so that they never resolve (RFC 2606 and 6761): the fictional preview's publishers use them. A real publisher host is never one of these.
+export const isReservedHost = h => /\.(example|invalid|test)$/i.test(String(h || ''));
+
+export async function startServer(ctx, { port = 0, transport, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
+  if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
+  if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
+  const token = randomBytes(24).toString('hex'), instance = randomBytes(8).toString('hex');
+  const session = { transient: [], refreshing: false, building: false, lastError: null, lastRefresh: null, refreshInfo: {}, sweptKey: null, failedClosed: false, buildFailedAt: 0 };
+  let boundPort = 0;
+  const allowedHosts = () => new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
+  const allowedOrigins = () => new Set([`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`]);
+  const byId = cfg => Object.fromEntries(cfg.sources.map(s => [s.id, s]));
+  const logSafe = m => log(String(m).slice(0, 200));   // generic messages only: never publisher wording
+
+  // ---- permissions, re-checked on every request ----
+  function failClosed(why) {
+    if (!session.failedClosed) { try { retireGenerations(ctx); } catch { /* nothing more to remove */ } session.failedClosed = true; logSafe(`failing closed: ${why}`); }
+    session.transient = []; session.sweptKey = null;
+  }
+  // The transient items are re-decided against what is permitted now: reading, subscription, excerpt scope and limit, link hosts.
+  function reassessTransient(S, user, O) {
+    session.transient = session.transient.flatMap(x => {
+      const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true) return [];
+      const v = viewItem({ id: x.id, title: x.title, summary: x.excerpt || '', url: x.url, publishedAt: x.publishedAt }, s, O);
+      if (!v.headline || !v.url || v.retainable || !hostOk(s, v.url)) return [];
+      return [{ ...x, title: v.headline, excerpt: v.excerpt, url: v.url }];
+    });
+  }
+  let cache = null;
+  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${isoDate(now())}`; };
+  function reconcile() {
+    const t = now(), asOf = isoDate(t), key = sig();
+    if (cache && cache.key === key && cache.ok && !cache.dirty) return cache.st;
+    let cfg, user;
+    try { cfg = loadConfig(ctx); user = loadUser(ctx); } catch (e) { failClosed(e.code || 'configuration'); cache = null; return { ok: false, error: e.code || 'configuration-unusable' }; }
+    const O = opts(cfg, asOf), S = byId(cfg), dd = decisionDigest(cfg, user, asOf);
+    try {
+      if (session.sweptKey !== dd) { reconcileStore(ctx, t); session.sweptKey = dd; }
+    } catch (e) { failClosed(e.code || 'store'); cache = null; return { ok: false, error: e.code || 'store-unusable' }; }
+    session.failedClosed = false;
+    reassessTransient(S, user, O);
+    let cur = currentGeneration(ctx);
+    if (cur && cur.id && (cur.caps !== dd || asOf >= cur.validUntil)) { retireGenerations(ctx); cur = null; }
+    const st = { ok: true, cfg, user, O, S, asOf, dd, generation: cur && cur.id ? cur : null };
+    if (!st.generation) scheduleBuild();
+    cache = { key, ok: true, st, dirty: !!st.generation === false };
+    return st;
+  }
+  const invalidate = () => { cache = null; };
+  let buildPromise = null;
+  function scheduleBuild({ force = false } = {}) {
+    if (buildPromise) return buildPromise;
+    if (!force && Date.now() - session.buildFailedAt < 5000) return null;
+    session.building = true;
+    buildPromise = (async () => {
+      try {
+        for (let i = 0; i < 3; i++) { const r = await builder(ctx, { now: now(), clock: now, runner }); if (!r || !r.superseded) break; }
+        session.lastError = null; session.buildFailedAt = 0;
+      } catch (e) { session.lastError = `The site could not be rebuilt (${e.code || 'error'}). Nothing was shown from before the change.`; session.buildFailedAt = Date.now(); logSafe(`build failed: ${e.code || 'error'}`); }
+      finally { session.building = false; buildPromise = null; invalidate(); }
+    })();
+    return buildPromise;
+  }
+  async function doRefresh() {
+    if (session.refreshing) return { status: 'already-refreshing' };
+    session.refreshing = true;
+    try {
+      const r = await refresh(ctx, { transport, now: now() });
+      if (r.superseded) { session.lastError = null; invalidate(); return { status: 'superseded', sources: {} }; }
+      const fetched = new Set(Object.entries(r.sources).filter(([, v]) => v.status === 'ok').map(([k]) => k));
+      session.transient = session.transient.filter(x => !fetched.has(x.source)).concat(r.transient);
+      session.refreshInfo = r.sources; session.lastRefresh = r.at; session.lastError = null; invalidate();
+      if (Object.values(r.sources).some(v => v.status === 'ok') || !currentGeneration(ctx).id) await scheduleBuild({ force: true });   // nothing was read, nothing to rebuild
+      return { status: 'ok', sources: r.sources, transient: r.transient.length };
+    } catch (e) { session.lastError = `The refresh could not finish (${e.code || 'error'}).`; logSafe(`refresh failed: ${e.code || 'error'}`); return { status: 'error', error: session.lastError }; }
+    finally { session.refreshing = false; }
+  }
+
+  // ---- responses ----
+  const send = (res, code, body, type = 'text/html; charset=utf-8', extra = {}) => { res.writeHead(code, { ...SECURITY, 'Content-Type': type, ...extra }); res.end(body); };
+  const json = (res, code, obj) => send(res, code, JSON.stringify(obj), 'application/json; charset=utf-8');
+  const deny = (res, code, why) => json(res, code, { ok: false, error: why });
+
+  // ---- safe reads from the live generation (P1 path safeguards; no links; regular files only) ----
+  function safeFile(genId, urlPath) {
+    let p; try { p = decodeURIComponent(urlPath); } catch { return { bad: true }; }
+    if (p.includes('\0') || p.includes('\\') || p.includes(':')) return { bad: true };
+    const segs = p.split('/').filter((x, i, a) => x !== '' || i === a.length - 1);
+    for (const seg of segs) { if (seg === '..' || seg === '.' || (seg.startsWith('.') && seg !== '') || /[. ]$/.test(seg) || WINDOWS_DEVICE.test(seg) || seg.includes('~')) return { bad: true }; }
+    let rootDir; try { rootDir = ctx.resolveRead(generationDir(ctx, genId)); } catch { return { bad: true }; }
+    const find = rel0 => {
+      const target = join(rootDir, ...rel0.split('/').filter(Boolean));
+      try { refuseUnsafeForm(target, ctx.platform); } catch { return { bad: true }; }
+      let real; try { real = canonicalPath(target, { platform: ctx.platform }); } catch { return { bad: true }; }
+      if (real !== rootDir && !isInside(real, rootDir, ctx.platform)) return { bad: true };
+      try { if (hasLinkBelow(rootDir, target, { platform: ctx.platform })) return { bad: true }; } catch { return { bad: true }; }
+      let st; try { st = lstatSync(target); } catch { return { missing: true, target }; }
+      if (st.isSymbolicLink()) return { bad: true };
+      if (st.isDirectory()) return find(`${rel0.replace(/\/$/, '')}/index.html`);
+      if (!st.isFile() || st.nlink !== 1) return { bad: true };
+      if (!TYPES[extname(target).toLowerCase()]) return { bad: true };   // only the file types a generated site contains
+      return { file: target };
+    };
+    let r = find(p);
+    if (r.missing && !p.endsWith('/') && !extname(p)) r = find(p + '.html');
+    return r;
+  }
+  const readShell = genId => { if (!genId) return null; const r = safeFile(genId, '/404.html'); return r.file ? readFileSync(r.file, 'utf8') : null; };
+
+  function savedMeta(st) {
+    const store = loadStore(ctx), maps = st.generation ? readMaps(ctx, st.generation.id) : null, out = {};
+    for (const b of store.bookmarks) {
+      const key = (maps && b.itemId && maps.groupOf && maps.groupOf[b.itemId]) || b.itemId || b.groupId; if (!key) continue;
+      let host = ''; try { host = new URL(b.url).hostname; } catch { /* keep blank */ }
+      out[key] = { title: b.headline || `Saved link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
+    }
+    return out;
+  }
+  // Map of kept stories' publisher links to ids, so a deliberate click on one can record a read (ids only).
+  function linkMap(st) { const out = {}; for (const i of loadStore(ctx).items) { const s = st.S[i.source]; if (s && safeTarget({ url: i.url, source: i.source }, st)) out[i.url] = i.id; } return out; }
+  const injectMeta = (html, st) => html.replace(/<head[^>]*>/, m => `${m}<meta name="obs-token" content="${token}"><meta name="obs-saved" content="${esc(JSON.stringify(st && st.ok ? savedMeta(st) : {}))}"><meta name="obs-links" content="${esc(JSON.stringify(st && st.ok ? linkMap(st) : {}))}">`);
+
+  // Marks the Saved entry (rail, phone tab bar and menu) as the current page on the Saved page.
+  const markSaved = html => html.replace(/ aria-current="page"/g, '').replace(/(<a [^>]*href="?\/saved\/"?)/g, '$1 aria-current="page"');
+  function shell(st, title, bodyHtml, extraHead = '') {
+    const page = readShell(st && st.generation && st.generation.id);
+    const main = `<main id="main" class="wrap page-pad stack gap22 personal-page"><header class="ph"><div class="hr2"></div><div class="ph-row"><div><span class="kk c-ink3">Observable Personal</span><h1 class="h1p">${esc(title)}</h1></div></div></header><div class="prose">${bodyHtml}</div></main>`;
+    if (page && /<main[\s>][\s\S]*<\/main>/.test(page)) return injectMeta((title === 'Saved stories' ? markSaved : x => x)(page).replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)} · Observable Personal</title>${extraHead}`).replace(/<main[\s>][\s\S]*<\/main>/, () => main), st);
+    return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1">${extraHead}</head><body>${main}</body></html>`, st);
+  }
+  // The page asks the browser to try again by itself (a meta refresh needs no script, and no script can be served while there is no live site).
+  const updatingPage = st => shell(st, 'Updating', '<p class="body-s">Observable Personal is rebuilding after a change to what may be shown. This page refreshes itself.</p>', '<meta http-equiv="refresh" content="3">');
+
+  function sourceChips(s, O) {
+    const cap = capabilities(s, O); const names = { 'read-headlines': 'Reads', 'auto-refresh': 'Refreshes', 'local-retention': 'Keeps', 'show-excerpts': 'Excerpts', categorise: 'Categorises', group: 'Groups', analyse: 'Analyses' };
+    return Object.entries(names).map(([k, n]) => `<span class="meta-s ${cap[k].available ? 'c-grn' : 'c-ink3'}">${esc(n)}: ${cap[k].available ? 'yes' : esc(cap[k].missing.map(m => m.reason).join(', '))}</span>`).join(' · ');
+  }
+  const when = iso => iso ? esc(new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC') : 'never';
+  const statusLine = health => session.refreshing ? 'Refreshing now' : health.lastSuccessfulRefresh ? `Last successful refresh ${when(health.lastSuccessfulRefresh)}` : 'Not refreshed yet';
+
+  function dynamicPage(path, st) {
+    const { cfg, user, O, S } = st; const store = loadStore(ctx), health = loadHealth(ctx);
+    const status = `<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
+    if (path === '/live/') {
+      const rows = session.transient.map(x => `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${esc(S[x.source].name)} · reading only · ${when(x.publishedAt)}</span><a class="hl hD" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${x.excerpt ? `<span class="body-s">${esc(x.excerpt)}</span>` : ''}</div><button type="button" class="toggle" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key: x.id }))}">Save link</button></li>`);
+      const waits = Object.entries(session.refreshInfo).filter(([, v]) => v.status === 'skipped' && v.nextAllowedAt).map(([id, v]) => `${esc((S[id] || {}).name || id)}: not before ${when(v.nextAllowedAt)}`);
+      return shell(st, 'Reading now', `${status}<p class="body-s">These stories come from sources you may read here but not keep. They live in memory only and are gone when this program stops or the permission changes.</p>${rows.length ? `<ul class="stack gap16">${rows.join('')}</ul>` : `<p class="body-s">Nothing to read right now. Use Refresh to fetch the sources.${waits.length ? ` Each source has a minimum retrieval interval (${waits.join('; ')}).` : ''}</p>`}`);
+    }
+    if (path === '/saved/') {
+      // The one Saved list: the server-side bookmark store, nothing from the browser. A bookmark keeps the link and the person's own note; the
+      // publisher's wording appears only while it may be kept, and the entry stays usable (link, note, removal) when it has expired.
+      const rows = store.bookmarks.slice().reverse().map(b => {
+        const key = b.itemId || b.groupId; if (!key) return '';
+        let host = ''; try { host = new URL(b.url).hostname; } catch { /* blank */ }
+        const src = (S[b.source] || {}).name || b.source, title = b.headline || `Saved link (${host})`;
+        return `<li class="saved-row" data-saved-entry="${esc(key)}"><div class="stack gap2"><span class="kk-s c-ink3">${esc(src)}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : '<span class="meta-s">The publisher\'s wording is no longer kept here. The link and your note are.</span>'}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}">Remove</button></li>`;
+      }).filter(Boolean);
+      return shell(st, 'Saved stories', rows.length
+        ? `<p class="body-s">Kept by Observable Personal on this computer, never in the browser. <span data-saved-total>${rows.length}</span> saved.</p><ul class="stack gap16" data-saved-page>${rows.join('')}</ul>`
+        : '<p class="body-s" data-saved-empty>Nothing saved yet. Use the bookmark on any story to keep its link here.</p><p class="body-s"><a class="hl" href="/">Back to the front page</a></p>');
+    }
+    if (path === '/history/') {
+      const byItem = new Map(store.items.map(i => [i.id, i]));
+      const rows = user.history.slice().reverse().map(h => { const it = byItem.get(h.id); return `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${esc(S[h.source] ? S[h.source].name : h.source)} · ${when(h.at)}</span><span class="hl hD">${esc(it ? it.headline : 'Story no longer kept')}</span></div></li>`; });
+      return shell(st, 'Reading history', `<p class="body-s">Only the story's identity and the time are recorded here, never the publisher's wording.</p>${rows.length ? `<p><button type="button" class="toggle" data-api="/api/history/clear" data-body="{}">Clear reading history</button></p><ul class="stack gap16">${rows.join('')}</ul>` : '<p class="body-s">Nothing read yet. Opening a story from Observable Personal records it here.</p>'}`);
+    }
+    if (path === '/subscriptions/') {
+      const rows = cfg.sources.map(s => { const on = user.subscriptions[s.id] === true; return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span>${sourceChips(s, O)}</span></div><div class="row gap16"><button type="button" class="toggle" aria-pressed="${on}" data-api="/api/subscribe" data-body="${esc(JSON.stringify({ sourceId: s.id, on: !on }))}">${on ? 'Subscribed' : 'Subscribe'}</button><button type="button" class="toggle" data-api="/api/delete-source" data-body="${esc(JSON.stringify({ sourceId: s.id }))}">Delete kept stories</button></div></li>`; });
+      const feeds = user.customFeeds.map(f => `<li class="body-s">${esc(f.url)}: requested ${when(f.addedAt)}, pending. Nothing is fetched from it in this version.</li>`);
+      return shell(st, 'Subscriptions', `<ul class="stack gap16">${rows.join('')}</ul><h2 class="hl hC">Add a feed address</h2><p class="body-s">An address you add is only written down, as pending. Nothing is requested, and it gains no permission until its terms have been assessed.</p><form class="row gap16" data-custom-feed><label class="gh" for="cf">Feed address</label><input id="cf" name="url" type="url" placeholder="https://" required><button class="btnk" type="submit">Add</button></form><ul class="stack gap8">${feeds.join('')}</ul><p><button type="button" class="toggle" data-api="/api/delete-retained" data-body="{}">Delete all kept stories</button></p>`);
+    }
+    if (path === '/sources/') {
+      const rows = cfg.sources.map(s => {
+        const h = health.sources[s.id] || {}, sub = user.subscriptions[s.id] === true, ri = session.refreshInfo[s.id] || {};
+        let state;
+        if (!sub) state = 'Not subscribed.';
+        else if (h.error) state = `Could not be read at the last attempt (${esc(h.error)}). Your kept stories are unchanged; it is tried again at the next refresh${h.lastAttemptMs ? '' : ''}.`;
+        else if (ri.status === 'skipped') state = `Skipped: ${esc(ri.reason)}. Next allowed ${when(ri.nextAllowedAt)}.`;
+        else if (ri.status === 'unavailable') state = `Not refreshed: ${esc(ri.reason)}.`;
+        else state = h.lastOk ? `Working. Last read ${when(h.lastOk)}.` : 'Not read yet.';
+        return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span class="meta">${state}</span><span>${sourceChips(s, O)}</span></div></li>`;
+      });
+      return shell(st, 'Sources and health', `${status}<ul class="stack gap16">${rows.join('')}</ul>`);
+    }
+    return null;
+  }
+
+  // The item behind an id: a kept item, a reading-only item in memory, or a bookmark (whose wording may have expired but whose URL is the person's).
+  function itemFor(id, st) {
+    const rec = loadStore(ctx).items.find(i => i.id === id);
+    if (rec) return { id: rec.id, title: rec.headline, url: rec.url, source: rec.source };
+    const t = session.transient.find(x => x.id === id); if (t) return { id: t.id, title: null, url: t.url, source: t.source };
+    const b = loadStore(ctx).bookmarks.find(x => x.itemId === id || x.groupId === id); if (b) return { id: b.itemId || id, title: null, url: b.url, source: b.source };
+    return null;
+  }
+  const safeTarget = (it, st) => { const s = it && st.S[it.source]; try { const x = new URL(it.url); return !!s && x.protocol === 'https:' && !x.username && !x.password && hostOk(s, x.href) ? x.href : null; } catch { return null; } };
+  const keyToItem = (key, st) => { const maps = st.generation ? readMaps(ctx, st.generation.id) : null; const lead = maps && maps.leadOf && maps.leadOf[key]; return itemFor(lead || key, st); };
+  const recordRead = (st, it) => { st.user.history.push({ id: it.id, source: it.source, at: new Date(now()).toISOString() }); st.user.history = st.user.history.slice(-500); saveUser(ctx, st.user); invalidate(); };
+
+  async function api(req, res, path, body, st) {
+    const { cfg, user, O, S } = st;
+    switch (path) {
+      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, refreshing: session.refreshing, building: session.building, lastSuccessfulRefresh: h.lastSuccessfulRefresh, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
+      case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
+      case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
+      case '/api/subscribe': return withLock(ctx, 'state', async () => {
+        if (!S[body.sourceId] || typeof body.on !== 'boolean') return deny(res, 400, 'bad-request');
+        const u = loadUser(ctx); u.subscriptions[body.sourceId] = body.on; u.epoch = (u.epoch || 0) + 1; saveUser(ctx, u); invalidate(); reconcile(); return json(res, 200, { ok: true });
+      });
+      case '/api/bookmark': return withLock(ctx, 'state', async () => {
+        const store = loadStore(ctx);
+        if (typeof body.key !== 'string') return deny(res, 400, 'bad-request');
+        if (body.remove) {
+          const maps = st.generation ? readMaps(ctx, st.generation.id) : null, lead = maps && maps.leadOf && maps.leadOf[body.key];
+          store.bookmarks = store.bookmarks.filter(b => ![body.key, lead].filter(Boolean).includes(b.itemId) && b.groupId !== body.key);
+          persistStore(ctx, store, cfg, O); invalidate(); return json(res, 200, { ok: true });
+        }
+        const it = keyToItem(body.key, st); if (!it) return deny(res, 404, 'unknown-item');
+        const note = typeof body.note === 'string' ? body.note.slice(0, 500) : '', tags = Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string').slice(0, 10).map(t => t.slice(0, 40)) : [];
+        try { bookmark(store, it, S, { note, tags, groupId: body.key !== it.id ? body.key : null }, O); } catch (e) { return deny(res, 400, e.code || 'refused'); }
+        persistStore(ctx, store, cfg, O); invalidate(); return json(res, 200, { ok: true });
+      });
+      case '/api/opened': return withLock(ctx, 'state', async () => {   // a click on an article link in a generated page: record the read
+        const target = typeof body.key === 'string' ? keyToItem(body.key, st) : null;
+        if (target && safeTarget(target, st)) recordRead(st, target);
+        return json(res, 200, { ok: !!target });
+      });
+      case '/api/history/clear': return withLock(ctx, 'state', async () => { const u = loadUser(ctx); u.history = []; saveUser(ctx, u); invalidate(); return json(res, 200, { ok: true }); });
+      case '/api/delete-source': return withLock(ctx, 'state', async () => {
+        if (!S[body.sourceId]) return deny(res, 400, 'bad-request');
+        const store = loadStore(ctx); deleteSource(store, body.sourceId); persistStore(ctx, store, cfg, O);
+        const u = loadUser(ctx); u.epoch = (u.epoch || 0) + 1; saveUser(ctx, u);
+        session.transient = session.transient.filter(x => x.source !== body.sourceId); retireGenerations(ctx); invalidate(); scheduleBuild({ force: true }); return json(res, 200, { ok: true });
+      });
+      case '/api/delete-retained': return withLock(ctx, 'state', async () => {
+        const store = loadStore(ctx); for (const s of cfg.sources) deleteSource(store, s.id); persistStore(ctx, store, cfg, O);
+        const u = loadUser(ctx); u.epoch = (u.epoch || 0) + 1; saveUser(ctx, u);
+        session.transient = []; retireGenerations(ctx); invalidate(); scheduleBuild({ force: true }); return json(res, 200, { ok: true });
+      });
+      case '/api/custom-feed': return withLock(ctx, 'state', async () => {
+        const url = typeof body.url === 'string' ? body.url.trim() : ''; let ok = false; try { const x = new URL(url); ok = x.protocol === 'https:' && !x.username && !x.password && url.length <= 300; } catch { /* invalid */ }
+        if (!ok) return deny(res, 400, 'not-an-https-address');
+        const u = loadUser(ctx); if (!u.customFeeds.some(f => f.url === url)) u.customFeeds.push({ url, addedAt: new Date(now()).toISOString(), status: 'pending' });
+        saveUser(ctx, u); invalidate(); return json(res, 200, { ok: true, status: 'pending-not-fetched' });
+      });
+      case '/api/stop': json(res, 200, { ok: true }); setTimeout(() => (onStop ? onStop() : server.close()), 20); return;
+      default: return deny(res, 404, 'not-found');
+    }
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const host = String(req.headers.host || '').toLowerCase();
+      if (!allowedHosts().has(host)) return deny(res, 421, 'bad-host');
+      const origin = req.headers.origin; if (origin !== undefined && !allowedOrigins().has(origin)) return deny(res, 403, 'bad-origin');
+      const sfs = req.headers['sec-fetch-site']; if (sfs !== undefined && !['same-origin', 'none'].includes(sfs)) return deny(res, 403, 'cross-site');
+      if (!['GET', 'HEAD', 'POST'].includes(req.method)) return deny(res, 405, 'method');
+      const u = new URL(req.url, `http://${host}`); const path = u.pathname;
+      const st = reconcile();
+      if (!st.ok) return send(res, 503, shell(null, 'Configuration problem', `<p class="body-s">The permission configuration cannot be used (${esc(st.error)}). Nothing is shown until it is fixed; nothing from before is shown once it is.</p>`));
+      if (req.method === 'POST') {
+        const t = Buffer.from(String(req.headers['x-obs-token'] || '')), tk = Buffer.from(token);
+        if (t.length !== tk.length || !timingSafeEqual(t, tk)) return deny(res, 403, 'token');
+        if (!String(req.headers['content-type'] || '').startsWith('application/json')) return deny(res, 415, 'content-type');
+        const chunks = []; let n = 0;
+        for await (const c of req) { n += c.length; if (n > MAX_BODY) return deny(res, 413, 'too-large'); chunks.push(c); }
+        let body = {}; try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { return deny(res, 400, 'bad-json'); }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return deny(res, 400, 'bad-json');
+        if (!path.startsWith('/api/')) return deny(res, 404, 'not-found');
+        return await api(req, res, path, body, st);
+      }
+      if (path.startsWith('/api/')) { if (!['/api/state', '/api/bookmarks'].includes(path)) return deny(res, 404, 'not-found'); return await api(req, res, path, {}, st); }
+      if (path === '/bookmarks/') { res.writeHead(302, { ...SECURITY, Location: '/saved/' }); return res.end(); }
+      if (path.startsWith('/go/')) {
+        let id; try { id = decodeURIComponent(path.slice(4)); } catch { return deny(res, 400, 'bad-path'); }
+        const it = keyToItem(id, st), target = it && safeTarget(it, st);
+        if (!target) return send(res, 404, shell(st, 'Not found', '<p class="body-s">That story is no longer available here.</p>'));
+        // Only a deliberate, user-initiated navigation records a read: never HEAD, a prefetch or prerender, or a script/resource request.
+        const h = req.headers, purpose = `${h.purpose || ''} ${h['sec-purpose'] || ''}`.toLowerCase();
+        const deliberate = req.method === 'GET' && h['sec-fetch-mode'] === 'navigate' && h['sec-fetch-dest'] === 'document' && h['sec-fetch-user'] === '?1' && !/prefetch|prerender/.test(purpose);
+        if (deliberate) await withLock(ctx, 'state', async () => recordRead({ ...st, user: loadUser(ctx) }, it));
+        // A fictional preview's publishers use reserved names (.example and similar) that can never resolve. Rather than send the browser to a
+        // page that does not exist, say so here; the read has been recorded exactly as for a real destination.
+        if (isReservedHost(new URL(target).hostname)) {
+          const name = (st.S[it.source] || {}).name || 'the publisher', host = new URL(target).hostname;
+          return send(res, 200, shell(st, 'Fictional destination', `<p class="body-s" role="status">This is a fictional preview. <strong>${esc(name)}</strong> is an invented publisher, so there is no article at <span class="code">${esc(host)}</span>. With a real source this link would open the publisher's own article.</p><p class="body-s">The open was recorded in your reading history, as it would be for a real story.</p><p class="row gap16"><a class="btnk" href="/history/">Reading history</a><a class="hl" href="/saved/">Saved stories</a><a class="hl" href="/">Front page</a></p>`));
+        }
+        res.writeHead(302, { ...SECURITY, Location: target }); return res.end();
+      }
+      const dyn = ['/live/', '/saved/', '/history/', '/subscriptions/', '/sources/'].includes(path) ? dynamicPage(path, st) : null;
+      if (dyn) return send(res, 200, dyn);
+      if (!st.generation) {
+        // a script, style or image asked for while rebuilding must not receive a web page (the browser would report a type error)
+        if (/\.(?!html?$)[a-z0-9]{2,5}$/i.test(path)) return send(res, 503, 'Updating', 'text/plain; charset=utf-8', { 'Retry-After': '3' });
+        return send(res, 503, updatingPage(st), 'text/html; charset=utf-8', { 'Retry-After': '3' });
+      }
+      const r = safeFile(st.generation.id, path);
+      if (r.bad) return deny(res, 400, 'bad-path');
+      if (!r.file) { const nf = safeFile(st.generation.id, '/404.html'); return send(res, 404, nf.file ? injectMeta(readFileSync(nf.file, 'utf8'), st) : '<!doctype html><title>Not found</title><p>Not found.</p>'); }
+      const type = TYPES[extname(r.file).toLowerCase()] || 'application/octet-stream';
+      let body = readFileSync(r.file);
+      if (type.startsWith('text/html')) body = Buffer.from(injectMeta(body.toString('utf8'), st));
+      res.writeHead(200, { ...SECURITY, 'Content-Type': type, 'Content-Length': body.length }); res.end(req.method === 'HEAD' ? undefined : body);
+    } catch (e) { logSafe(`request error: ${(e && e.code) || 'error'}`); if (!res.headersSent) deny(res, 500, 'internal'); else res.end(); }
+  });
+  await new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', ok); });
+  boundPort = server.address().port;
+  if (autoStart) (async () => { await doRefresh(); })();
+  return {
+    port: boundPort, url: `http://127.0.0.1:${boundPort}`, token, instance, session,
+    refresh: doRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
+    idle: async () => { while (session.refreshing || buildPromise) await (buildPromise || new Promise(r => setTimeout(r, 10))); },
+    close: () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()); }),
+  };
+}

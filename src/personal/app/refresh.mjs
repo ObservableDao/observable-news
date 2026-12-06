@@ -1,0 +1,91 @@
+// P3 refresh: fetch (through the injected transport only), validate with the shared collector, then decide EVERY item against the CURRENT
+// permissions. Retainable items go to the persisted store through the P2 guards; transient-only items are returned to the caller and are never
+// written anywhere. A source that fails leaves the store as it was; nothing is restored from an earlier run. Permission changes are applied
+// first (sweep), so a withdrawn or expired item cannot survive a refresh, and a failed refresh cannot bring one back.
+import { collect, emptyState } from '../../ingest/collect.mjs';
+import { NO_ITEM_POLICY } from '../../ingest/item-policy.mjs';
+import { loadSignals } from '../../ingest/revisions.mjs';
+import { NO_HOLDS } from '../../sources/holds.mjs';
+import { admit, sweep, guardPersist } from '../retention.mjs';
+import { viewItem, featureStatus } from '../permissions.mjs';
+import { derivedRegister, opts } from './register.mjs';
+import { decisionDigest } from './decision.mjs';
+import { atomicWrite, loadConfig, loadStore, loadUser, loadHealth, rel, withLock } from './home.mjs';
+
+export const NO_SIGNALS = loadSignals({ version: 1, sources: {} });
+export const isoDate = ms => new Date(ms).toISOString().slice(0, 10);
+const byId = cfg => Object.fromEntries(cfg.sources.map(s => [s.id, s]));
+
+// Persist the store only after every persistent artefact in it has passed the guards for the current permissions.
+export function persistStore(ctx, store, cfg, O) {
+  const S = byId(cfg);
+  guardPersist('snapshot', store.items, S, O);
+  guardPersist('search-index', store.searchIndex, S, O, store);
+  guardPersist('news-state', { itemIds: store.items.map(i => i.id) }, S, O, store);
+  store.snapshots = [];   // generations are tracked by build/current.json; the store keeps no snapshot history
+  atomicWrite(ctx, rel.store, store);
+}
+
+// Apply the permissions as they stand on `now` to everything retained, and persist. Returns the sweep report.
+export function reconcileStore(ctx, now = Date.now()) {
+  const cfg = loadConfig(ctx), store = loadStore(ctx), O = opts(cfg, isoDate(now));
+  const rep = sweep(store, byId(cfg), O);
+  persistStore(ctx, store, cfg, O);
+  return rep;
+}
+
+// `force` asks for an update now; it can never override a source's minimum retrieval interval (a mandatory publisher condition).
+export async function refresh(ctx, { transport, now = Date.now() } = {}) {
+  if (!transport || typeof transport.get !== 'function') throw new Error('refresh needs an injected transport (P3 allows only fictional fixtures)');
+  return withLock(ctx, 'refresh', async () => {
+    // Phase 1: decide from the current configuration, fetch and collect. Nothing is written. The decisions used are remembered as a digest.
+    const asOf = isoDate(now), cfg = loadConfig(ctx), user = loadUser(ctx), health0 = loadHealth(ctx);
+    const D0 = decisionDigest(cfg, user, asOf);
+    const O = opts(cfg, asOf), S = byId(cfg);
+    const result = { at: new Date(now).toISOString(), sources: {}, transient: [] };
+    const subscribed = cfg.sources.filter(s => user.subscriptions[s.id] === true);
+    const canFetch = new Set();
+    for (const s of subscribed) {
+      const st = featureStatus(s, 'auto-refresh', O);
+      if (!st.available) { result.sources[s.id] = { status: 'unavailable', reason: st.missing.map(m => `${m.purpose}: ${m.reason}`).join('; ') }; continue; }
+      const last = health0.sources[s.id] && health0.sources[s.id].lastAttemptMs;
+      const gap = ((s.scope && s.scope.minRefreshMinutes) || 0) * 60_000;
+      if (last && now - last < gap) { result.sources[s.id] = { status: 'skipped', reason: 'minimum retrieval interval not yet reached', nextAllowedAt: new Date(last + gap).toISOString() }; continue; }
+      canFetch.add(s.id);
+    }
+    const register = derivedRegister(cfg, asOf, canFetch);
+    const scratch = emptyState(ctx.stamp());   // never persisted: the store is the only retained record
+    const r = await collect({ register, state: scratch, fetchSource: async src => transport.get(src.feeds[0].url), now, itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
+    // Phase 2: commit, under the state lock, only if the decisions are still the ones the content was produced under. Otherwise nothing is
+    // written and the person's later change (a withdrawal, a deletion, a subscription change) stands.
+    return withLock(ctx, 'state', async () => {
+      const cfg2 = loadConfig(ctx), user2 = loadUser(ctx);
+      if (decisionDigest(cfg2, user2, asOf) !== D0) return { superseded: true, at: result.at, sources: {}, transient: [] };
+      const store = loadStore(ctx), health = loadHealth(ctx);
+      result.swept = sweep(store, S, O);
+      const perSource = {};
+      for (const it of Object.values(r.state.items)) {
+        const s = S[it.sourceId]; if (!s || !it.title || !canFetch.has(s.id)) continue;
+        const item = { id: it.id, title: it.title, summary: it.excerpt || '', url: it.url, publishedAt: it.publishedAt };
+        const v = viewItem(item, s, O);
+        const c = perSource[s.id] = perSource[s.id] || { fetched: 0, stored: 0, transient: 0 };
+        c.fetched++;
+        if (v.retainable) { const a = admit(store, item, s, O); if (a.stored) c.stored++; }
+        else if (v.headline) { c.transient++; result.transient.push({ id: it.id, source: s.id, title: v.headline, excerpt: v.excerpt, url: v.url, publishedAt: it.publishedAt }); }
+      }
+      for (const id of canFetch) {
+        const meta = r.state.sources[id] || {};
+        const ok = meta.health === 'ok';
+        const prev = health.sources[id] || {};
+        health.sources[id] = { lastAttemptMs: now, lastAttempt: result.at, lastOk: ok ? result.at : prev.lastOk || null, error: ok ? null : (meta.lastError || 'no response'), failStreak: meta.failStreak || 0 };
+        result.sources[id] = ok ? { status: 'ok', ...(perSource[id] || { fetched: 0, stored: 0, transient: 0 }) } : { status: 'error', reason: meta.lastError || 'no response' };
+      }
+      persistStore(ctx, store, cfg2, O);
+      if ([...canFetch].some(id => result.sources[id].status === 'ok')) health.lastSuccessfulRefresh = result.at;
+      atomicWrite(ctx, rel.health, health);
+      result.quarantine = r.state.quarantine;
+      result.digest = D0;
+      return result;
+    });
+  });
+}

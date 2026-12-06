@@ -51,12 +51,17 @@ test('positive control: the lint rejects an unquoted value containing ": " (inva
 });
 
 test('only CI, the read-only benchmark, the read-only site build and the read-only Windows isolation job are active; nothing uses the old state file or shared release', () => {
-  assert.deepEqual(readdirSync(join(repo, '.github/workflows')).sort(), ['benchmark.yml', 'ci.yml', 'isolation-windows.yml', 'site.yml']);
+  assert.deepEqual(readdirSync(join(repo, '.github/workflows')).sort(), ['benchmark.yml', 'ci.yml', 'isolation-windows.yml', 'personal.yml', 'site.yml']);
   const win = readFileSync(join(repo, '.github/workflows/isolation-windows.yml'), 'utf8');
   assert.ok(!/secrets\./.test(win), 'windows isolation job uses no secrets');
   assert.ok(!/:\s*write\b/.test(win), 'windows isolation job has no write permission');
   assert.ok(!/^\s*schedule:/m.test(win), 'windows isolation job has no schedule');
   assert.ok(!/wrangler|cloudflare/i.test(win), 'windows isolation job does not deploy');
+  const pers = readFileSync(join(repo, '.github/workflows/personal.yml'), 'utf8');
+  assert.ok(!/secrets\./.test(pers), 'personal build job uses no secrets');
+  assert.ok(!/:\s*write\b/.test(pers), 'personal build job has no write permission');
+  assert.ok(!/^\s*schedule:/m.test(pers), 'personal build job has no schedule');
+  assert.ok(!/wrangler|cloudflare/i.test(pers), 'personal build job does not deploy');
   const site = readFileSync(join(repo, '.github/workflows/site.yml'), 'utf8');
   assert.ok(!/secrets\./.test(site), 'site build uses no secrets');
   assert.ok(!/:\s*write\b/.test(site), 'site build has no write permission');

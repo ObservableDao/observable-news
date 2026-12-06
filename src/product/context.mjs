@@ -39,7 +39,7 @@ function readMarker(home) {
 
 // Create a Personal home (an empty directory plus the marker). `harness: true` is for the test harness only: it records that the home
 // was made by a test in a temporary directory, which is the only kind of home Personal tooling will open in CI.
-export function initPersonalHome(home, { repoRoot = REPO_ROOT, harness = false, platform = process.platform, allowSynced = false } = {}) {
+export function initPersonalHome(home, { repoRoot = REPO_ROOT, harness = false, preview = false, platform = process.platform, allowSynced = false } = {}) {
   const real = checkHomeLocation(home, { repoRoot, platform, allowSynced });
   if (harness && !isInside(real, canonicalPath(tmpdir(), { platform }), platform)) throw new ContextRefused('harness-home-not-temporary');
   // An existing directory that already holds anything is not adopted: a home starts empty (or absent).
@@ -48,7 +48,7 @@ export function initPersonalHome(home, { repoRoot = REPO_ROOT, harness = false, 
   mkdirSync(real, { recursive: true });
   const marker = nodePath.join(real, HOME_MARKER);
   if (readMarker(real)) throw new ContextRefused('home-already-initialised');
-  writeFileSync(marker, JSON.stringify({ product: 'personal', homeId: randomBytes(12).toString('hex'), harness: !!harness, createdWith: 'p1' }, null, 1) + '\n', { flag: 'wx', mode: 0o600 });
+  writeFileSync(marker, JSON.stringify({ product: 'personal', homeId: randomBytes(12).toString('hex'), harness: !!harness, ...(preview ? { preview: true } : {}), createdWith: preview ? 'p3-preview' : 'p1' }, null, 1) + '\n', { flag: 'wx', mode: 0o600 });
   return real;
 }
 
@@ -91,6 +91,8 @@ export function createProductContext({ product = 'public', home, repoRoot = REPO
   };
   return Object.freeze({
     product, repoRoot: repo, home: real, homeId, platform,
+    // A fictional preview home (made with `preview: true`) may hold the fictional preview configuration; a real home never may.
+    fictionalPreview: marker.preview === true,
     stamp: () => ({ product: 'personal', homeId }),
     // The one way a Personal tool turns a path into a place it may write.
     resolveWrite: writeRefuse,
