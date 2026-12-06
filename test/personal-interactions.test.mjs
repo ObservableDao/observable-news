@@ -154,7 +154,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
         await p.context().close();
       }
     });
-    assert.deepEqual(page.__errors, [], 'no page or console errors during the interactions');
-  } finally { if (browser) await browser.close(); await s.close(); writeFileSync(join(REPORT, 'personal-interactions.json'), JSON.stringify({ done, failures, external }, null, 1)); console.log(done.join('\n')); }
+    if (page.__errors.length) failures.push('page errors: ' + [...new Set(page.__errors)].join(' ; ').slice(0, 600));
+  } finally { if (browser) await browser.close(); await s.close(); writeFileSync(join(REPORT, 'personal-interactions.json'), JSON.stringify({ done, failures, external }, null, 1)); console.log(done.join('\n')); for (const f of failures) console.log('FAILED> ' + f.replace(/\n/g, ' | ')); }
   assert.deepEqual(failures, [], failures.join('\n'));
 });

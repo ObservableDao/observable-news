@@ -294,7 +294,11 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       }
       const dyn = ['/live/', '/history/', '/subscriptions/', '/sources/'].includes(path) ? dynamicPage(path, st) : null;
       if (dyn) return send(res, 200, dyn);
-      if (!st.generation) return send(res, 503, updatingPage(st), 'text/html; charset=utf-8', { 'Retry-After': '3' });
+      if (!st.generation) {
+        // a script, style or image asked for while rebuilding must not receive a web page (the browser would report a type error)
+        if (/\.(?!html?$)[a-z0-9]{2,5}$/i.test(path)) return send(res, 503, 'Updating', 'text/plain; charset=utf-8', { 'Retry-After': '3' });
+        return send(res, 503, updatingPage(st), 'text/html; charset=utf-8', { 'Retry-After': '3' });
+      }
       const r = safeFile(st.generation.id, path);
       if (r.bad) return deny(res, 400, 'bad-path');
       if (!r.file) { const nf = safeFile(st.generation.id, '/404.html'); return send(res, 404, nf.file ? injectMeta(readFileSync(nf.file, 'utf8'), st) : '<!doctype html><title>Not found</title><p>Not found.</p>'); }
