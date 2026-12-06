@@ -78,6 +78,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     // Save a story on the front page, then reach Saved by clicking the real navigation control (never by typing the address), reload, open the
     // article, and remove it. `how` picks the control; the checks after arriving are the same on every route.
     const savedJourney = async (p, how) => {
+      await until(() => loadStore(ctx).bookmarks.length === 0, 'an empty saved list before the journey');
       await go(p, '/'); const btn = p.locator('button[data-save]').first(); const key = await btn.getAttribute('data-save');
       await btn.click(); await until(() => btn.getAttribute('aria-pressed').then(v => v === 'true'), 'button pressed');
       await until(() => loadStore(ctx).bookmarks.length === 1, 'the bookmark in the server store');
@@ -90,7 +91,9 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await p.waitForLoadState('load');
       assert.equal((await p.locator('h1').first().innerText()).trim(), 'Saved stories', `${how}: the Saved page`);
       const entry = p.locator('[data-saved-entry]'); assert.equal(await entry.count(), 1, `${how}: exactly the saved story is listed`);
-      assert.match(await entry.first().innerText(), /Sample[\s\S]*Sample:/, `${how}: publisher attribution and headline`);
+      const saved = loadStore(ctx).bookmarks[0], shown = await entry.first().innerText(), srcLine = (await entry.first().locator('.kk-s').first().innerText()).trim(), linkText = (await entry.first().locator('a.hl').first().innerText()).trim();
+      assert.ok(srcLine.length > 0 && srcLine !== saved.source, `${how}: the publisher is named, not shown as an id (${JSON.stringify(shown)})`);
+      assert.equal(linkText, saved.headline || `Saved link (${new URL(saved.url).hostname})`, `${how}: the saved headline is the link text (${JSON.stringify(shown)})`);
       assert.equal(await p.locator('a[aria-current="page"][href="/saved/"]').count() > 0, true, `${how}: Saved is marked as the current page`);
       assert.deepEqual([...new Set(await p.locator('[data-saved-count]').evaluateAll(els => els.map(e => e.textContent.trim())))], ['1'], `${how}: every saved count agrees`);
       await p.reload({ waitUntil: 'load' }); assert.equal(await p.locator('[data-saved-entry]').count(), 1, `${how}: still listed after a reload`);
