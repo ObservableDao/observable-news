@@ -232,10 +232,10 @@ test('P3-10 subscriptions, history, deletion and custom feeds behave, and a cust
     assert.equal(tr.requests.length, n, 'no request was made'); assert.equal(loadUser(ctx).customFeeds.length, 1);
     const item = loadStore(ctx).items[0];
     // only a deliberate navigation records a read: not a script request, a HEAD, a prefetch or a prerender
-    for (const h of [{}, { 'sec-fetch-mode': 'cors' }, { ...NAV, purpose: 'prefetch' }, { ...NAV, 'sec-purpose': 'prefetch;prerender' }, { ...NAV, 'sec-fetch-dest': 'empty' }]) assert.equal((await req(s, { path: `/go/${item.id}`, headers: h })).status, 302);
-    assert.equal((await req(s, { method: 'HEAD', path: `/go/${item.id}`, headers: NAV })).status, 302);
+    for (const h of [{}, { 'sec-fetch-mode': 'cors' }, { ...NAV, purpose: 'prefetch' }, { ...NAV, 'sec-purpose': 'prefetch;prerender' }, { ...NAV, 'sec-fetch-dest': 'empty' }]) assert.equal((await req(s, { path: `/go/${item.id}`, headers: h })).status, 200);
+    assert.equal((await req(s, { method: 'HEAD', path: `/go/${item.id}`, headers: NAV })).status, 200);
     assert.equal(loadUser(ctx).history.length, 0, 'none of those recorded a read');
-    const go = await req(s, { path: `/go/${item.id}`, headers: NAV }); assert.equal(go.status, 302); assert.match(go.headers.location, /^https:\/\/sample-[a-z-]+\.example\//);
+    const go = await req(s, { path: `/go/${item.id}`, headers: NAV }); assert.equal(go.status, 200); assert.ok(!go.headers.location, 'a fictional destination is not a redirect to a page that does not exist'); assert.match(go.text, /Fictional destination/); assert.match(go.text, /no article at/); assert.ok(!go.text.includes(item.headline), 'the page carries no publisher wording');
     assert.equal(loadUser(ctx).history.length, 1); assert.ok(!JSON.stringify(loadUser(ctx)).includes(item.headline), 'history holds no publisher wording');
     assert.match((await req(s, { path: '/history/' })).text, new RegExp(item.headline.slice(0, 15)));
     await post(s, '/api/history/clear', {}); assert.equal(loadUser(ctx).history.length, 0);
@@ -244,7 +244,7 @@ test('P3-10 subscriptions, history, deletion and custom feeds behave, and a cust
     await post(s, '/api/delete-source', { sourceId: item.source }); assert.ok(!loadStore(ctx).items.some(i => i.source === item.source));
     await post(s, '/api/delete-retained', {}); assert.equal(loadStore(ctx).items.length, 0);
     for (const p of ['/sources/', '/subscriptions/', '/history/', '/live/']) assert.equal((await req(s, { path: p })).status, 200, p);
-    assert.equal((await req(s, { path: '/bookmarks/' })).status, 302, 'one Saved system: the old Bookmarks page redirects');
+    assert.equal((await req(s, { path: '/bookmarks/' })).status, 302, 'one Saved system: the old Bookmarks page redirects'); assert.equal((await req(s, { path: '/bookmarks/' })).headers.location, '/saved/');
   } finally { await s.close(); }
 });
 
@@ -324,7 +324,7 @@ test('P3-15 transient reading is re-decided on what is permitted now: excerpt sc
     assert.match(live, /Fictional survey spacecraft/, 'basic reading continues'); assert.doesNotMatch(live, /The probe entered/, 'the excerpt goes at once');
     editConfig(ctx, (c, get) => { get('sample-excerpt-friendly').scope.linkHosts = ['elsewhere.example']; });
     live = (await req(s, { path: '/live/' })).text; assert.doesNotMatch(live, /Fictional survey spacecraft/, 'links outside the permitted hosts are not shown');
-    assert.equal((await req(s, { path: '/go/' + loadStore(ctx).items[0].id, headers: NAV })).status, 302);
+    assert.equal((await req(s, { path: '/go/' + loadStore(ctx).items[0].id, headers: NAV })).status, 200);
     await s.rebuild(); await settle(s);
     for (const t of ['Fictional survey spacecraft', 'The probe entered', 'harbour authority', 'Fictional retailer reports', 'Invented chatbot maker']) { assert.deepEqual(scan(ctx, t), [], `${t} is in no file`); assert.ok(!logs.join('\n').includes(t), 'nor in any log'); }
   } finally { await s.close(); }
@@ -435,12 +435,12 @@ test('P3-20 one Saved system: saves, counts, removal and article links work agai
     assert.deepEqual(Object.keys(meta), [gkey]); assert.match(meta[gkey].href, /^\/go\//);
     assert.ok(JSON.parse(page.match(/name="obs-links" content="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'))[keeper.url] === keeper.id, 'article links of kept stories are mapped to ids for read tracking');
     assert.deepEqual((JSON.parse((await req(s, { path: '/api/bookmarks' })).text)).saved[gkey].href, meta[gkey].href);
-    assert.equal((await req(s, { path: meta[gkey].href })).status, 302);
+    assert.equal((await req(s, { path: meta[gkey].href })).status, 200);
     // the wording expires; the bookmark remains with its URL and the person's note, and still opens
     t = NOW + 9 * 86400_000; await req(s, { path: '/api/state' });
     const b = loadStore(ctx).bookmarks[0]; assert.ok(b && !b.headline && b.url && b.note === 'n');
     const after = JSON.parse((await req(s, { path: '/api/bookmarks' })).text).saved; const [k] = Object.keys(after); assert.match(after[k].title, /^Saved link \(sample-local-keeper\.example\)/);
-    const go = await req(s, { path: `/go/${encodeURIComponent(k)}`, headers: NAV }); assert.equal(go.status, 302); assert.equal(go.headers.location, b.url);
+    const go = await req(s, { path: `/go/${encodeURIComponent(k)}`, headers: NAV }); assert.equal(go.status, 200); assert.match(go.text, /sample-local-keeper\.example/); assert.match(go.text, /Fictional destination/);
     assert.equal((await post(s, '/api/bookmark', { key: k, remove: true })).status, 200); assert.equal(loadStore(ctx).bookmarks.length, 0);
     // a recorded read for a link click
     assert.equal((await post(s, '/api/opened', { key: gkey })).status, 200);
@@ -516,4 +516,35 @@ test('P3-23 preview commands: a real Personal home is refused; stop never signal
     assert.ok(!existsSync(join(prev, 'state', 'server.json')), 'the record is removed on shutdown');
     assert.equal(cli(['clean', '--home', prev]).status, 0); assert.ok(!existsSync(prev));
   } finally { child.kill(); }
+});
+
+test('P3-24 the Saved page lists the server-side bookmarks with attribution, links and removal, has an empty state, and keeps an entry usable when its wording has expired', async () => {
+  let t = NOW; const { ctx, s } = await boot({ clock: () => t });
+  try {
+    await s.refresh(); await settle(s);
+    const empty = await req(s, { path: '/saved/' }); assert.equal(empty.status, 200); assert.match(empty.text, /Nothing saved yet/); assert.match(empty.text, /data-saved-empty/);
+    const keeper = loadStore(ctx).items.find(i => i.source === 'sample-local-keeper');
+    assert.equal((await post(s, '/api/bookmark', { key: keeper.id, note: 'for later' })).status, 200);
+    const one = await req(s, { path: '/saved/' }); assert.equal(one.status, 200);
+    assert.ok(one.text.includes(keeper.headline), 'the wording shows while it may be kept'); assert.match(one.text, /Sample Local Keeper/, 'publisher attribution'); assert.match(one.text, /for later/);
+    assert.match(one.text, new RegExp(`href="/go/${keeper.id}"`)); assert.match(one.text, /data-api="\/api\/bookmark"/); assert.match(one.text, /aria-label="Remove from saved: /);
+    t = NOW + 9 * 86400_000; await req(s, { path: '/api/state' });
+    const old = await req(s, { path: '/saved/' }); assert.ok(!old.text.includes(keeper.headline), 'expired wording is gone'); assert.match(old.text, /Saved link \(sample-local-keeper\.example\)/); assert.match(old.text, /no longer kept/); assert.match(old.text, /for later/);
+    assert.match(old.text, new RegExp(`href="/go/${keeper.id}"`), 'the link still works'); assert.equal((await req(s, { path: `/go/${keeper.id}`, headers: NAV })).status, 200);
+    assert.equal((await post(s, '/api/bookmark', { key: keeper.id, remove: true })).status, 200); assert.match((await req(s, { path: '/saved/' })).text, /Nothing saved yet/);
+    assert.ok(!existsSync(join(ctx.home, 'state', 'saved.json')), 'no second bookmark store');
+  } finally { await s.close(); }
+});
+
+test('P3-25 only reserved, never-resolving names are treated as fictional destinations, and npm is started without a shell', async () => {
+  const { isReservedHost } = await import('../src/personal/app/server.mjs'); const { npmInvocation } = await import('../src/personal/app/build.mjs');
+  for (const h of ['sample-local-keeper.example', 'x.invalid', 'a.b.test', 'SAMPLE.EXAMPLE']) assert.ok(isReservedHost(h), h);
+  for (const h of ['www.bbc.co.uk', 'example.com', 'news.example.org', 'testing.co', 'example', '']) assert.ok(!isReservedHost(h), h);
+  const exists = set => p => set.includes(String(p).replace(/\\/g, '/'));
+  const w = npmInvocation({ platform: 'win32', execPath: 'C:\\Program Files\\nodejs\\node.exe', env: {}, exists: exists(['C:\\Program Files\\nodejs/node_modules/npm/bin/npm-cli.js'.replace(/\\/g, '/')]) });
+  assert.equal(w.cmd, 'C:\\Program Files\\nodejs\\node.exe'); assert.match(w.prefix[0], /npm-cli\.js$/);
+  assert.throws(() => npmInvocation({ platform: 'win32', execPath: 'C:\\n\\node.exe', env: {}, exists: () => false }), e => e.code === 'npm-not-found', 'no silent fall back to a shell');
+  assert.equal(npmInvocation({ platform: 'linux', execPath: '/x/bin/node', env: {}, exists: () => false }).cmd, 'npm');
+  const src = readFileSync(new URL('../src/personal/app/build.mjs', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  assert.ok(!/shell\s*:\s*(true|process\.platform)/.test(src), 'no shell option is enabled'); assert.ok(!/npm\.cmd/.test(src), 'npm.cmd is never started directly');
 });

@@ -9,7 +9,7 @@ const BASE = arg('url'), WS = arg('workspace'), SHOTS = arg('shots'), LOG = (arg
 const req = createRequire(join(WS, 'package.json'));
 const pw = req('playwright-core'), chromium = pw.chromium;
 const AXE = readFileSync(req.resolve('axe-core/axe.min.js'), 'utf8');
-const PAGES = ['/', '/latest/', '/uk/', '/world/', '/science/', '/defence/', '/search/?q=fictional', '/history-impact/', '/live/', '/explore/', '/history/', '/subscriptions/', '/sources/', '/no-such-page/'];
+const PAGES = ['/', '/latest/', '/uk/', '/world/', '/science/', '/defence/', '/search/?q=fictional', '/history-impact/', '/live/', '/explore/', '/saved/', '/history/', '/subscriptions/', '/sources/', '/no-such-page/'];
 const VIEWS = { desktop: { width: 1440, height: 900 }, tablet: { width: 1024, height: 800 }, phone: { width: 390, height: 844 } };
 const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
 const browser = await chromium.launch({ executablePath, channel: executablePath ? undefined : 'chrome', args: ['--no-sandbox'] });

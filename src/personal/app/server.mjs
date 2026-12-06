@@ -28,6 +28,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const MAX_BODY = 16 * 1024;
 const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
 
+// Names reserved so that they never resolve (RFC 2606 and 6761): the fictional preview's publishers use them. A real publisher host is never one of these.
+export const isReservedHost = h => /\.(example|invalid|test)$/i.test(String(h || ''));
+
 export async function startServer(ctx, { port = 0, transport, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
   if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
   if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
@@ -147,10 +150,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   function linkMap(st) { const out = {}; for (const i of loadStore(ctx).items) { const s = st.S[i.source]; if (s && safeTarget({ url: i.url, source: i.source }, st)) out[i.url] = i.id; } return out; }
   const injectMeta = (html, st) => html.replace(/<head[^>]*>/, m => `${m}<meta name="obs-token" content="${token}"><meta name="obs-saved" content="${esc(JSON.stringify(st && st.ok ? savedMeta(st) : {}))}"><meta name="obs-links" content="${esc(JSON.stringify(st && st.ok ? linkMap(st) : {}))}">`);
 
+  // Marks the Saved entry (rail, phone tab bar and menu) as the current page on the Saved page.
+  const markSaved = html => html.replace(/ aria-current="page"/g, '').replace(/(<a [^>]*href="?\/saved\/"?)/g, '$1 aria-current="page"');
   function shell(st, title, bodyHtml, extraHead = '') {
     const page = readShell(st && st.generation && st.generation.id);
     const main = `<main id="main" class="wrap page-pad stack gap22 personal-page"><header class="ph"><div class="hr2"></div><div class="ph-row"><div><span class="kk c-ink3">Observable Personal</span><h1 class="h1p">${esc(title)}</h1></div></div></header><div class="prose">${bodyHtml}</div></main>`;
-    if (page && /<main[\s>][\s\S]*<\/main>/.test(page)) return injectMeta(page.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)} · Observable Personal</title>${extraHead}`).replace(/<main[\s>][\s\S]*<\/main>/, () => main), st);
+    if (page && /<main[\s>][\s\S]*<\/main>/.test(page)) return injectMeta((title === 'Saved stories' ? markSaved : x => x)(page).replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)} · Observable Personal</title>${extraHead}`).replace(/<main[\s>][\s\S]*<\/main>/, () => main), st);
     return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1">${extraHead}</head><body>${main}</body></html>`, st);
   }
   // The page asks the browser to try again by itself (a meta refresh needs no script, and no script can be served while there is no live site).
@@ -170,6 +175,19 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       const rows = session.transient.map(x => `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${esc(S[x.source].name)} · reading only · ${when(x.publishedAt)}</span><a class="hl hD" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${x.excerpt ? `<span class="body-s">${esc(x.excerpt)}</span>` : ''}</div><button type="button" class="toggle" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key: x.id }))}">Save link</button></li>`);
       const waits = Object.entries(session.refreshInfo).filter(([, v]) => v.status === 'skipped' && v.nextAllowedAt).map(([id, v]) => `${esc((S[id] || {}).name || id)}: not before ${when(v.nextAllowedAt)}`);
       return shell(st, 'Reading now', `${status}<p class="body-s">These stories come from sources you may read here but not keep. They live in memory only and are gone when this program stops or the permission changes.</p>${rows.length ? `<ul class="stack gap16">${rows.join('')}</ul>` : `<p class="body-s">Nothing to read right now. Use Refresh to fetch the sources.${waits.length ? ` Each source has a minimum retrieval interval (${waits.join('; ')}).` : ''}</p>`}`);
+    }
+    if (path === '/saved/') {
+      // The one Saved list: the server-side bookmark store, nothing from the browser. A bookmark keeps the link and the person's own note; the
+      // publisher's wording appears only while it may be kept, and the entry stays usable (link, note, removal) when it has expired.
+      const rows = store.bookmarks.slice().reverse().map(b => {
+        const key = b.itemId || b.groupId; if (!key) return '';
+        let host = ''; try { host = new URL(b.url).hostname; } catch { /* blank */ }
+        const src = (S[b.source] || {}).name || b.source, title = b.headline || `Saved link (${host})`;
+        return `<li class="saved-row" data-saved-entry="${esc(key)}"><div class="stack gap2"><span class="kk-s c-ink3">${esc(src)}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : '<span class="meta-s">The publisher\'s wording is no longer kept here. The link and your note are.</span>'}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}">Remove</button></li>`;
+      }).filter(Boolean);
+      return shell(st, 'Saved stories', rows.length
+        ? `<p class="body-s">Kept by Observable Personal on this computer, never in the browser. <span data-saved-total>${rows.length}</span> saved.</p><ul class="stack gap16" data-saved-page>${rows.join('')}</ul>`
+        : '<p class="body-s" data-saved-empty>Nothing saved yet. Use the bookmark on any story to keep its link here.</p><p class="body-s"><a class="hl" href="/">Back to the front page</a></p>');
     }
     if (path === '/history/') {
       const byItem = new Map(store.items.map(i => [i.id, i]));
@@ -282,7 +300,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         return await api(req, res, path, body, st);
       }
       if (path.startsWith('/api/')) { if (!['/api/state', '/api/bookmarks'].includes(path)) return deny(res, 404, 'not-found'); return await api(req, res, path, {}, st); }
-      if (path === '/bookmarks/') { res.writeHead(302, { ...SECURITY, Location: '/explore/#saved' }); return res.end(); }
+      if (path === '/bookmarks/') { res.writeHead(302, { ...SECURITY, Location: '/saved/' }); return res.end(); }
       if (path.startsWith('/go/')) {
         let id; try { id = decodeURIComponent(path.slice(4)); } catch { return deny(res, 400, 'bad-path'); }
         const it = keyToItem(id, st), target = it && safeTarget(it, st);
@@ -291,9 +309,15 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         const h = req.headers, purpose = `${h.purpose || ''} ${h['sec-purpose'] || ''}`.toLowerCase();
         const deliberate = req.method === 'GET' && h['sec-fetch-mode'] === 'navigate' && h['sec-fetch-dest'] === 'document' && h['sec-fetch-user'] === '?1' && !/prefetch|prerender/.test(purpose);
         if (deliberate) await withLock(ctx, 'state', async () => recordRead({ ...st, user: loadUser(ctx) }, it));
+        // A fictional preview's publishers use reserved names (.example and similar) that can never resolve. Rather than send the browser to a
+        // page that does not exist, say so here; the read has been recorded exactly as for a real destination.
+        if (isReservedHost(new URL(target).hostname)) {
+          const name = (st.S[it.source] || {}).name || 'the publisher', host = new URL(target).hostname;
+          return send(res, 200, shell(st, 'Fictional destination', `<p class="body-s" role="status">This is a fictional preview. <strong>${esc(name)}</strong> is an invented publisher, so there is no article at <span class="code">${esc(host)}</span>. With a real source this link would open the publisher's own article.</p><p class="body-s">The open was recorded in your reading history, as it would be for a real story.</p><p class="row gap16"><a class="btnk" href="/history/">Reading history</a><a class="hl" href="/saved/">Saved stories</a><a class="hl" href="/">Front page</a></p>`));
+        }
         res.writeHead(302, { ...SECURITY, Location: target }); return res.end();
       }
-      const dyn = ['/live/', '/history/', '/subscriptions/', '/sources/'].includes(path) ? dynamicPage(path, st) : null;
+      const dyn = ['/live/', '/saved/', '/history/', '/subscriptions/', '/sources/'].includes(path) ? dynamicPage(path, st) : null;
       if (dyn) return send(res, 200, dyn);
       if (!st.generation) {
         // a script, style or image asked for while rebuilding must not receive a web page (the browser would report a type error)

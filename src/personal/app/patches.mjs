@@ -5,6 +5,9 @@ import { join } from 'node:path';
 
 export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;min-width:0}
 .personal-page .row{display:flex;flex-wrap:wrap;gap:12px}
+.personal-page .tap,.personal-page .toggle,.personal-page .btnk{min-height:44px;min-width:44px;padding:8px 14px;cursor:pointer}
+.personal-page .saved-row a.hD{display:inline-block;padding:4px 0}
+.personal-page .code{font-family:ui-monospace,Menlo,Consolas,monospace}
 .personal-page .saved-row>*{min-width:0;max-width:100%}
 .personal-page input[type=url]{box-sizing:border-box;max-width:100%;min-width:0;width:100%}
 .personal-page{overflow-wrap:anywhere}
@@ -77,6 +80,12 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
       fetch('/api/opened', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', 'x-obs-token': token }, body: JSON.stringify({ key: id }), credentials: 'same-origin' }).catch(function () {});
     }
     document.addEventListener('click', opened); document.addEventListener('auxclick', opened);
+    // A kept story whose publisher is a reserved, never-resolving name (.example and similar: the fictional preview) opens through this program, which says so
+    // and records the read. Real publisher links are left exactly as they are.
+    [].slice.call(document.querySelectorAll('a[href]')).forEach(function (a) {
+      var id = links[a.href]; if (!id) return; var h; try { h = new URL(a.href).hostname; } catch (e) { return; }
+      if (/\.(example|invalid|test)$/i.test(h)) a.setAttribute('href', '/go/' + encodeURIComponent(id));
+    });
     if (/Updating/.test(document.title)) setTimeout(function () { location.reload(); }, 3000);
     refreshStatus(); setInterval(refreshStatus, 15000);
   });
@@ -101,6 +110,9 @@ export const REPLACED_FILES = { 'src/components/DemoBanner.astro': BANNER };
 export const PATCHES = [
   ['src/layouts/Base.astro', '<script is:inline src={`/js/prefs.js?v=${v}`}></script>', '<script is:inline src={`/js/prefs.js?v=${v}`}></script>\n<link rel="stylesheet" href="/css/personal.css">\n<script is:inline src="/js/personal.js"></script>'],
   ['src/pages/explore/index.astro', 'Topics, saved stories and settings are stored in this browser only. We do not build a profile of you, and nothing is sent to us.', 'Topics and display settings are stored in this browser. Saved stories are kept by Observable Personal on this computer, never in the browser, and nothing is sent anywhere.'],
+  ['src/layouts/Base.astro', "{ name: 'Saved', href: '/explore/#saved', icon: 'saved' }", "{ name: 'Saved', href: '/saved/', icon: 'saved' }"],
+  ['src/components/Menu.astro', '<a class="mrow bt msaved" href="/explore/#saved">', '<a class="mrow bt msaved" href="/saved/">'],
+  ['src/pages/explore/index.astro', '<ul data-saved-list data-variant="full"></ul>', '<p class="body-s"><a class="hl" href="/saved/">Open all saved stories</a></p>'],
   ['src/components/Footer.astro', '<a class="hl" href="/contact/">Contact</a><a class="hl" href="/removal/">Removal requests</a>', ''],
   ['src/components/Footer.astro', "'Demonstration: every publisher, headline, excerpt and assessment on this site is fictional, and no real news is collected. '", "'Fictional preview: every publisher, headline, excerpt and assessment here is invented, and no real news is collected. '"],
   ['src/components/Edition.astro', 'This demonstration has no feed and no daily schedule. The editions shown are fictional examples, not a news service.', 'This preview has no daily schedule. The editions shown are fictional examples, not a news service.'],

@@ -26,13 +26,14 @@ try {
   while (Date.now() - t0 < limit) { const r = await get('/api/state'); if (r && r.status === 200) { const j = JSON.parse(r.text); if (j.generation) { gen = j.generation; break; } if (j.error) { check(false, `build error: ${j.error} ${out.slice(-600)}`); break; } } await sleep(1000); }
   check(!!gen, `the site was built and is live (${Math.round((Date.now() - t1) / 1000)} s after the server started)`);
   if (gen) {
-    for (const [p, re] of [['/', /Observable Personal[\s\S]*Fictional preview/], ['/latest/', /Latest/i], ['/subscriptions/', /Subscriptions/], ['/sources/', /Sources and health/], ['/live/', /Reading now/], ['/search/', /search/i]]) {
+    for (const [p, re] of [['/', /Observable Personal[\s\S]*Fictional preview/], ['/latest/', /Latest/i], ['/subscriptions/', /Subscriptions/], ['/sources/', /Sources and health/], ['/live/', /Reading now/], ['/saved/', /Saved stories[\s\S]*Nothing saved yet/], ['/search/', /search/i]]) {
       const r = await get(p); check(!!r && r.status === 200 && re.test(r.text), `GET ${p} is 200 and looks right`);
     }
     const st = JSON.parse((await get('/api/state')).text); check(!!st.lastSuccessfulRefresh, 'the first refresh succeeded');
     check((await get('/..%5c..%5cstate%5cstore.json'))?.status === 400 || (await get('/..%5c..%5cstate%5cstore.json'))?.status === 404, 'a Windows-style traversal is refused');
     check((await get('/index.html:stream'))?.status === 400, 'an alternate-data-stream path is refused');
   }
+  check(!/DEP0190|DeprecationWarning|shell option/i.test(out), 'the preview printed no Node deprecation warning (no shell is used to start npm)');
   const again = run('start'); check(/already running/.test(again.stdout), 'a second start says it is already running');
   const clean = run('clean'); check(clean.status !== 0 && existsSync(join(home, 'config')), 'clean refuses while the preview runs');
   const stop = run('stop'); check(/Stopping/.test(stop.stdout), 'stop asks the preview to shut down');

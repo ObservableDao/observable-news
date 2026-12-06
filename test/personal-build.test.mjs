@@ -63,7 +63,7 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     assert.equal(git(['status', '--porcelain', '--ignored']), before, 'the Public worktree (tracked, untracked and ignored files) is unchanged by a Personal build');
     assert.equal(git(['rev-parse', 'HEAD']), headBefore);
     // pages through the real server
-    for (const p of ['/', '/latest/', '/search/', '/uk/', '/live/', '/sources/', '/subscriptions/', '/history/', '/explore/']) { const r = await get(s, p); assert.equal(r.status, 200, p); assert.match(r.headers['content-security-policy'], /default-src 'self'/); }
+    for (const p of ['/', '/latest/', '/search/', '/uk/', '/live/', '/sources/', '/subscriptions/', '/history/', '/explore/', '/saved/']) { const r = await get(s, p); assert.equal(r.status, 200, p); assert.match(r.headers['content-security-policy'], /default-src 'self'/); }
     const home = await get(s, '/'); assert.match(home.text, /data-personal-refresh/, 'the Personal menu is in the page'); assert.match(home.text, /Observable Personal/);
     m.pages = { home: (await get(s, '/')).bytes, latest: (await get(s, '/latest/')).bytes, live: (await get(s, '/live/')).bytes };
     // compressed sizes of the same pages, as a static host would send them (the local server itself does not compress)

@@ -75,29 +75,59 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await page.waitForLoadState('load'); assert.match(await page.locator('[data-personal-status]').first().innerText(), /Last successful refresh/);
     });
 
-    await scenario('save and unsave: one Saved store; buttons, counts, list, article link and removal agree; nothing in browser storage', async () => {
-      await go(page, '/'); const btn = page.locator('button[data-save]').first(); const key = await btn.getAttribute('data-save');
+    // Save a story on the front page, then reach Saved by clicking the real navigation control (never by typing the address), reload, open the
+    // article, and remove it. `how` picks the control; the checks after arriving are the same on every route.
+    const savedJourney = async (p, how) => {
+      await go(p, '/'); const btn = p.locator('button[data-save]').first(); const key = await btn.getAttribute('data-save');
       await btn.click(); await until(() => btn.getAttribute('aria-pressed').then(v => v === 'true'), 'button pressed');
       await until(() => loadStore(ctx).bookmarks.length === 1, 'the bookmark in the server store');
-      const keys = await page.evaluate(() => Object.keys(localStorage)); assert.ok(!keys.includes('obs.saved'), `no saved key in browser storage (${keys})`);
-      assert.ok(!(await page.evaluate(() => JSON.stringify(Object.entries(localStorage)))).includes('Sample:'), 'no publisher wording in browser storage');
-      await go(page, '/'); assert.equal(await page.locator(`button[data-save="${key}"]`).first().getAttribute('aria-pressed'), 'true', 'still saved after a reload');
-      await go(page, '/explore/#saved'); assert.equal((await page.locator('[data-saved-count]').first().innerText()).trim(), '1');
-      const link = page.locator('[data-saved-list] a').first(); assert.match(await link.getAttribute('href'), /^\/go\//);
-      await snapshot(page, 'ia-saved-desktop');
-      const [go302] = await Promise.all([page.waitForResponse(r => /\/go\//.test(r.url())), link.click()]);
-      assert.equal(go302.status(), 302, 'the saved article link redirects'); assert.match(new URL(go302.headers().location).hostname, /\.example$/, 'the saved article opened its publisher page');
-      await until(() => loadUser(ctx).history.length === 1, 'the read in the history');
-      await go(page, '/explore/#saved'); await page.locator('[data-unsave]').first().click();
-      await until(() => loadStore(ctx).bookmarks.length === 0, 'the bookmark removed'); assert.equal((await page.locator('[data-saved-count]').first().innerText()).trim(), '0');
+      const keys = await p.evaluate(() => Object.keys(localStorage)); assert.ok(!keys.includes('obs.saved'), `no saved key in browser storage (${keys})`);
+      assert.ok(!(await p.evaluate(() => JSON.stringify(Object.entries(localStorage)))).includes('Sample:'), 'no publisher wording in browser storage');
+      await p.reload({ waitUntil: 'load' }); assert.equal(await p.locator(`button[data-save="${key}"]`).first().getAttribute('aria-pressed'), 'true', 'still saved after a reload');
+      const control = how === 'rail' ? p.locator('.rail a.rail-item[href="/saved/"]') : how === 'tabbar' ? p.locator('nav.tabbar a[href="/saved/"]') : null;
+      if (control) { assert.ok(await control.isVisible(), `the ${how} Saved control is visible`); assert.match((await control.innerText()).trim(), /Saved/); await Promise.all([p.waitForURL(u => u.pathname === '/saved/'), control.click()]); }
+      else { await p.locator('[data-menu-open="panel"]:visible').first().click(); const link = p.locator('#menu a.msaved'); await link.waitFor({ state: 'visible' }); await Promise.all([p.waitForURL(u => u.pathname === '/saved/'), link.click()]); }
+      await p.waitForLoadState('load');
+      assert.equal((await p.locator('h1').first().innerText()).trim(), 'Saved stories', `${how}: the Saved page`);
+      const entry = p.locator('[data-saved-entry]'); assert.equal(await entry.count(), 1, `${how}: exactly the saved story is listed`);
+      assert.match(await entry.first().innerText(), /Sample[\s\S]*Sample:/, `${how}: publisher attribution and headline`);
+      assert.equal(await p.locator('a[aria-current="page"][href="/saved/"]').count() > 0, true, `${how}: Saved is marked as the current page`);
+      assert.deepEqual([...new Set(await p.locator('[data-saved-count]').evaluateAll(els => els.map(e => e.textContent.trim())))], ['1'], `${how}: every saved count agrees`);
+      await p.reload({ waitUntil: 'load' }); assert.equal(await p.locator('[data-saved-entry]').count(), 1, `${how}: still listed after a reload`);
+      const rm = p.locator('[data-saved-entry] button').first(); const box = await rm.boundingBox(); assert.ok(box && box.height >= 40 && box.width >= 40, `${how}: the remove control is touch-sized (${box && box.width}x${box && box.height})`);
+      return { key, entry };
+    };
+    await scenario('Saved page (desktop): the rail Saved control opens it; the saved article, reload, article link and removal work', async () => {
+      await savedJourney(page, 'rail'); await snapshot(page, 'ia-saved-desktop');
+      const before = loadUser(ctx).history.length;
+      await Promise.all([page.waitForURL(u => u.pathname.startsWith('/go/')), page.locator('[data-saved-entry] a').first().click()]);
+      assert.match(await text(page), /Fictional destination/, 'a fictional article opens a clear local page, not a missing website');
+      assert.ok(!/NXDOMAIN|can.t be reached/i.test(await text(page))); await until(() => loadUser(ctx).history.length === before + 1, 'the read in the history');
+      await go(page, '/saved/'); await page.locator('[data-saved-entry] button').first().click();
+      await until(() => loadStore(ctx).bookmarks.length === 0, 'the bookmark removed'); await page.waitForFunction(() => /Nothing saved yet/.test(document.body.innerText), null, { timeout: 15000 });
+      assert.equal(await page.locator('[data-saved-entry]').count(), 0);
+    });
+    await scenario('Saved page (phone): the tab-bar Saved control and the Menu entry each open it; empty state; removal', async () => {
+      for (const how of ['tabbar', 'menu']) {
+        const p = await newPage({ width: 390, height: 844 }); try {
+          await savedJourney(p, how); if (how === 'tabbar') await snapshot(p, 'ia-saved-phone');
+          await p.locator('[data-saved-entry] button').first().click(); await until(() => loadStore(ctx).bookmarks.length === 0, `${how}: the bookmark removed`);
+          await p.waitForFunction(() => /Nothing saved yet/.test(document.body.innerText), null, { timeout: 15000 });
+          assert.equal(await p.locator('nav.tabbar a[href="/saved/"][aria-current="page"]').count(), 1, `${how}: the tab bar marks Saved`);
+          assert.deepEqual(p.__errors, [], `no page errors (${how})`);
+        } finally { await p.context().close(); }
+      }
+    });
+    await scenario('Saved page (dark): readable in the dark theme', async () => {
+      const p = await newPage({ width: 1440, height: 900 }, 'dark'); try { await go(p, '/saved/'); assert.match(await text(p), /Saved stories/); await snapshot(p, 'ia-saved-dark'); } finally { await p.context().close(); }
     });
 
     await scenario('reading history: opening an article link records a read; the history page lists it; clearing empties it', async () => {
-      await go(page, '/'); const href = await page.evaluate(() => { const m = JSON.parse(document.querySelector('meta[name="obs-links"]').content), a = [...document.querySelectorAll('a[href]')].find(x => m[x.href]); return a ? a.href : null; });
-      assert.ok(href, 'a kept story links to its publisher from the home page');
+      await go(page, '/'); const href = await page.evaluate(() => { const m = JSON.parse(document.querySelector('meta[name="obs-links"]').content), ids = new Set(Object.values(m)); const a = [...document.querySelectorAll('a[href^="/go/"]')].find(x => ids.has(decodeURIComponent(x.getAttribute('href').slice(4)))); return a ? a.getAttribute('href') : null; });
+      assert.ok(href, 'a kept story of the fictional preview opens through this program');
       const before = loadUser(ctx).history.length;
-      await Promise.all([page.waitForURL(u => !u.href.startsWith(s.url)), page.locator(`a[href="${href}"]`).first().click()]);
-      await until(() => loadUser(ctx).history.length === before + 1, 'the read recorded');
+      await Promise.all([page.waitForURL(u => u.pathname.startsWith('/go/')), page.locator(`a[href="${href}"]`).first().click()]);
+      assert.match(await text(page), /Fictional destination/); await until(() => loadUser(ctx).history.length === before + 1, 'the read recorded');
       await go(page, '/history/'); assert.ok(loadUser(ctx).history.length > 0); assert.match(await text(page), /Sample:/);
       await page.getByRole('button', { name: /Clear reading history/ }).click(); await until(() => loadUser(ctx).history.length === 0, 'history cleared');
       await page.waitForFunction(() => /Nothing read yet/.test(document.body.innerText), null, { timeout: 15000 });

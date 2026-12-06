@@ -1,7 +1,7 @@
 // P3 build: the retained store -> a Personal snapshot (the shared pipeline, stamped Personal, with current permissions) -> the isolated
 // workspace -> a real Astro and Pagefind build -> an atomically switched generation. Permission digests decide when a generation is stale.
 import { readFileSync, existsSync, mkdirSync, readdirSync, rmSync, renameSync, cpSync, writeFileSync, lstatSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, win32, posix } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { collect, emptyState } from '../../ingest/collect.mjs';
@@ -58,7 +58,20 @@ export async function personalSnapshot(ctx, { now = Date.now() } = {}) {
   return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), validUntil: validUntil(cfg, store, asOf), itemCount: store.items.filter(i => ids.has(i.source)).length, maps: { groupOf, leadOf } };
 }
 
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+// How to run npm WITHOUT a shell. On Windows npm is a .cmd file, which current Node refuses to start without `shell: true`, and `shell: true` joins the
+// arguments into one command line without escaping them (Node's DEP0190 warning). Instead the program runs npm's own script with the running Node
+// (`node npm-cli.js <args>`): the executable is process.execPath and the arguments stay an array. The script is found from where Node is installed
+// (npm ships beside it) or from `npm_execpath` when this program was started by npm. Nothing is searched on PATH and no shell is ever used.
+export function npmInvocation({ platform = process.platform, execPath = process.execPath, env = process.env, exists = existsSync } = {}) {
+  const P = platform === 'win32' ? win32 : posix;   // the paths of the platform being asked about
+  const fromEnv = env.npm_execpath && /^npm-cli\.c?js$/.test(P.basename(env.npm_execpath)) ? [env.npm_execpath] : [];
+  const here = P.dirname(execPath);
+  const candidates = [...fromEnv, P.join(here, 'node_modules', 'npm', 'bin', 'npm-cli.js'), P.join(here, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')];
+  const script = candidates.find(c => exists(c));
+  if (script) return { cmd: execPath, prefix: [script] };
+  if (platform === 'win32') { const e = new Error('npm was not found next to this Node.js installation (expected node_modules\\npm\\bin\\npm-cli.js beside node.exe). Reinstall Node.js from nodejs.org, which includes npm.'); e.code = 'npm-not-found'; throw e; }
+  return { cmd: 'npm', prefix: [] };   // elsewhere `npm` is an ordinary executable, started directly (no shell)
+}
 // Build tools run as child processes WITHOUT blocking this program, so the local server keeps answering ("updating") while a build runs.
 const children = new Set();
 export function stopBuildChildren() {
@@ -67,7 +80,7 @@ export function stopBuildChildren() {
 }
 function run(cmd, args, cwd, env = {}) {
   return new Promise((ok, bad) => {
-    const c = spawn(cmd, args, { cwd, shell: process.platform === 'win32', env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const c = spawn(cmd, args, { cwd, shell: false, windowsHide: true, env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     children.add(c); let out = '', err = '';
     c.stdout.on('data', d => { out = (out + d).slice(-4000); }); c.stderr.on('data', d => { err = (err + d).slice(-4000); });
     c.on('error', e => { children.delete(c); bad(e); });
@@ -76,9 +89,10 @@ function run(cmd, args, cwd, env = {}) {
 }
 // The three external steps. Tests pass a stand-in runner; the default runs npm, Astro and Pagefind in the isolated workspace.
 export const realRunner = async (step, cwd) => {
-  if (step === 'install') await run(npm, ['ci', '--no-audit', '--no-fund'], cwd);
-  else if (step === 'astro') await run(npm, ['exec', '--no-install', '--', 'astro', 'build'], cwd);
-  else if (step === 'pagefind') await run(npm, ['exec', '--no-install', '--', 'pagefind', '--site', 'dist'], cwd);
+  const { cmd, prefix } = npmInvocation(), npm = (...a) => run(cmd, [...prefix, ...a], cwd);
+  if (step === 'install') await npm('ci', '--no-audit', '--no-fund');
+  else if (step === 'astro') await npm('exec', '--no-install', '--', 'astro', 'build');
+  else if (step === 'pagefind') await npm('exec', '--no-install', '--', 'pagefind', '--site', 'dist');
   else throw new Error(`unknown build step ${step}`);
 };
 
