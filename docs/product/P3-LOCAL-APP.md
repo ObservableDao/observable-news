@@ -87,6 +87,10 @@ Synthetic CI environment (ubuntu runner, fictional preview, 17 kept stories plus
 | Refresh-to-readable, cold | 8.7 s | job log of the earlier P3 head 1a8f95f (personal workflow) |
 | Refresh-to-readable, cold | 5.458 s | final-head measurement file, personal artifact 15961359024, run 47589798403 (head 1a8f95f) |
 | Refresh-to-readable, cold | 5.19 s (install 3.79 s, Astro 1.10 s, Pagefind 0.24 s) | run 47599409042, head 46b0490 (the reviewed code), artifact 15965989582 |
+| Refresh-to-readable, cold (corrected application, with the Saved page) | 7.333 s (install 5.02 s, Astro 1.69 s, Pagefind 0.27 s); the spread against 5.2 to 6.3 s is the npm install step on a shared runner, not a code change | run 47678718773, head 50aa625, artifact 15999992243 |
+| Withdrawal at that head | content routes stop serving 120 ms; rebuilt and readable again 1.68 s later; state file 11,332 B; site 125 files, 3,252,496 B; home 71,649 B (gzip 15,065 / brotli 9,158), Latest 73,523 B (15,006 / 9,041), Reading now 43,530 B (8,890 / 6,816) | same run |
+| Windows preview at that head | start, refresh, real build, requests, stop, clean: 0 problems in 103 s; the output carries no DEP0190 or deprecation warning (asserted by the smoke test) | same run, `windows` job |
+| Browser checks at that head | 90 page views: 0 failures; interaction scenarios include the Saved page on desktop, phone tab bar, phone Menu and dark, each clicking the real Saved control | same run, `build` job |
 | Withdrawal: content routes stop serving | 37 ms; rebuilt and readable again 1.37 s later | same run |
 | State file (`store.json`) | 11,332 bytes | same run |
 | Generated site | 125 files, 3,252,659 bytes | same run |
