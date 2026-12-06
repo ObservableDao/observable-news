@@ -100,7 +100,7 @@ export const BANNER = `---
 <strong class="pbar-id">Observable Personal</strong>
 <span class="pbar-note">Fictional preview: every story here is invented. Nothing is collected from the internet and no publisher is involved.</span>
 <span class="pbar-status meta" data-personal-status role="status">Not refreshed yet</span>
-<span class="pbar-ctl"><button type="button" class="toggle" data-personal-refresh>Refresh</button><a class="hl" href="/subscriptions/">Subscriptions</a><a class="hl" href="/sources/">Sources</a><a class="hl" href="/live/">Reading now</a></span>
+<span class="pbar-ctl"><button type="button" class="toggle" data-personal-refresh>Refresh</button><a class="hl" href="/preferences/">Your topics</a><a class="hl" href="/subscriptions/">Subscriptions</a><a class="hl" href="/sources/">Sources</a><a class="hl" href="/live/">Reading now</a></span>
 </div>
 </div>
 `;
@@ -113,13 +113,22 @@ export const PATCHES = [
   ['src/layouts/Base.astro', "{ name: 'Saved', href: '/explore/#saved', icon: 'saved' }", "{ name: 'Saved', href: '/saved/', icon: 'saved' }"],
   ['src/components/Menu.astro', '<a class="mrow bt msaved" href="/explore/#saved">', '<a class="mrow bt msaved" href="/saved/">'],
   ['src/pages/explore/index.astro', '<ul data-saved-list data-variant="full"></ul>', '<p class="body-s"><a class="hl" href="/saved/">Open all saved stories</a></p>'],
+  // P4: the home-screen app is named for what it is. (The manifest, icons and iPhone meta tags come from the shared layout; there is no service worker.)
+  ['src/layouts/Base.astro', '<meta name="apple-mobile-web-app-title" content="Observable">', '<meta name="apple-mobile-web-app-title" content="Observable Personal">'],
+  ['public/manifest.webmanifest', '"name": "Observable",', '"name": "Observable Personal",'],
+  ['public/manifest.webmanifest', '"short_name": "Observable",', '"short_name": "Personal",'],
+  ['public/manifest.webmanifest', '"description": "The day\'s news from permitted sources, every story linked to the original reporting.",', '"description": "Your private reader on this computer: your sources, your saved stories and your topics.",'],
   ['src/components/Footer.astro', '<a class="hl" href="/contact/">Contact</a><a class="hl" href="/removal/">Removal requests</a>', ''],
   ['src/components/Footer.astro', "'Demonstration: every publisher, headline, excerpt and assessment on this site is fictional, and no real news is collected. '", "'Fictional preview: every publisher, headline, excerpt and assessment here is invented, and no real news is collected. '"],
   ['src/components/Edition.astro', 'This demonstration has no feed and no daily schedule. The editions shown are fictional examples, not a news service.', 'This preview has no daily schedule. The editions shown are fictional examples, not a news service.'],
+  // P4: the briefing says which rule placed each story, and that it is shaped by the person's topics.
+  ['src/components/Edition.astro', ' selected by fixed rules from permitted sources. The same for every reader.</p>', " selected by fixed rules from permitted sources.{ed.personal ? ' Shaped by the topics you set; top stories and general news are always included.' : ' The same for every reader.'} <a class=\"hl\" href=\"/preferences/\">Your topics</a></p>"],
+  ['src/components/Edition.astro', '<Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />', '<Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />\n{e.why && <p class="meta-s why" data-why={e.why.rule}>{e.why.text}</p>}'],
   ['src/components/Menu.astro', '<section aria-labelledby="mg-you">', `<section aria-labelledby="mg-personal"><h3 id="mg-personal" class="gh">Observable Personal</h3>
 <ul class="mlist">
 <li><a class="mrow" href="/live/"><span class="hl">Reading now</span><span class="meta">Sources that are read, not kept</span></a></li>
 <li><a class="mrow" href="/history/"><span class="hl">Reading history</span></a></li>
+<li><a class="mrow" href="/preferences/"><span class="hl">Your topics</span><span class="meta">More or less of a topic in your briefing</span></a></li>
 <li><a class="mrow" href="/subscriptions/"><span class="hl">Subscriptions</span></a></li>
 <li><a class="mrow" href="/sources/"><span class="hl">Sources and health</span></a></li>
 </ul>

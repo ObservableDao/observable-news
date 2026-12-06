@@ -46,6 +46,12 @@ npm run personal:demo
 6. **Reading now** shows the reading-only stories (held in memory, never written to disk). **Sources** shows source health.
 7. Switch your system between light and dark and narrow the window: the layout should hold.
 
+**4b. From the P4 version onward: topics and the briefing (about two minutes)**
+1. Open **Your topics** (in the bar, or Menu on a phone). Mark **Nuclear energy: More**. The page reloads; the pressed button is More.
+2. Open **Briefing**. Each story shows a line saying why it is there, and the "Fictional nuclear power station" story is near the top. General news (UK) is still present.
+3. Mark **UK: Less** and open the Briefing again: UK stories are still there, lower down. Press **Reset all topics to normal**.
+4. On an iPhone (only possible once Personal can be reached from the phone, which is not built), Share, Add to Home Screen would install it; on the laptop, nothing changes.
+
 **5. Stop and clean up**
 - Stop: press Ctrl+C in the console, or run `npm run personal:stop` from another one. Stop asks the running program to quit; it never ends a process by its number.
 - Remove the temporary preview data: `npm run personal:clean` (refuses while the preview is running, and refuses anything that is not a fictional preview home).

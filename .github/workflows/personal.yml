@@ -39,7 +39,7 @@ jobs:
           PERSONAL_BROWSER: '1'
           PERSONAL_REPORT_DIR: ${{ runner.temp }}/personal-report
           LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'home-desktop|subscriptions-desktop|live-phone-light' || '' }}
-          LOG_SHOTS_IA: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'ia-home-desktop|ia-saved-desktop|ia-saved-phone|ia-saved-dark|ia-subscriptions-desktop|ia-sources-failure-desktop|ia-home-phone-dark' || '' }}
+          LOG_SHOTS_IA: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'ia-home-desktop|ia-briefing-desktop|ia-topics-phone|ia-briefing-phone|ia-topics-dark|ia-subscriptions-desktop|ia-sources-failure-desktop|ia-home-phone-dark' || '' }}
         run: |
           mkdir -p "$PERSONAL_REPORT_DIR"
           node --test --test-concurrency=1 test/personal-build.test.mjs test/personal-interactions.test.mjs

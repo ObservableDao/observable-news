@@ -105,6 +105,24 @@
     "title": "Sample: Imaginary navy awards a support contract for the new frigate",
     "summary": "The contract runs for five years.",
     "minutesAgo": 280
+   },
+   {
+    "slug": "4",
+    "title": "Sample: Fictional nuclear power station receives a licence extension",
+    "summary": "The regulator set out the conditions for ten more years.",
+    "minutesAgo": 70
+   },
+   {
+    "slug": "5",
+    "title": "Sample: Invented artificial intelligence safety rules agreed by regulators",
+    "summary": "The rules start next year.",
+    "minutesAgo": 130
+   },
+   {
+    "slug": "6",
+    "title": "Sample: Imaginary space agency confirms the date of a crewed orbit mission",
+    "summary": "The mission is planned for the spring.",
+    "minutesAgo": 210
    }
   ],
   "sample-grouping-two": [
@@ -119,6 +137,24 @@
     "title": "Sample: Invented air force trials a new training jet",
     "summary": "The jet flew its first formation sortie.",
     "minutesAgo": 190
+   },
+   {
+    "slug": "3",
+    "title": "Sample: Fictional nuclear power station receives a licence extension",
+    "summary": "The regulator set out the conditions for ten more years.",
+    "minutesAgo": 100
+   },
+   {
+    "slug": "4",
+    "title": "Sample: Invented artificial intelligence safety rules agreed by regulators",
+    "summary": "The rules start next year.",
+    "minutesAgo": 150
+   },
+   {
+    "slug": "5",
+    "title": "Sample: Imaginary space agency confirms the date of a crewed orbit mission",
+    "summary": "The mission is planned for the spring.",
+    "minutesAgo": 230
    }
   ],
   "sample-lapsed": [

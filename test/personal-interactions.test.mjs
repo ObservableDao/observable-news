@@ -125,6 +125,55 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       const p = await newPage({ width: 1440, height: 900 }, 'dark'); try { await go(p, '/saved/'); assert.match(await text(p), /Saved stories/); await snapshot(p, 'ia-saved-dark'); } finally { await p.context().close(); }
     });
 
+    // P4: topic levels. The controls are reached through the real navigation, a level is set, the briefing is rebuilt and carries the rule that placed each
+    // story, general news stays, and a reset restores the plain briefing.
+    const topicBtn = (p, id, level) => p.locator(`[data-topic="${id}"] button[data-level="${level}"]`);
+    const setTopic = async (p, id, level) => { await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/preferences')), topicBtn(p, id, level).click()]); await s.idle(); await sleep(300); await p.waitForLoadState('load'); };
+    const openBriefing = async p => { await go(p, '/briefing/'); await p.waitForFunction(() => /The Daily Briefing/.test(document.body.innerText) && !/Updating/.test(document.title), null, { timeout: 30000 }); };
+    const whys = p => p.locator('[data-why]').allInnerTexts();
+    await scenario('Your topics (desktop): set more and less, the briefing carries the rule behind each story, general news stays, reset restores it', async () => {
+      await go(page, '/'); const link = page.locator('.pbar a[href="/preferences/"]'); assert.ok(await link.isVisible(), 'Your topics is in the bar');
+      await Promise.all([page.waitForURL(u => u.pathname === '/preferences/'), link.click()]); await page.waitForLoadState('load');
+      assert.equal((await page.locator('h1').first().innerText()).trim(), 'Your topics'); assert.equal(await page.locator('[data-topic]').count(), 7);
+      await openBriefing(page); const base = await whys(page);
+      assert.ok(base.length >= 3, `every story in the briefing says why (${base.length})`); assert.ok(base.some(t => /^Top story: Reports from \d+ publishers$/.test(t)), 'top stories are explained by coverage');
+      assert.ok(!base.some(t => /marked more/.test(t)), 'no topic is marked, so no story is placed by one');
+      await go(page, '/preferences/'); await setTopic(page, 'defence-aerospace', 'more');
+      assert.equal(await topicBtn(page, 'defence-aerospace', 'more').getAttribute('aria-pressed'), 'true'); assert.deepEqual(loadUser(ctx).preferences, { topics: { 'defence-aerospace': 'more' } });
+      await openBriefing(page); const more = await whys(page); assert.ok(more.some(t => t === 'In a topic you marked more: Defence & Aerospace'), `a story is placed by the topic (${more.join(' | ')})`);
+      assert.ok(more.filter(t => /^Top story/.test(t)).length === base.filter(t => /^Top story/.test(t)).length, 'the top stories are unchanged by the preference');
+      await go(page, '/preferences/'); await setTopic(page, 'uk', 'less'); await openBriefing(page);
+      const kickers = await page.locator('.bi .kk-s').allInnerTexts(); assert.ok(kickers.some(k => /^UK/.test(k.trim())), `UK stays in the briefing although it is marked less (${kickers.join(' | ')})`);
+      await snapshot(page, 'ia-briefing-desktop');
+      await go(page, '/preferences/'); await snapshot(page, 'ia-topics-desktop');
+      await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/preferences')), page.locator('[data-reset-topics]').click()]); await s.idle(); await sleep(300); await page.waitForLoadState('load');
+      assert.deepEqual(loadUser(ctx).preferences, { topics: {} }); assert.match(await text(page), /No topic is marked/);
+      await openBriefing(page); assert.ok(!(await whys(page)).some(t => /marked (more|less)/.test(t)), 'after a reset no story is placed by a topic');
+      const stored = readFileSync(join(ctx.home, rel.user), 'utf8'); assert.doesNotMatch(stored, /Sample:/, 'no publisher wording is kept with the preferences');
+      assert.deepEqual(page.__errors, [], 'no page errors');
+    });
+    await scenario('Your topics (phone): reached from the Menu, touch-sized controls, set and reset', async () => {
+      const p = await newPage({ width: 390, height: 844 }); try {
+        await go(p, '/'); await p.locator('[data-menu-open="panel"]:visible').first().click(); const link = p.locator('#menu a[href="/preferences/"]'); await link.waitFor({ state: 'visible' });
+        await Promise.all([p.waitForURL(u => u.pathname === '/preferences/'), link.click()]); await p.waitForLoadState('load');
+        assert.equal((await p.locator('h1').first().innerText()).trim(), 'Your topics');
+        for (const b of await p.locator('[data-topic] button').all()) { const box = await b.boundingBox(); assert.ok(box && box.height >= 40 && box.width >= 40, `a touch-sized control (${box && box.width}x${box && box.height})`); }
+        assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, 'no sideways scrolling');
+        await setTopic(p, 'nuclear-energy', 'more'); await openBriefing(p); assert.ok((await whys(p)).length >= 3);
+        assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, 'no sideways scrolling on the briefing');
+        await snapshot(p, 'ia-briefing-phone');
+        await go(p, '/preferences/'); await snapshot(p, 'ia-topics-phone');
+        await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/preferences')), p.locator('[data-reset-topics]').click()]); await s.idle(); await sleep(300);
+        assert.deepEqual(loadUser(ctx).preferences, { topics: {} }); assert.deepEqual(p.__errors, [], 'no page errors');
+      } finally { await p.context().close(); }
+    });
+    await scenario('Your topics (dark): the topics page and the briefing are readable in the dark theme', async () => {
+      const p = await newPage({ width: 1440, height: 900 }, 'dark'); try {
+        await go(p, '/preferences/'); assert.match(await text(p), /Your topics/); await snapshot(p, 'ia-topics-dark');
+        await openBriefing(p); assert.ok((await whys(p)).length >= 1); await snapshot(p, 'ia-briefing-dark'); assert.deepEqual(p.__errors, []);
+      } finally { await p.context().close(); }
+    });
+
     await scenario('reading history: opening an article link records a read; the history page lists it; clearing empties it', async () => {
       await go(page, '/'); const href = await page.evaluate(() => { const m = JSON.parse(document.querySelector('meta[name="obs-links"]').content), ids = new Set(Object.values(m)); const a = [...document.querySelectorAll('a[href^="/go/"]')].find(x => ids.has(decodeURIComponent(x.getAttribute('href').slice(4)))); return a ? a.getAttribute('href') : null; });
       assert.ok(href, 'a kept story of the fictional preview opens through this program');

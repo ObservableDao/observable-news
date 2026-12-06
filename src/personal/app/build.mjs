@@ -17,6 +17,8 @@ import { NO_SIGNALS, isoDate, reconcileStore } from './refresh.mjs';
 import { atomicWrite, readJson, loadConfig, loadStore, loadUser, rel, pathIn, withLock } from './home.mjs';
 import { decisionDigest } from './decision.mjs';
 import { applyPatches } from './patches.mjs';
+import { topicsOf, cleanPreferences } from '../preferences.mjs';
+import { personalSelector } from '../briefing.mjs';
 
 // What a generation was made under (see decision.mjs). Kept under the old name for callers that import it.
 export const capsDigest = decisionDigest;
@@ -48,8 +50,9 @@ export async function personalSnapshot(ctx, { now = Date.now() } = {}) {
   const stamp = ctx.stamp();
   const r = await collect({ register, state: emptyState(stamp), fetchSource: async s => transport.get(s.feeds[0].url), now, itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp });
   const taxonomy = JSON.parse(readFileSync(taxonomyPath(ctx), 'utf8'));
+  const topics = topicsOf(taxonomy), prefs = cleanPreferences(user.preferences, topics);   // P4: the person's topic levels, read through the reviewed topic list
   const library = ctx.fictionalPreview ? JSON.parse(readFileSync(libraryPath(ctx), 'utf8')) : [];
-  const snap = buildSiteSnapshot({ register, state: r.state, taxonomy, library, imageFor: () => null, now, synthetic: ctx.fictionalPreview === true, editionDates: [asOf], itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, creditRendering: false, stamp, purposes: purposesOf(cfg, asOf) });
+  const snap = buildSiteSnapshot({ register, state: r.state, taxonomy, library, imageFor: () => null, now, synthetic: ctx.fictionalPreview === true, editionDates: [asOf], itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, creditRendering: false, stamp, purposes: purposesOf(cfg, asOf), liveEdition: true, editionSelector: personalSelector({ prefs, topics, launchNames: taxonomy.launchSections, launchOfSection: id => (taxonomy.sections.find(x => x.id === id) || {}).launch || null }) });
   snap.collection = { at: new Date(now).toISOString() };
   snap.buildId = createHash('sha256').update(JSON.stringify(snap)).digest('hex').slice(0, 12);
   const problems = validateSnapshot(snap);

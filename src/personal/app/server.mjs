@@ -14,6 +14,7 @@ import { decisionDigest } from './decision.mjs';
 import { opts } from './register.mjs';
 import { capabilities, featureStatus, viewItem } from '../permissions.mjs';
 import { bookmark, deleteSource, hostOk } from '../retention.mjs';
+import { topicsOf, cleanPreferences, setLevel, emptyPreferences, levelOf, LEVELS } from '../preferences.mjs';
 import { refuseUnsafeForm, canonicalPath, isInside, hasLinkBelow } from '../../product/paths.mjs';
 
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
@@ -22,7 +23,7 @@ const SECURITY = {
   'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Robots-Tag': 'noindex, nofollow',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()', 'Cache-Control': 'no-store, max-age=0', Pragma: 'no-cache',
 };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.pf_meta': 'application/octet-stream', '.pf_index': 'application/octet-stream', '.pf_fragment': 'application/octet-stream', '.pf_filter': 'application/octet-stream', '.pagefind': 'application/octet-stream' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MAX_BODY = 16 * 1024;
@@ -40,6 +41,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   const allowedHosts = () => new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
   const allowedOrigins = () => new Set([`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`]);
   const byId = cfg => Object.fromEntries(cfg.sources.map(s => [s.id, s]));
+  let topicList = null;   // P4: the reviewed topic list, read once from the taxonomy file
+  const topics = () => topicList || (topicList = topicsOf(JSON.parse(readFileSync(join(ctx.repoRoot, 'config/taxonomy.json'), 'utf8'))));
   const logSafe = m => log(String(m).slice(0, 200));   // generic messages only: never publisher wording
 
   // ---- permissions, re-checked on every request ----
@@ -194,6 +197,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       const rows = user.history.slice().reverse().map(h => { const it = byItem.get(h.id); return `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${esc(S[h.source] ? S[h.source].name : h.source)} · ${when(h.at)}</span><span class="hl hD">${esc(it ? it.headline : 'Story no longer kept')}</span></div></li>`; });
       return shell(st, 'Reading history', `<p class="body-s">Only the story's identity and the time are recorded here, never the publisher's wording.</p>${rows.length ? `<p><button type="button" class="toggle" data-api="/api/history/clear" data-body="{}">Clear reading history</button></p><ul class="stack gap16">${rows.join('')}</ul>` : '<p class="body-s">Nothing read yet. Opening a story from Observable Personal records it here.</p>'}`);
     }
+    if (path === '/preferences/') {
+      const prefs = cleanPreferences(user.preferences, topics()), anyMarked = Object.keys(prefs.topics).length > 0;
+      const label = { more: 'More', normal: 'Normal', less: 'Less' };
+      const rows = topics().map(t => { const cur = levelOf(prefs, t.id); return `<li class="saved-row" data-topic="${esc(t.id)}"><div class="stack gap2"><span class="hl hD">${esc(t.name)}</span><span class="meta-s">${t.general ? 'General news: always kept in the briefing' : cur === 'more' ? 'Shown earlier in your briefing' : cur === 'less' ? 'Shown later in your briefing' : 'Placed by coverage and recency'}</span></div><div class="row gap8" role="group" aria-label="${esc(t.name)}">${LEVELS.map(l => `<button type="button" class="toggle tap" aria-pressed="${cur === l}" data-level="${l}" data-api="/api/preferences" data-body="${esc(JSON.stringify({ topic: t.id, level: l }))}">${label[l]}</button>`).join('')}</div></li>`; });
+      return shell(st, 'Your topics', `<p class="body-s">Mark a topic <b>More</b> to see its stories earlier in your daily briefing, or <b>Less</b> to see them later. This changes order and prominence only: the top stories and general news (UK, World and Business) are always in the briefing, whatever you choose. Nothing here is learned from what you read. Only the topic and the level are kept, on this computer.</p><ul class="stack gap16" data-topic-list>${rows.join('')}</ul><p>${anyMarked ? '<button type="button" class="toggle tap" data-reset-topics data-api="/api/preferences" data-body="{&quot;reset&quot;:true}">Reset all topics to normal</button>' : '<span class="meta-s" data-no-marks>No topic is marked. The briefing follows coverage and recency.</span>'} <a class="hl" href="/briefing/">See the briefing</a></p>`);
+    }
     if (path === '/subscriptions/') {
       const rows = cfg.sources.map(s => { const on = user.subscriptions[s.id] === true; return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span>${sourceChips(s, O)}</span></div><div class="row gap16"><button type="button" class="toggle" aria-pressed="${on}" data-api="/api/subscribe" data-body="${esc(JSON.stringify({ sourceId: s.id, on: !on }))}">${on ? 'Subscribed' : 'Subscribe'}</button><button type="button" class="toggle" data-api="/api/delete-source" data-body="${esc(JSON.stringify({ sourceId: s.id }))}">Delete kept stories</button></div></li>`; });
       const feeds = user.customFeeds.map(f => `<li class="body-s">${esc(f.url)}: requested ${when(f.addedAt)}, pending. Nothing is fetched from it in this version.</li>`);
@@ -233,6 +242,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, refreshing: session.refreshing, building: session.building, lastSuccessfulRefresh: h.lastSuccessfulRefresh, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
       case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
       case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
+      case '/api/preferences': return withLock(ctx, 'state', async () => {   // P4: a topic level, or a reset; nothing else is accepted
+        let next;
+        if (body.reset === true) next = emptyPreferences();
+        else { try { next = setLevel(loadUser(ctx).preferences, topics(), body.topic, body.level); } catch (e) { return deny(res, 400, e.code || 'bad-request'); } }
+        const u = loadUser(ctx); u.preferences = next; saveUser(ctx, u); invalidate(); reconcile(); return json(res, 200, { ok: true });
+      });
       case '/api/subscribe': return withLock(ctx, 'state', async () => {
         if (!S[body.sourceId] || typeof body.on !== 'boolean') return deny(res, 400, 'bad-request');
         const u = loadUser(ctx); u.subscriptions[body.sourceId] = body.on; u.epoch = (u.epoch || 0) + 1; saveUser(ctx, u); invalidate(); reconcile(); return json(res, 200, { ok: true });
@@ -317,7 +332,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         }
         res.writeHead(302, { ...SECURITY, Location: target }); return res.end();
       }
-      const dyn = ['/live/', '/saved/', '/history/', '/subscriptions/', '/sources/'].includes(path) ? dynamicPage(path, st) : null;
+      const dyn = ['/live/', '/saved/', '/history/', '/subscriptions/', '/sources/', '/preferences/'].includes(path) ? dynamicPage(path, st) : null;
       if (dyn) return send(res, 200, dyn);
       if (!st.generation) {
         // a script, style or image asked for while rebuilding must not receive a web page (the browser would report a type error)

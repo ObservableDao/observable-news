@@ -1,6 +1,21 @@
 # P4: Personal personalisation, implementation scope (prepared 6 December 2026)
 
-**Status: scope only. P4 is not started and starts only on Dream's approval after the Windows preview of P3 has been reviewed.** It keeps to the agreed architecture (P1 context and isolation, P2 nine-purpose permissions, P3 local application) and adds no infrastructure, account, credential, paid service or runtime dependency.
+**Status: implemented in one PR for review (6 December 2026); not merged.** It follows the agreed architecture (P1 context and isolation, P2 nine-purpose permissions, P3 local application) and adds no infrastructure, account, credential, paid service or runtime dependency. The original scope below is kept; this section records what was built and the decisions taken while building it.
+
+## What was built, and the decisions that were taken
+
+* **Rules in two pure modules.** `src/personal/preferences.mjs` (topics, levels, validation) and `src/personal/briefing.mjs` (selection and explanations). The shared edition scoring was split into `editionCandidates` so Public and Personal score the same way; Public still calls `buildEdition` unchanged (the Public site tests and the pinned reference are unaffected).
+* **Topics** are the six launch sections plus the nuclear-energy subject (a reviewed taxonomy tag flagged `topic`). Levels: more, normal (absent), less. Stored in the user file as `preferences.topics` (ids and levels only), cleaned on read, validated strictly on write. A change makes the running generation stale (the preferences are part of the decision digest only when set) and the site is rebuilt, exactly as a subscription change is.
+* **Nuclear energy is a topic and a briefing component, not a new Public section.** It is a taxonomy tag with phrase rules (including a `not` list so "nuclear powers" does not match) and a title rule that places such stories in Science. A separate section page would add a page and a navigation entry to the Public site; that is left for a decision of its own.
+* **The briefing** takes the three top stories by the shared score (two or more publishers) whatever the preferences; guarantees one item for each of UK, World and Business and at least half the briefing as general news; then up to five items from topics marked more, then the rest by the shared score with topics marked less last; at most three items led by one source; no duplicate group; twelve items at most. Same inputs, same briefing.
+* **Explanations** are four rule texts built by one function from the rule data stored with the item ("Top story: Reports from N publishers", "In a topic you marked more: X", "Shown so the briefing stays balanced: UK", "Included on coverage and recency", with a "although X is marked less" variant). The wording uses the existing publisher-count label and never says a story is confirmed or independently corroborated.
+* **Personal briefing window.** The Public briefing covers the overnight window ending 05:45. A briefing built from a refresh at any other time of day would be empty, so Personal builds a rolling 24-hour briefing up to the moment of the build (`liveEdition`, Personal only).
+* **Permissions.** Topic tags now need the source's own `categorise` purpose as well as `analyse` in the Personal build (before this, tags needed `analyse` alone). A source without categorisation takes part by its reviewed source-level section only; without grouping its stories stand alone.
+* **Fictional preview.** Three paired fictional stories (nuclear energy, AI rules, a space mission) were added to the preview feeds so the briefing, the top-story rule and the nuclear topic can be seen.
+* **Mobile web app preparation (both products, shared layout).** A web app manifest, icons (180, 192, 512 and a maskable 512), the iPhone home-screen meta tags and theme colours, and the existing safe-area handling. Personal names itself "Observable Personal" through its patches. **No service worker, no Cache Storage, no offline content cache**, and the build check fails if one appears. The phone navigation (tab bar and Menu) is unchanged; Personal gains a Your topics entry in the bar and the Menu.
+* **Not done, by design:** remote access of any kind (see `P4-MOBILE-ACCESS-PROPOSAL.md`), watchlists, notes, notifications, learning from history, any model.
+
+
 
 ## What P4 delivers (five items, no more)
 
