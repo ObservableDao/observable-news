@@ -32,9 +32,9 @@ A finding that something is *not addressed* is recorded as such. It is not turne
 
 Specialist candidates after the first five, with the topic each serves and what is already known (none of this is a permission):
 
-* **Defence and RAF:** UK Defence Journal (no terms found so far; absence of terms is not permission and is not a prohibition either; contact is not authorised). The RAF's own news is published through GOV.UK, which stays excluded under the existing decision (`GOVUK-MOD-DECISION.md`); that decision is not reopened here.
+* **Defence and RAF:** UK Defence Journal (no terms found so far; absence of terms is not permission and is not a prohibition either; contact is not authorised). The RAF's own news is published through GOV.UK, which stays excluded under the existing decision (`GOVUK-MOD-DECISION.md`); that decision is not reopened here. That exclusion concerns Public use; the RAF's Personal permissions can be investigated independently of it and of any Public republication permission.
 * **Aerospace and civil aviation:** FlightGlobal is paywalled and recommended for dropping; the alternatives already in the register (`easa`, `aaib`, `caa`, noting `caa` is terms-restrictive) are read first.
-* **Space:** ESA (register entry only; terms and feed location needed) and NASA (text rights pending under the existing hold, unchanged).
+* **Space:** ESA (register entry only; terms and feed location needed) and NASA (Public text rights are pending, not held: the documentary hold was removed on 2 December 2026; NASA's Personal permissions are investigated independently of its Public status).
 * **Nuclear energy:** World Nuclear News (a feed exists; whether the World Nuclear Association licence page covers it is unknown) with ONS energy statistics as a partial source already ready.
 * **Technology:** Ars Technica (feed exists; terms not retrieved). The register's `the-conversation-uk` and `tech-policy-press` are the fallbacks, accepting that neither is an equivalent general technology feed.
 
@@ -45,6 +45,8 @@ Specialist candidates after the first five, with the topic each serves and what 
 * **No probe:** the existing register and the existing feed verification tool are not run against these sources in this round. Operational facts (feed address, update rhythm) come only from the publisher's own documentation until separately authorised.
 * **No effect on Public:** evidence gathered for Personal changes nothing in the Public register, the Public rights engine, the Global Voices hold, the NASA pending status, the GOV.UK exclusion or the Liberty Investigates stale status. A Personal finding is not a Public permission.
 * **Real Personal collection stays a separate approval.** This batch produces records that a later decision can use; it collects nothing.
+
+**Update, 6 December 2026:** the first five records are now in `PERSONAL-TERMS-RESEARCH-2026-12-06.md` (ONS, Mongabay and RUSI read from official pages; BBC and Guardian official pages not retrievable, so pending).
 
 ## 5. Deliverables
 
