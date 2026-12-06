@@ -19,14 +19,12 @@ const LOG = (process.env.LOG_SHOTS_IA || '').split('|').filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, what, ms = 60000) => { const t0 = Date.now(); for (;;) { let v; try { v = await f(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`); await sleep(40); } };
 
-test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, deletion, withdrawal while open, failure and recovery', { skip: !ON, timeout: 1_500_000 }, async () => {
+test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, deletion, withdrawal while open, failure and recovery', { skip: !ON, timeout: 900_000 }, async () => {
   installNetworkGuard();
   const ctx = initPreviewHome(join(mkdtempSync(join(tmpdir(), 'obs-p3-ia-')), 'home'), { harness: true });
   let clock = NOW; const tr = previewTransport(JSON.parse(readFileSync(PREVIEW_PACK)), JSON.parse(readFileSync(PREVIEW_FEEDS)), NOW);
   const s = await startServer(ctx, { transport: tr, now: () => clock, autoStart: false, log: m => console.error('server:', m) });
-  const pw = createRequire(join(ctx.home, 'build/site/package.json'))('playwright-core');
-  const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
-  const browser = await pw.chromium.launch({ executablePath, channel: executablePath ? undefined : 'chrome', args: ['--no-sandbox'] });
+  let browser = null;
   const failures = [], done = [], external = [], shots = join(REPORT, 'interaction-shots'); mkdirSync(shots, { recursive: true });
   const editConfig = fn => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); fn(c, id => c.sources.find(x => x.id === id)); atomicWrite(ctx, rel.config, c); };
   const withdraw = (id, purpose) => editConfig((c, get) => { const t = get(id); t.permissions[purpose] = { ...t.permissions[purpose], withdrawnAt: '2026-12-05' }; });
@@ -44,6 +42,10 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
   let page;
   try {
     await s.refresh(); await s.idle(); assert.ok(loadStore(ctx).items.length > 0);
+    // the workspace's dependencies (installed by that first real build) include playwright-core
+    const pw = createRequire(join(ctx.home, 'build/site/package.json'))('playwright-core');
+    const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
+    browser = await pw.chromium.launch({ executablePath, channel: executablePath ? undefined : 'chrome', args: ['--no-sandbox'] });
     page = await newPage();
 
     await scenario('page chrome: Personal identity, fictional notice, no Public demonstration or contact/removal links, controls without menu navigation', async () => {
@@ -145,6 +147,6 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       }
     });
     assert.deepEqual(page.__errors, [], 'no page or console errors during the interactions');
-  } finally { await browser.close(); await s.close(); writeFileSync(join(REPORT, 'personal-interactions.json'), JSON.stringify({ done, failures, external }, null, 1)); console.log(done.join('\n')); }
+  } finally { if (browser) await browser.close(); await s.close(); writeFileSync(join(REPORT, 'personal-interactions.json'), JSON.stringify({ done, failures, external }, null, 1)); console.log(done.join('\n')); }
   assert.deepEqual(failures, [], failures.join('\n'));
 });

@@ -373,7 +373,7 @@ test('P3-17 an unusable permission configuration fails closed, and once valid ag
       for (const p of ['/', '/live/', '/history/', '/api/state', `/go/${keeper.id}`, '/latest/']) { const r = await req(s, { path: p, headers: NAV }); assert.equal(r.status, 503, p); assert.doesNotMatch(r.text, /Treasury|Sample:/); }
       assert.equal(listGenerations(ctx).length, 0, 'the generation is removed while the configuration is unusable');
       assert.equal((await post(s, '/api/bookmark', { key: keeper.id })).status, 503, 'no state change either');
-      assert.deepEqual(scan(ctx, 'Treasury publishes').filter(f => !f.includes('state/store')), []);
+      assert.deepEqual(scan(ctx, 'Treasury publishes').filter(f => !/state[\\/]store/.test(f)), []);
       writeFileSync(join(ctx.home, rel.config), good);   // restored ...
       editConfig(ctx, (c, get) => { get('sample-local-keeper').permissions.store = { ...get('sample-local-keeper').permissions.store, withdrawnAt: '2026-12-05' }; });   // ... but the store right was withdrawn meanwhile
       const r = await req(s, { path: '/' }); assert.equal(r.status, 503, 'nothing old is served');
