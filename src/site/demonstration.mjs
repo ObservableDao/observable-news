@@ -15,7 +15,7 @@ export const HOST_LIMITS = Object.freeze({ files: 20_000, fileBytes: 25 * 1024 *
 // Pages where a real organisation or licensing authority may be named as METHODOLOGY (how sources are chosen, licences, contact).
 export const METHODOLOGY_PAGES = new Set(['/about/index.html', '/about/sources/index.html', '/about/bigger-picture/index.html', '/contact/index.html', '/removal/index.html', '/corrections/index.html', '/privacy/index.html', '/accessibility/index.html', '/credits/index.html', '/status/index.html']);
 const TEXT_EXT = new Set(['.html', '.css', '.js', '.json', '.xml', '.txt', '.svg']);
-const ALLOWED_EXT = new Set(['.html', '.css', '.js', '.json', '.xml', '.txt', '.svg', '.webp', '.woff2', '.woff', '.wasm', '.ico', '.png', '']);
+const ALLOWED_EXT = new Set(['.html', '.css', '.js', '.json', '.xml', '.txt', '.svg', '.webp', '.woff2', '.woff', '.wasm', '.ico', '.png', '.webmanifest', '']);
 const FORBIDDEN_NAME = /(^|\/)(\.env|\.git|\.npmrc|id_rsa|credentials|secrets?)([./]|$)|\.(map|md|pem|key|crt|log|zip|tar|gz|db|sqlite|ya?ml|toml|ts|mjs|cjs)$|(^|\/)(_worker\.js|_routes\.json|_redirects|functions|node_modules|wrangler)(\/|$|\.)/i;
 const PAGEFIND_FILE = /^\/pagefind\/.+\.(pf_meta|pf_index|pf_fragment|pagefind|js|css|wasm|json)$|^\/pagefind\//;
 const SECRET = [
