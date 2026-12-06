@@ -1,15 +1,16 @@
-// P3 tests that need no Astro build: refresh, runtime permission enforcement, and the local server's security, using a stub builder and the
-// fictional fixtures only. The real Astro/Pagefind build is tested in test/personal-build.test.mjs (CI).
+// P3 tests that need no network and no Astro: refresh, runtime permission enforcement, and the local server's security. They run the REAL
+// build pipeline (snapshot, isolated workspace, patches, generation switch, purge) with a stand-in for the three external steps, on fictional fixtures only. The real Astro/Pagefind build is tested in test/personal-build.test.mjs (CI).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, symlinkSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { initPreviewHome, loadConfig, loadUser, loadStore, atomicWrite, rel, PREVIEW_PACK, PREVIEW_FEEDS } from '../src/personal/app/home.mjs';
 import { previewTransport, FixtureTransport, rssOf } from '../src/personal/app/feeds.mjs';
 import { refresh } from '../src/personal/app/refresh.mjs';
-import { capsDigest, currentGeneration, listGenerations, validUntil } from '../src/personal/app/build.mjs';
+import { currentGeneration, listGenerations, buildGeneration, retireGenerations } from '../src/personal/app/build.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
 import { installNetworkGuard, NetworkRefused } from '../src/personal/app/guard.mjs';
 
@@ -19,28 +20,33 @@ const pack = () => JSON.parse(readFileSync(PREVIEW_PACK, 'utf8')), feeds = () =>
 const newCtx = () => initPreviewHome(join(mkdtempSync(join(tmpdir(), 'obs-p3-')), 'home'), { harness: true });
 const T = () => previewTransport(pack(), feeds(), NOW);
 
-// A stand-in for the Astro build: it writes a generation (a page that holds retained headlines, and a 404 shell) and moves the pointer.
-function stubBuilder(gate) {
-  const calls = [];
-  const b = async (ctx, { now }) => {
-    calls.push(now); if (gate) await gate.promise;
-    const store = loadStore(ctx), cfg = loadConfig(ctx), user = loadUser(ctx);
-    const id = `g${calls.length}-${Date.now().toString(36)}`;
-    const dir = join(ctx.home, rel.generations, id); mkdirSync(join(dir, 'pagefind'), { recursive: true });
-    writeFileSync(join(dir, 'index.html'), `<!doctype html><html><head><title>Home</title></head><body><main>${store.items.map(i => `<p>${i.headline}</p>`).join('')}</main></body></html>`);
-    writeFileSync(join(dir, '404.html'), '<!doctype html><html><head><title>Not found</title></head><body><nav>menu</nav><main><h1>Not found</h1></main></body></html>');
-    writeFileSync(join(dir, 'pagefind', 'pagefind.js'), 'x'); writeFileSync(join(dir, '.secret'), 'no');
-    const asOf = new Date(now).toISOString().slice(0, 10);
-    atomicWrite(ctx, rel.current, { id, digest: 'd', caps: capsDigest(cfg, user, asOf), validUntil: validUntil(cfg, store, asOf), builtAt: new Date(now).toISOString() });
-    for (const g of listGenerations(ctx)) if (g !== id) rmSync(join(ctx.home, rel.generations, g), { recursive: true, force: true });
-    return { id };
+// A stand-in for npm ci / astro / pagefind. It reads the workspace snapshot, writes what Astro and Pagefind would from it (pages and search
+// assets that hold the headlines), and can be made to fail or to wait. Everything else in the build is the real code.
+function fakeRunner() {
+  const r = async (step, cwd) => {
+    r.calls.push(step);
+    if (r.failStep === step) throw Object.assign(new Error('deliberate failure'), { code: 'build-step-failed' });
+    if (step === 'install') { mkdirSync(join(cwd, 'node_modules'), { recursive: true }); return; }
+    const snapText = readFileSync(join(cwd, 'src/data/snapshot.json'), 'utf8'), snap = JSON.parse(snapText);
+    if (step === 'astro') {
+      if (r.gate) await r.gate;
+      const dist = join(cwd, 'dist'); mkdirSync(join(dist, 'latest'), { recursive: true });
+      const body = (snap.items || []).map(i => `<p><a href="${i.url}">${i.title}</a> ${i.excerpt || ''}</p>`).join('');
+      writeFileSync(join(dist, 'index.html'), `<!doctype html><html><head><title>Home</title></head><body><main>${body}</main></body></html>`);
+      writeFileSync(join(dist, 'latest/index.html'), `<!doctype html><html><head><title>Latest</title></head><body><main>${body}</main></body></html>`);
+      writeFileSync(join(dist, '404.html'), '<!doctype html><html><head><title>Not found</title></head><body><nav>menu</nav><main><h1>Not found</h1></main></body></html>');
+      writeFileSync(join(dist, '.secret'), 'no'); writeFileSync(join(dist, 'tool.exe'), 'no');
+    } else if (step === 'pagefind') {
+      const d = join(cwd, 'dist/pagefind/index'); mkdirSync(d, { recursive: true });
+      writeFileSync(join(cwd, 'dist/pagefind/pagefind.js'), 'x'); writeFileSync(join(d, 'en.pf_index'), (snap.items || []).map(i => `${i.title} ${i.excerpt || ''}`).join('\n'));
+    }
   };
-  b.calls = calls; return b;
+  r.calls = []; r.failStep = null; r.gate = null; return r;
 }
 async function boot(o = {}) {
-  const ctx = o.ctx || newCtx(), builder = o.builder || stubBuilder();
-  const s = await startServer(ctx, { transport: o.transport || T(), now: () => NOW, builder, autoStart: false, ...o.opts });
-  return { ctx, s, builder };
+  const ctx = o.ctx || newCtx(), runner = o.runner || fakeRunner(), clock = o.clock || (() => NOW), logs = [];
+  const s = await startServer(ctx, { transport: o.transport || T(), now: clock, runner, autoStart: false, log: m => logs.push(m), ...o.opts });
+  return { ctx, s, runner, logs };
 }
 function req(s, { method = 'GET', path = '/', headers = {}, body, host } = {}) {
   return new Promise((res, rej) => {
@@ -49,11 +55,24 @@ function req(s, { method = 'GET', path = '/', headers = {}, body, host } = {}) {
   });
 }
 const post = (s, path, obj, extra = {}) => req(s, { method: 'POST', path, headers: { 'content-type': 'application/json', 'x-obs-token': s.token, ...extra }, body: JSON.stringify(obj || {}) });
-const withdraw = (ctx, id, purpose) => { const c = loadConfig(ctx); const src = c.sources.find(x => x.id === id); const cur = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); const t = cur.sources.find(x => x.id === id); t.permissions[purpose] = { ...t.permissions[purpose], withdrawnAt: '2026-12-05' }; atomicWrite(ctx, rel.config, cur); return src; };
+const NAV = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-user': '?1', 'sec-fetch-site': 'none' };
+function editConfig(ctx, fn) { const cur = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); fn(cur, id => cur.sources.find(x => x.id === id)); atomicWrite(ctx, rel.config, cur); }
+const withdraw = (ctx, id, purpose) => editConfig(ctx, (c, get) => { const t = get(id); t.permissions[purpose] = { ...t.permissions[purpose], withdrawnAt: '2026-12-05' }; });
+// Every file under the home (the dependency folder aside) that contains `needle`, read as text.
+function scan(ctx, needle) {
+  const hits = [];
+  for (const e of readdirSync(ctx.home, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile()) continue; const f = join(e.parentPath ?? e.path, e.name); if (f.includes('node_modules')) continue;
+    try { if (readFileSync(f).toString('latin1').includes(needle) || readFileSync(f, 'utf8').includes(needle)) hits.push(f.slice(ctx.home.length)); } catch { /* unreadable */ }
+  }
+  return hits;
+}
+const keeperTitles = () => (feeds().feeds['sample-local-keeper'] || []).map(x => x.title);
+const settle = async s => { await s.idle(); await s.idle(); };
 
 test('P3-1 refresh keeps only what each source allows to be kept; reading-only items stay in memory; nothing but fixtures is requested', async () => {
   const ctx = newCtx(), tr = T();
-  const r = await refresh(ctx, { transport: tr, now: NOW, force: true });
+  const r = await refresh(ctx, { transport: tr, now: NOW });
   const store = loadStore(ctx);
   assert.ok(store.items.length > 0 && r.transient.length > 0);
   assert.ok(!store.items.some(i => i.source === 'sample-reading-only'), 'a reading-only source writes nothing');
@@ -120,6 +139,13 @@ test('P3-5 only the live generation is served; traversal, dotfiles and encoded e
       const r = await req(s, { path: p }); assert.ok([400, 404].includes(r.status), `${p} -> ${r.status}`); assert.doesNotMatch(r.text, /"items"|sample-local-keeper"/);
     }
     assert.ok(existsSync(join(ctx.home, rel.store)));
+    // Windows-unsafe forms, unsupported file types, and a link inside the generation that points out of it
+    for (const p of ['/index.html:stream', '/CON', '/aux.html', '/trailing./x', '/PROGRA~1/x', '/tool.exe', '/a%20/index.html']) { const r = await req(s, { path: p }); assert.ok([400, 404].includes(r.status), `${p} -> ${r.status}`); assert.doesNotMatch(r.text, /\bno\b$/); }
+    const gdir = join(ctx.home, rel.generations, currentGeneration(ctx).id);
+    try { symlinkSync(join(ctx.home, 'state'), join(gdir, 'linked'), 'dir'); symlinkSync(join(ctx.home, rel.store), join(gdir, 'stolen.json'), 'file'); } catch { /* links unavailable here */ }
+    if (existsSync(join(gdir, 'stolen.json'))) for (const p of ['/stolen.json', '/linked/store.json', '/linked/']) { const r = await req(s, { path: p }); assert.equal(r.status, 400, p); assert.doesNotMatch(r.text, /"items"/); }
+    // a pointer naming anything but a real generation directory is refused, never joined onto a path
+    for (const bad of ['../state', '..\\state', '/etc', 'abc', '']) { atomicWrite(ctx, rel.current, { id: bad, caps: 'x', validUntil: '2999-01-01' }); const r = await req(s, { path: '/' }); assert.notEqual(r.status, 200, `pointer ${bad}`); assert.doesNotMatch(r.text, /"items"|Home/); }
   } finally { await s.close(); }
 });
 
@@ -151,42 +177,43 @@ test('P3-7 reading-only stories are served from memory, are not written, and van
   } finally { await s.close(); }
 });
 
-test('P3-8 withdrawal after the site was generated: material stops at once, content, bookmark wording and old generations go, a failed refresh does not restore it', async () => {
-  const gate = { promise: null }; const builder = stubBuilder();
-  const { ctx, s } = await boot({ builder });
+test('P3-8 withdrawal after the site was generated: served content stops at once, every content-bearing path is emptied, and a failed rebuild leaves nothing behind', async () => {
+  const { ctx, s, runner } = await boot();
   try {
-    await s.refresh(); await s.idle();
+    await s.refresh(); await settle(s);
     const keeper = loadStore(ctx).items.find(i => i.source === 'sample-local-keeper'); assert.ok(keeper);
-    assert.equal((await post(s, '/api/bookmark', { itemId: keeper.id, note: 'my note' })).status, 200);
+    assert.equal((await post(s, '/api/bookmark', { key: keeper.id, note: 'my note' })).status, 200);
     assert.ok(loadStore(ctx).bookmarks.some(b => b.headline));
     const before = currentGeneration(ctx).id; assert.match(readFileSync(join(ctx.home, rel.generations, before, 'index.html'), 'utf8'), new RegExp(keeper.headline.slice(0, 20)));
-    // hold the next build so the "updating" window can be observed
-    let release; builder.gate = null; const held = new Promise(r => (release = r)); const slow = async (c, o) => { await held; return stubBuilder()(c, o); };
-    const s2 = await startServer(ctx, { transport: T(), now: () => NOW, builder: slow, autoStart: false }); await s.close();
+    assert.ok(scan(ctx, keeper.headline).length > 0, 'the wording is on disk while it is permitted');
+    runner.failStep = 'astro';   // the replacement build will fail
     withdraw(ctx, 'sample-local-keeper', 'store');
-    const r = await req(s2, { path: '/' });
-    assert.equal(r.status, 503, 'stale HTML is not served');
+    const r = await req(s, { path: '/' });
+    assert.equal(r.status, 503, 'stale HTML is not served'); assert.doesNotMatch(r.text, new RegExp(keeper.headline.slice(0, 20)));
     assert.equal(listGenerations(ctx).length, 0, 'old generation files are deleted');
+    await settle(s);   // the rebuild has now failed
+    assert.ok(s.session.lastError, 'the failure is reported');
+    assert.equal((await req(s, { path: '/' })).status, 503, 'a failed rebuild never brings an old page back');
+    for (const t of keeperTitles()) assert.deepEqual(scan(ctx, t), [], `no copy of "${t}" remains anywhere in the home (store, snapshot, workspace, generations, search assets, pointers, logs)`);
+    assert.ok(!existsSync(join(ctx.home, rel.workspace, 'src/data/snapshot.json')), 'the workspace snapshot is gone');
+    assert.ok(!existsSync(join(ctx.home, rel.workspace, 'dist')), 'the workspace output is gone');
     const st = loadStore(ctx);
     assert.ok(!st.items.some(i => i.source === 'sample-local-keeper'), 'retained content removed');
-    assert.ok(!JSON.stringify(st).includes(keeper.headline), 'no wording anywhere in the store (items, index, bookmarks)');
-    assert.ok(st.bookmarks.every(b => !b.headline) , 'bookmark wording stripped');
-    assert.ok(st.bookmarks.some(b => b.note === 'my note'), 'the person\'s own note stays');
-    // a refresh (even a failing one) cannot bring it back
-    const failing = new FixtureTransport({}); s2.session.refreshing = false;
-    await refresh(ctx, { transport: failing, now: NOW, force: true }); await refresh(ctx, { transport: T(), now: NOW, force: true });
-    assert.ok(!loadStore(ctx).items.some(i => i.source === 'sample-local-keeper'), 'a refresh does not restore a withdrawn right');
-    release(); await s2.idle(); const after = await req(s2, { path: '/' });
-    assert.equal(after.status, 200); assert.doesNotMatch(after.text, new RegExp(keeper.headline.slice(0, 20)));
-    await s2.close();
-  } finally { try { await s.close(); } catch {} }
+    assert.ok(st.bookmarks.every(b => !b.headline), 'bookmark wording stripped'); assert.ok(st.bookmarks.some(b => b.note === 'my note'), "the person's own note stays");
+    // neither a failing nor a later refresh restores a withdrawn right
+    await refresh(ctx, { transport: new FixtureTransport({}), now: NOW + 3600_000 }); await refresh(ctx, { transport: T(), now: NOW + 7200_000 });
+    assert.ok(!loadStore(ctx).items.some(i => i.source === 'sample-local-keeper'));
+    // when the build works again, the new generation carries nothing that was withdrawn
+    runner.failStep = null; await s.rebuild(); await settle(s);
+    const after = await req(s, { path: '/' }); assert.equal(after.status, 200); assert.doesNotMatch(after.text, new RegExp(keeper.headline.slice(0, 20)));
+    for (const t of keeperTitles()) assert.deepEqual(scan(ctx, t), []);
+  } finally { await s.close(); }
 });
 
-test('P3-9 expiry is enforced at the moment it happens (validUntil), and the retention limit removes old items', async () => {
-  let t = NOW; const builder = stubBuilder();
-  const ctx = newCtx(); const s = await startServer(ctx, { transport: T(), now: () => t, builder, autoStart: false });
+test('P3-9 expiry is enforced at the moment it happens, and the retention limit removes old items', async () => {
+  let t = NOW; const { ctx, s } = await boot({ clock: () => t });
   try {
-    await s.refresh(); await s.idle(); assert.equal((await req(s, { path: '/' })).status, 200);
+    await s.refresh(); await settle(s); assert.equal((await req(s, { path: '/' })).status, 200);
     t = NOW + 20 * 86400_000;   // beyond every retention limit (max 14 days)
     const r = await req(s, { path: '/' });
     assert.equal(r.status, 503);
@@ -204,7 +231,11 @@ test('P3-10 subscriptions, history, deletion and custom feeds behave, and a cust
     assert.equal((await post(s, '/api/custom-feed', { url: 'http://insecure.example/rss' })).status, 400);
     assert.equal(tr.requests.length, n, 'no request was made'); assert.equal(loadUser(ctx).customFeeds.length, 1);
     const item = loadStore(ctx).items[0];
-    const go = await req(s, { path: `/go/${item.id}` }); assert.equal(go.status, 302); assert.match(go.headers.location, /^https:\/\/sample-[a-z-]+\.example\//);
+    // only a deliberate navigation records a read: not a script request, a HEAD, a prefetch or a prerender
+    for (const h of [{}, { 'sec-fetch-mode': 'cors' }, { ...NAV, purpose: 'prefetch' }, { ...NAV, 'sec-purpose': 'prefetch;prerender' }, { ...NAV, 'sec-fetch-dest': 'empty' }]) assert.equal((await req(s, { path: `/go/${item.id}`, headers: h })).status, 302);
+    assert.equal((await req(s, { method: 'HEAD', path: `/go/${item.id}`, headers: NAV })).status, 302);
+    assert.equal(loadUser(ctx).history.length, 0, 'none of those recorded a read');
+    const go = await req(s, { path: `/go/${item.id}`, headers: NAV }); assert.equal(go.status, 302); assert.match(go.headers.location, /^https:\/\/sample-[a-z-]+\.example\//);
     assert.equal(loadUser(ctx).history.length, 1); assert.ok(!JSON.stringify(loadUser(ctx)).includes(item.headline), 'history holds no publisher wording');
     assert.match((await req(s, { path: '/history/' })).text, new RegExp(item.headline.slice(0, 15)));
     await post(s, '/api/history/clear', {}); assert.equal(loadUser(ctx).history.length, 0);
@@ -212,7 +243,8 @@ test('P3-10 subscriptions, history, deletion and custom feeds behave, and a cust
     await post(s, '/api/subscribe', { sourceId: item.source, on: false }); assert.equal(loadUser(ctx).subscriptions[item.source], false);
     await post(s, '/api/delete-source', { sourceId: item.source }); assert.ok(!loadStore(ctx).items.some(i => i.source === item.source));
     await post(s, '/api/delete-retained', {}); assert.equal(loadStore(ctx).items.length, 0);
-    for (const p of ['/sources/', '/subscriptions/', '/bookmarks/', '/history/', '/live/']) assert.equal((await req(s, { path: p })).status, 200, p);
+    for (const p of ['/sources/', '/subscriptions/', '/history/', '/live/']) assert.equal((await req(s, { path: p })).status, 200, p);
+    assert.equal((await req(s, { path: '/bookmarks/' })).status, 302, 'one Saved system: the old Bookmarks page redirects');
   } finally { await s.close(); }
 });
 
@@ -223,16 +255,265 @@ test('P3-11 concurrent refreshes run once; a failing source leaves the others us
     const [a, b] = await Promise.all([s.refresh(), s.refresh()]);
     assert.ok([a.status, b.status].includes('already-refreshing'));
     await s.idle();
-    const page = await req(s, { path: '/sources/' }); assert.match(page.text, /problem/);
+    const page = await req(s, { path: '/sources/' }); assert.match(page.text, /Could not be read/);
     assert.equal((await req(s, { path: '/' })).status, 200, 'the reader works with a failed source');
     assert.ok(loadStore(ctx).items.length > 0);
   } finally { await s.close(); }
 });
 
 test('P3-12 an interrupted write leaves the previous state whole', async () => {
-  const ctx = newCtx(); await refresh(ctx, { transport: T(), now: NOW, force: true });
+  const ctx = newCtx(); await refresh(ctx, { transport: T(), now: NOW });
   const before = readFileSync(join(ctx.home, rel.store), 'utf8');
   writeFileSync(join(ctx.home, rel.store + '.dead.tmp'), '{"items": [tru');
   assert.equal(readFileSync(join(ctx.home, rel.store), 'utf8'), before); assert.ok(JSON.parse(before).items.length);
-  await refresh(ctx, { transport: T(), now: NOW + 1000, force: true }); JSON.parse(readFileSync(join(ctx.home, rel.store), 'utf8'));
+  await refresh(ctx, { transport: T(), now: NOW + 3600_000 }); JSON.parse(readFileSync(join(ctx.home, rel.store), 'utf8'));
+});
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, ms = 20000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) throw new Error('timed out waiting'); await sleep(15); } };
+
+test('P3-13 a change to a CONDITION (excerpt limit, storage period) is re-decided: held material is narrowed or removed and the live site is rebuilt', async () => {
+  let t = NOW; const { ctx, s } = await boot({ clock: () => t });
+  try {
+    await s.refresh(); await settle(s);
+    const exc = () => loadStore(ctx).items.filter(i => i.source === 'sample-excerpt-friendly');
+    assert.ok(exc().some(i => i.excerpt && i.excerpt.length > 20), 'excerpts are held at the 60-character limit');
+    const gen0 = currentGeneration(ctx).id;
+    editConfig(ctx, (c, get) => { get('sample-excerpt-friendly').scope.maxExcerptChars = 20; });   // the excerpt permission itself stays confirmed
+    assert.equal((await req(s, { path: '/api/state' })).status, 200);
+    assert.ok(exc().length > 0 && exc().every(i => i.excerpt === null || i.excerpt.length <= 20), 'excerpts are narrowed to the new limit, not dropped and not left over-long');
+    assert.ok(exc().some(i => i.excerpt), 'excerpts are still shown (the permission stands)');
+    assert.deepEqual(scan(ctx, 'reported all systems healthy'), [], 'the longer wording is gone from every file');
+    assert.equal((await req(s, { path: '/' })).status === 200 && currentGeneration(ctx).id === gen0, false, 'the generation made under the old limit is not served');
+    await settle(s); assert.notEqual(currentGeneration(ctx).id, gen0, 'a new generation was built');
+    // storage period shortened while storage stays confirmed
+    const keeper = () => loadStore(ctx).items.filter(i => i.source === 'sample-local-keeper');
+    const old = Math.max(...keeper().map(i => Date.parse(i.expiresAt))); assert.ok(keeper().length);
+    editConfig(ctx, (c, get) => { get('sample-local-keeper').scope.maxRetentionDays = 1; });
+    assert.equal((await req(s, { path: '/api/state' })).status, 200);
+    assert.ok(keeper().length > 0 && Math.max(...keeper().map(i => Date.parse(i.expiresAt))) < old, 'expiry dates are narrowed to the new period');
+    await settle(s);
+    t = NOW + 36 * 3600_000;
+    assert.equal((await req(s, { path: '/api/state' })).status, 200, 'no persistence error: the records are simply removed');
+    assert.equal(keeper().length, 0, 'records older than the shortened period are removed');
+    assert.deepEqual(keeperTitles().flatMap(x => scan(ctx, x)), []);
+  } finally { await s.close(); }
+});
+
+test('P3-14 the retention clock is the original basis: receiving the same story again never extends it, and a story already past its period is not re-admitted', async () => {
+  const ctx = newCtx();
+  await refresh(ctx, { transport: T(), now: NOW });
+  const snap = () => Object.fromEntries(loadStore(ctx).items.filter(i => i.source === 'sample-local-keeper').map(i => [i.id, [i.storedAt, i.expiresAt]]));
+  const a = snap(); assert.ok(Object.keys(a).length);
+  await refresh(ctx, { transport: T(), now: NOW + 3 * 86400_000 });
+  assert.deepEqual(Object.fromEntries(Object.entries(snap()).filter(([k]) => a[k])), a, 'storedAt and expiresAt are unchanged by receiving the story again');
+  const r = await refresh(ctx, { transport: T(), now: NOW + 8 * 86400_000 });   // the feed still lists them; the 7-day period (from first publication) has passed
+  assert.deepEqual(snap(), {}, 'nothing past its period is kept or re-admitted');
+  assert.ok(r.sources['sample-local-keeper']);
+});
+
+test('P3-15 transient reading is re-decided on what is permitted now: excerpt scope and link hosts; reading-only wording reaches no file or log', async () => {
+  const { ctx, s, logs } = await boot();
+  try {
+    withdraw(ctx, 'sample-excerpt-friendly', 'store');   // still readable, no longer keepable: its stories are in memory only
+    await s.refresh(); await settle(s);
+    let live = (await req(s, { path: '/live/' })).text;
+    assert.match(live, /Fictional survey spacecraft/); assert.match(live, /The probe entered its planned orbit/, 'the permitted excerpt is shown');
+    withdraw(ctx, 'sample-excerpt-friendly', 'excerpt');   // basic reading remains
+    live = (await req(s, { path: '/live/' })).text;
+    assert.match(live, /Fictional survey spacecraft/, 'basic reading continues'); assert.doesNotMatch(live, /The probe entered/, 'the excerpt goes at once');
+    editConfig(ctx, (c, get) => { get('sample-excerpt-friendly').scope.linkHosts = ['elsewhere.example']; });
+    live = (await req(s, { path: '/live/' })).text; assert.doesNotMatch(live, /Fictional survey spacecraft/, 'links outside the permitted hosts are not shown');
+    assert.equal((await req(s, { path: '/go/' + loadStore(ctx).items[0].id, headers: NAV })).status, 302);
+    await s.rebuild(); await settle(s);
+    for (const t of ['Fictional survey spacecraft', 'The probe entered', 'harbour authority', 'Fictional retailer reports', 'Invented chatbot maker']) { assert.deepEqual(scan(ctx, t), [], `${t} is in no file`); assert.ok(!logs.join('\n').includes(t), 'nor in any log'); }
+  } finally { await s.close(); }
+});
+
+test('P3-16 a refresh or build that was started before a permission or subscription change cannot commit under it', async () => {
+  const tr = T(); let release; const gate = new Promise(r => (release = r)); const get = tr.get.bind(tr); tr.get = async u => { await gate; return get(u); };
+  const { ctx, s, runner } = await boot({ transport: tr });
+  try {
+    const p = s.refresh(); await sleep(60);
+    withdraw(ctx, 'sample-local-keeper', 'store'); release();
+    const r = await p; assert.equal(r.status, 'superseded');
+    assert.equal(loadStore(ctx).items.length, 0, 'nothing from the refresh begun under the old decisions was committed');
+    assert.equal(s.session.transient.length, 0);
+    // a subscription change during a delayed refresh
+    const tr2 = T(); let rel2; const g2 = new Promise(r => (rel2 = r)); const get2 = tr2.get.bind(tr2); tr2.get = async u => { await g2; return get2(u); };
+    const b = await boot({ transport: tr2 });
+    try {
+      const p2 = b.s.refresh(); await sleep(60);
+      assert.equal((await post(b.s, '/api/subscribe', { sourceId: 'sample-aero-desk', on: false })).status, 200); rel2();
+      assert.equal((await p2).status, 'superseded'); assert.ok(!loadStore(b.ctx).items.some(i => i.source === 'sample-aero-desk'));
+      assert.equal(loadUser(b.ctx).subscriptions['sample-aero-desk'], false, 'the subscription change was not overwritten by stale state');
+    } finally { await b.s.close(); }
+    // a delayed BUILD: the permission changes after its snapshot was taken
+    const c = await boot(); try {
+      await c.s.refresh(); await settle(c.s);
+      let rel3; c.runner.gate = new Promise(r => (rel3 = r)); const astros = () => c.runner.calls.filter(x => x === 'astro').length, n0 = astros();
+      c.s.rebuild(); await until(() => astros() > n0);
+      withdraw(c.ctx, 'sample-local-keeper', 'store');
+      assert.equal((await req(c.s, { path: '/' })).status, 503); rel3();
+      await settle(c.s); c.runner.gate = null; await c.s.rebuild(); await settle(c.s);
+      for (const t of keeperTitles()) assert.deepEqual(scan(c.ctx, t), [], 'the build made under the old permission left nothing and was not activated');
+      const home = await req(c.s, { path: '/' }); assert.equal(home.status, 200); assert.doesNotMatch(home.text, /Treasury publishes/);
+    } finally { await c.s.close(); }
+  } finally { await s.close(); }
+});
+
+test('P3-17 an unusable permission configuration fails closed, and once valid again the store is reconciled BEFORE anything is served', async () => {
+  const { ctx, s } = await boot();
+  try {
+    await s.refresh(); await settle(s);
+    const keeper = loadStore(ctx).items.find(i => i.source === 'sample-local-keeper');
+    const good = readFileSync(join(ctx.home, rel.config), 'utf8');
+    for (const broken of ['{ not json', JSON.stringify({ product: 'personal' })]) {
+      writeFileSync(join(ctx.home, rel.config), broken);
+      for (const p of ['/', '/live/', '/history/', '/api/state', `/go/${keeper.id}`, '/latest/']) { const r = await req(s, { path: p, headers: NAV }); assert.equal(r.status, 503, p); assert.doesNotMatch(r.text, /Treasury|Sample:/); }
+      assert.equal(listGenerations(ctx).length, 0, 'the generation is removed while the configuration is unusable');
+      assert.equal((await post(s, '/api/bookmark', { key: keeper.id })).status, 503, 'no state change either');
+      assert.deepEqual(scan(ctx, 'Treasury publishes').filter(f => !f.includes('state/store')), []);
+      writeFileSync(join(ctx.home, rel.config), good);   // restored ...
+      editConfig(ctx, (c, get) => { get('sample-local-keeper').permissions.store = { ...get('sample-local-keeper').permissions.store, withdrawnAt: '2026-12-05' }; });   // ... but the store right was withdrawn meanwhile
+      const r = await req(s, { path: '/' }); assert.equal(r.status, 503, 'nothing old is served');
+      assert.ok(!loadStore(ctx).items.some(i => i.source === 'sample-local-keeper'), 'the store was reconciled before serving');
+      await settle(s); const ok = await req(s, { path: '/' }); assert.equal(ok.status, 200); assert.doesNotMatch(ok.text, /Treasury publishes/);
+      writeFileSync(join(ctx.home, rel.config), good); await s.refresh(); await settle(s);   // reset for the second broken form
+    }
+    rmSync(join(ctx.home, rel.config)); assert.equal((await req(s, { path: '/' })).status, 503, 'a missing configuration also fails closed');
+  } finally { await s.close(); }
+});
+
+test('P3-18 purposes stay separate: grouping does not authorise categorisation, categorisation does not authorise other analysis', async () => {
+  const { purposesOf } = await import('../src/personal/app/register.mjs');
+  const ctx = newCtx(); const cfg = () => loadConfig(ctx);
+  const set = (id, p) => editConfig(ctx, (c, get) => { for (const k of ['categorise', 'group', 'analyse']) get(id).permissions[k] = { ...get(id).permissions[k], status: p.includes(k) ? 'confirmed' : 'pending', basis: p.includes(k) ? 'public-licence-terms' : 'none', clause: p.includes(k) ? 'Fictional clause: permitted.' : '', reviewedAt: '2026-10-01' }; });
+  const asOf = '2026-12-05';
+  set('sample-grouping-ok', ['group']); assert.deepEqual(purposesOf(cfg(), asOf)['sample-grouping-ok'], { categorise: false, analyse: false });
+  set('sample-grouping-ok', ['categorise']); assert.deepEqual(purposesOf(cfg(), asOf)['sample-grouping-ok'], { categorise: true, analyse: false });
+  set('sample-grouping-ok', ['analyse']); assert.deepEqual(purposesOf(cfg(), asOf)['sample-grouping-ok'], { categorise: false, analyse: true });
+  // in the built snapshot: a source that may only be grouped keeps its reviewed source-level section and is still grouped
+  await refresh(ctx, { transport: T(), now: NOW });
+  const { personalSnapshot } = await import('../src/personal/app/build.mjs');
+  set('sample-grouping-ok', ['group']); set('sample-grouping-two', ['group']);
+  const { snap } = await personalSnapshot(ctx, { now: NOW });
+  const mine = snap.items.filter(i => ['sample-grouping-ok', 'sample-grouping-two'].includes(i.src));
+  assert.ok(mine.length > 0 && mine.every(i => i.sec === 'world' && i.tags.length === 0), 'no categorisation or tagging without those purposes: only the reviewed source-level section');
+  assert.ok(snap.groups.some(g => g.owners >= 2 && g.items.some(id => mine.find(m => m.id === id && m.src === 'sample-grouping-ok')) && g.items.some(id => mine.find(m => m.id === id && m.src === 'sample-grouping-two'))), 'grouping still works under the group purpose alone');
+  set('sample-grouping-ok', ['categorise']); set('sample-grouping-two', ['categorise']);
+  const again = await personalSnapshot(ctx, { now: NOW });
+  assert.ok(again.snap.items.filter(i => i.src === 'sample-grouping-ok').every(i => i.tags.length === 0), 'categorisation alone yields no analysis tags');
+  assert.ok(!again.snap.groups.some(g => g.owners >= 2 && g.items.some(id => again.snap.items.find(m => m.id === id && m.src === 'sample-grouping-ok'))), 'and does not group');
+});
+
+test('P3-19 a manual refresh cannot override a source\'s minimum retrieval interval', async () => {
+  const tr = T(); const { s } = await boot({ transport: tr });
+  try {
+    await s.refresh(); await settle(s); const n = tr.requests.length; assert.ok(n > 0);
+    const again = await post(s, '/api/refresh', {}); assert.equal(again.status, 200); await settle(s);
+    assert.equal(tr.requests.length, n, 'no source was requested again');
+    const st = JSON.parse((await req(s, { path: '/api/state' })).text);
+    assert.ok(Object.values(st.sources).some(x => x.refresh && x.refresh.status === 'skipped' && x.refresh.nextAllowedAt), 'the next allowed time is reported');
+  } finally { await s.close(); }
+  let t = NOW; const tr2 = T(); const b = await boot({ transport: tr2, clock: () => t });
+  try {
+    await b.s.refresh(); await settle(b.s); const n = tr2.requests.length; t = NOW + 31 * 60_000; await b.s.refresh(); await settle(b.s);
+    const added = tr2.requests.slice(n); assert.ok(added.length > 0 && !added.includes('https://sample-excerpt-friendly.example/feed.xml'), 'a source with a 30-minute interval is read again; the 60-minute one is not');
+  } finally { await b.s.close(); }
+});
+
+test('P3-20 one Saved system: saves, counts, removal and article links work against the server store; no publisher wording reaches browser storage; expired wording keeps a usable link', async () => {
+  let t = NOW; const { ctx, s } = await boot({ clock: () => t });
+  try {
+    await s.refresh(); await settle(s);
+    const keeper = loadStore(ctx).items.find(i => i.source === 'sample-local-keeper'), maps = JSON.parse(readFileSync(join(ctx.home, `build/maps/${currentGeneration(ctx).id}.json`), 'utf8'));
+    const gkey = maps.groupOf[keeper.id]; assert.ok(gkey);
+    assert.equal((await post(s, '/api/bookmark', { key: gkey, note: 'n' })).status, 200);
+    assert.equal(loadStore(ctx).bookmarks.length, 1);
+    const page = (await req(s, { path: '/' })).text; const meta = JSON.parse(page.match(/name="obs-saved" content="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+    assert.deepEqual(Object.keys(meta), [gkey]); assert.match(meta[gkey].href, /^\/go\//);
+    assert.ok(JSON.parse(page.match(/name="obs-links" content="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'))[keeper.url] === keeper.id, 'article links of kept stories are mapped to ids for read tracking');
+    assert.deepEqual((JSON.parse((await req(s, { path: '/api/bookmarks' })).text)).saved[gkey].href, meta[gkey].href);
+    assert.equal((await req(s, { path: meta[gkey].href })).status, 302);
+    // the wording expires; the bookmark remains with its URL and the person's note, and still opens
+    t = NOW + 9 * 86400_000; await req(s, { path: '/api/state' });
+    const b = loadStore(ctx).bookmarks[0]; assert.ok(b && !b.headline && b.url && b.note === 'n');
+    const after = JSON.parse((await req(s, { path: '/api/bookmarks' })).text).saved; const [k] = Object.keys(after); assert.match(after[k].title, /^Saved link \(sample-local-keeper\.example\)/);
+    const go = await req(s, { path: `/go/${encodeURIComponent(k)}`, headers: NAV }); assert.equal(go.status, 302); assert.equal(go.headers.location, b.url);
+    assert.equal((await post(s, '/api/bookmark', { key: k, remove: true })).status, 200); assert.equal(loadStore(ctx).bookmarks.length, 0);
+    // a recorded read for a link click
+    assert.equal((await post(s, '/api/opened', { key: gkey })).status, 200);
+  } finally { await s.close(); }
+});
+
+test('P3-21 the page script keeps saved stories out of browser storage and sends only ids to this computer', async () => {
+  const { PERSONAL_JS, PERSONAL_CSS } = await import('../src/personal/app/patches.mjs');
+  const vm = await import('node:vm');
+  const backing = new Map(), calls = [];
+  class Storage { getItem(k) { return backing.has(k) ? backing.get(k) : null; } setItem(k, v) { backing.set(k, String(v)); } removeItem(k) { backing.delete(k); } }
+  const metas = { 'obs-token': 'tok', 'obs-saved': JSON.stringify({ g1: { title: 'Kept title', href: '/go/g1' } }), 'obs-links': '{}' };
+  const sandbox = { Storage, console, JSON, CustomEvent: class { constructor(n, o) { this.type = n; this.detail = o && o.detail; } }, setInterval: () => 0, setTimeout: () => 0,
+    document: { querySelector: s => { const m = /name="([^"]+)"/.exec(s); return m && metas[m[1]] !== undefined ? { getAttribute: () => metas[m[1]] } : null; }, querySelectorAll: () => [], addEventListener: () => {}, dispatchEvent: () => {}, title: 'x' },
+    fetch: (url, o) => { calls.push({ url, body: JSON.parse(o.body), headers: o.headers }); return Promise.resolve({ json: () => Promise.resolve({ ok: true }) }); } };
+  sandbox.window = sandbox; vm.createContext(sandbox); vm.runInContext(PERSONAL_JS, sandbox);
+  const st = new Storage();
+  assert.deepEqual(JSON.parse(st.getItem('obs.saved')), JSON.parse(metas['obs-saved']), 'the saved list is answered from the server-provided copy');
+  const next = JSON.parse(st.getItem('obs.saved')); next.g2 = { title: 'Publisher wording that must not persist', href: 'https://x.example/a', cat: 'C', meta: 'M', savedAt: 1 };
+  st.setItem('obs.saved', JSON.stringify(next));
+  st.setItem('obs.theme', 'dark'); assert.equal(backing.get('obs.theme'), 'dark', 'other keys (theme) still work normally');
+  assert.ok(!backing.has('obs.saved'), 'nothing is written to browser storage under the saved key');
+  assert.deepEqual(calls.map(c => [c.url, c.body]), [['/api/bookmark', { key: 'g2' }]], 'only the story id is sent');
+  assert.equal(calls[0].headers['x-obs-token'], 'tok');
+  assert.ok(JSON.parse(st.getItem('obs.saved')).g2.href.startsWith('/go/'), 'the saved link goes through this computer, not straight to the publisher');
+  st.setItem('obs.saved', JSON.stringify({})); assert.deepEqual(calls.slice(1).map(c => c.body).sort((a, b) => a.key < b.key ? -1 : 1), [{ key: 'g1', remove: true }, { key: 'g2', remove: true }]);
+  assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(PERSONAL_JS.replace(/\/\*[\s\S]*?\*\//, '')), 'the script touches no browser storage directly');
+  assert.match(PERSONAL_CSS, /\.g-lead2:not\(:has\(>:nth-child\(2\)\)\)/, 'the lead story uses the full width when there is no second column');
+});
+
+test('P3-22 the Personal copy of the site gets the Personal banner, no Public contact or removal links, and the patches are in place before site.js', async () => {
+  const seen = {}; const runner = fakeRunner(); const orig = runner.bind(null);
+  const wrapped = async (step, cwd) => { if (step === 'astro') { const rd = f => readFileSync(join(cwd, f), 'utf8'); seen.banner = rd('src/components/DemoBanner.astro'); seen.footer = rd('src/components/Footer.astro'); seen.base = rd('src/layouts/Base.astro'); seen.js = rd('public/js/personal.js'); seen.css = rd('public/css/personal.css'); seen.menu = rd('src/components/Menu.astro'); } return orig(step, cwd); };
+  wrapped.calls = runner.calls; Object.defineProperty(wrapped, 'failStep', { get: () => runner.failStep, set: v => { runner.failStep = v; } }); Object.defineProperty(wrapped, 'gate', { get: () => runner.gate, set: v => { runner.gate = v; } });
+  const { s } = await boot({ runner: wrapped });
+  try {
+    await s.refresh(); await settle(s);
+    assert.match(seen.banner, /Observable Personal/); assert.match(seen.banner, /Fictional preview/); assert.match(seen.banner, /data-personal-refresh/); assert.match(seen.banner, /href="\/subscriptions\/"/); assert.doesNotMatch(seen.banner, /Demonstration|\/contact\/|\/removal\//);
+    assert.doesNotMatch(seen.footer, /href="\/contact\/"|href="\/removal\/"/);
+    assert.ok(seen.base.indexOf('/js/personal.js') > 0 && seen.base.indexOf('/js/personal.js') < seen.base.indexOf('/js/site.js'), 'the storage shim loads before the site script');
+    assert.doesNotMatch(seen.menu, /href="\/bookmarks\/"/); assert.ok(seen.js.length > 500 && seen.css.length > 100);
+  } finally { await s.close(); }
+});
+
+test('P3-23 preview commands: a real Personal home is refused; stop never signals a process; a stale record is harmless; clean refuses an active preview', { timeout: 120_000 }, async () => {
+  const { initPersonalHome } = await import('../src/product/context.mjs');
+  const cli = (args, o = {}) => spawnSync(process.execPath, [join(process.cwd(), 'scripts/personal.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, npm_config_offline: 'true', CI: '' }, timeout: 60_000, ...o });
+  const root = mkdtempSync(join(tmpdir(), 'obs-cli-')), real = join(root, 'real'), prev = join(root, 'preview');
+  initPersonalHome(real, { harness: true });   // a REAL (not preview) Personal home
+  for (const c of ['config', 'status', 'refresh', 'build', 'stop', 'clean', 'start']) { const r = cli([c, '--home', real, '--port', '45999']); assert.notEqual(r.status, 0, c); assert.match(r.stderr, /not a fictional preview home|no preview home/, c); }
+  assert.ok(existsSync(real), 'clean did not remove it');
+  assert.equal(cli(['init', '--home', prev]).status, 0);
+  // a stale record naming an unrelated live process: stop leaves it alone
+  const bystander = spawn(process.execPath, ['-e', 'setTimeout(()=>{},60000)'], { stdio: 'ignore' });
+  try {
+    writeFileSync(join(prev, 'state', 'server.json'), JSON.stringify({ pid: bystander.pid, port: 45998, token: 't'.repeat(48), instance: 'old', home: prev, startedAt: new Date().toISOString() }));
+    const r = cli(['stop', '--home', prev]); assert.match(r.stdout, /Not running/);
+    assert.doesNotThrow(() => process.kill(bystander.pid, 0), 'the unrelated process was not touched');
+    assert.ok(!existsSync(join(prev, 'state', 'server.json')), 'the stale record was removed');
+  } finally { bystander.kill(); }
+  // a running preview: second start, clean and stop
+  const child = spawn(process.execPath, [join(process.cwd(), 'scripts/personal.mjs'), 'start', '--home', prev, '--port', '0'.replace('0', '45997')], { env: { ...process.env, npm_config_offline: 'true', CI: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = ''; child.stdout.on('data', d => (out += d)); child.stderr.on('data', () => {});
+  const exited = new Promise(r => child.on('exit', r));
+  try {
+    await until(() => /is running/.test(out), 30000);
+    assert.match(out, /http:\/\/127\.0\.0\.1:45997\//);
+    assert.match(cli(['status', '--home', prev]).stdout, /"running": true/);
+    assert.match(cli(['start', '--home', prev, '--port', '45997']).stdout, /already running/);
+    const c = cli(['clean', '--home', prev]); assert.notEqual(c.status, 0); assert.match(c.stderr, /running/); assert.ok(existsSync(join(prev, 'config')));
+    assert.match(cli(['stop', '--home', prev]).stdout, /Stopping/);
+    await Promise.race([exited, sleep(15000).then(() => { throw new Error('the preview did not stop'); })]);
+    assert.ok(!existsSync(join(prev, 'state', 'server.json')), 'the record is removed on shutdown');
+    assert.equal(cli(['clean', '--home', prev]).status, 0); assert.ok(!existsSync(prev));
+  } finally { child.kill(); }
 });

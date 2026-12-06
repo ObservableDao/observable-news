@@ -1,9 +1,9 @@
 // P3 build: the retained store -> a Personal snapshot (the shared pipeline, stamped Personal, with current permissions) -> the isolated
 // workspace -> a real Astro and Pagefind build -> an atomically switched generation. Permission digests decide when a generation is stale.
-import { readFileSync, existsSync, mkdirSync, readdirSync, rmSync, renameSync, cpSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, readdirSync, rmSync, renameSync, cpSync, writeFileSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { collect, emptyState } from '../../ingest/collect.mjs';
 import { buildSiteSnapshot } from '../../site/snapshot.mjs';
 import { validateSnapshot } from '../../site/validate.mjs';
@@ -12,21 +12,15 @@ import { NO_HOLDS } from '../../sources/holds.mjs';
 import { prepareBuildWorkspace } from '../../product/workspace.mjs';
 import { featureStatus } from '../permissions.mjs';
 import { FixtureTransport, rssOf } from './feeds.mjs';
-import { derivedRegister, opts, capsOf } from './register.mjs';
+import { derivedRegister, opts, capsOf, purposesOf } from './register.mjs';
 import { NO_SIGNALS, isoDate, reconcileStore } from './refresh.mjs';
 import { atomicWrite, readJson, loadConfig, loadStore, loadUser, rel, pathIn, withLock } from './home.mjs';
+import { decisionDigest } from './decision.mjs';
 import { applyPatches } from './patches.mjs';
 
-// What a generation depends on: the effective capabilities of every source on the date, the subscriptions, and the retained item ids.
-export function permissionDigest(cfg, user, store, asOf) {
-  const subs = Object.keys(user.subscriptions).filter(k => user.subscriptions[k]).sort();
-  return createHash('sha256').update(JSON.stringify({ caps: capsOf(cfg, asOf), subs, ids: store.items.map(i => i.id).sort() })).digest('hex').slice(0, 16);
-}
-// What decides whether a live generation is still valid for the permissions of a date (not the retained item ids, which change on every refresh).
-export function capsDigest(cfg, user, asOf) {
-  const subs = Object.keys(user.subscriptions).filter(k => user.subscriptions[k]).sort();
-  return createHash('sha256').update(JSON.stringify({ caps: capsOf(cfg, asOf), subs })).digest('hex').slice(0, 16);
-}
+// What a generation was made under (see decision.mjs). Kept under the old name for callers that import it.
+export const capsDigest = decisionDigest;
+export const permissionDigest = (cfg, user, store, asOf) => createHash('sha256').update(decisionDigest(cfg, user, asOf) + JSON.stringify(store.items.map(i => i.id).sort())).digest('hex').slice(0, 16);
 // The first date on which something this generation shows stops being allowed (a withdrawal, an expiry, or a retention period ending).
 export function validUntil(cfg, store, asOf) {
   const dates = [];
@@ -55,53 +49,118 @@ export async function personalSnapshot(ctx, { now = Date.now() } = {}) {
   const r = await collect({ register, state: emptyState(stamp), fetchSource: async s => transport.get(s.feeds[0].url), now, itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp });
   const taxonomy = JSON.parse(readFileSync(taxonomyPath(ctx), 'utf8'));
   const library = ctx.fictionalPreview ? JSON.parse(readFileSync(libraryPath(ctx), 'utf8')) : [];
-  const snap = buildSiteSnapshot({ register, state: r.state, taxonomy, library, imageFor: () => null, now, synthetic: ctx.fictionalPreview === true, editionDates: [asOf], itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, creditRendering: false, stamp });
+  const snap = buildSiteSnapshot({ register, state: r.state, taxonomy, library, imageFor: () => null, now, synthetic: ctx.fictionalPreview === true, editionDates: [asOf], itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, creditRendering: false, stamp, purposes: purposesOf(cfg, asOf) });
   snap.collection = { at: new Date(now).toISOString() };
   snap.buildId = createHash('sha256').update(JSON.stringify(snap)).digest('hex').slice(0, 12);
   const problems = validateSnapshot(snap);
   if (problems.length) throw new Error(`personal snapshot rejected: ${problems.slice(0, 3).join('; ')}`);
-  return { snap, digest: permissionDigest(cfg, user, store, asOf), validUntil: validUntil(cfg, store, asOf), itemCount: store.items.filter(i => ids.has(i.source)).length };
+  const groupOf = {}, leadOf = {}; for (const g of snap.groups || []) { leadOf[g.id] = g.lead; for (const id of g.items || []) groupOf[id] = g.id; }
+  return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), validUntil: validUntil(cfg, store, asOf), itemCount: store.items.filter(i => ids.has(i.source)).length, maps: { groupOf, leadOf } };
 }
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-function run(cmd, args, cwd, env = {}) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', shell: process.platform === 'win32', env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', ...env }, maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) { const e = new Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${String(r.stderr || r.stdout).slice(-1500)}`); e.code = 'build-step-failed'; throw e; }
-  return r.stdout;
+// Build tools run as child processes WITHOUT blocking this program, so the local server keeps answering ("updating") while a build runs.
+const children = new Set();
+export function stopBuildChildren() {
+  for (const c of children) { try { if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(c.pid), '/T', '/F'], { stdio: 'ignore' }); else c.kill('SIGTERM'); } catch { /* already gone */ } }
+  children.clear();
 }
-
-// Build a generation. `build: false` stops after the workspace (used where Astro is not installed).
-export function listGenerations(ctx) { const d = pathIn(ctx, rel.generations); return existsSync(d) ? readdirSync(d).filter(n => !n.endsWith('.tmp')) : []; }
-export const currentGeneration = ctx => readJson(ctx, rel.current, null);
-
-export async function buildGeneration(ctx, { now = Date.now(), install = true, skipBuild = false } = {}) {
-  return withLock(ctx, 'build', async () => {
-    reconcileStore(ctx, now);   // current permissions first: nothing disallowed can reach the new generation
-    const { snap, digest, validUntil: until, itemCount } = await personalSnapshot(ctx, { now });
-    const ws = prepareBuildWorkspace(ctx, { snapshot: snap });
-    const patched = applyPatches(ws.dir);
-    if (skipBuild) return { workspace: ws, patched, digest, itemCount, buildId: snap.buildId };
-    if (!existsSync(join(ws.dir, 'node_modules')) && install) run(npm, ['ci', '--no-audit', '--no-fund', '--ignore-scripts=false'], ws.dir);
-    rmSync(join(ws.dir, 'dist'), { recursive: true, force: true });
-    run(npm, ['exec', '--no-install', '--', 'astro', 'build'], ws.dir);
-    run(npm, ['exec', '--no-install', '--', 'pagefind', '--site', 'dist'], ws.dir);
-    const gens = ctx.resolveWrite(pathIn(ctx, rel.generations)); mkdirSync(gens, { recursive: true });
-    const id = `${snap.buildId}-${Date.now().toString(36)}`;
-    const tmp = ctx.resolveWrite(join(gens, `${id}.tmp`)), final = ctx.resolveWrite(join(gens, id));
-    cpSync(join(ws.dir, 'dist'), tmp, { recursive: true });
-    renameSync(tmp, final);
-    atomicWrite(ctx, rel.current, { id, digest, caps: capsDigest(loadConfig(ctx), loadUser(ctx), isoDate(now)), validUntil: until, builtAt: new Date(now).toISOString(), buildId: snap.buildId, itemCount, treeHash: ws.treeHash });
-    // Only now does the old material go: an old generation is never reachable once the pointer has moved.
-    for (const g of listGenerations(ctx)) if (g !== id) rmSync(ctx.resolveWrite(join(gens, g)), { recursive: true, force: true });
-    for (const g of readdirSync(gens).filter(n => n.endsWith('.tmp'))) rmSync(join(gens, g), { recursive: true, force: true });
-    return { id, digest, buildId: snap.buildId, itemCount, treeHash: ws.treeHash };
+function run(cmd, args, cwd, env = {}) {
+  return new Promise((ok, bad) => {
+    const c = spawn(cmd, args, { cwd, shell: process.platform === 'win32', env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    children.add(c); let out = '', err = '';
+    c.stdout.on('data', d => { out = (out + d).slice(-4000); }); c.stderr.on('data', d => { err = (err + d).slice(-4000); });
+    c.on('error', e => { children.delete(c); bad(e); });
+    c.on('close', code => { children.delete(c); if (code === 0) return ok(out); const e = new Error(`${cmd} ${args.join(' ')} failed (${code})`); e.code = 'build-step-failed'; e.detail = (err || out).slice(-1500); bad(e); });
   });
 }
+// The three external steps. Tests pass a stand-in runner; the default runs npm, Astro and Pagefind in the isolated workspace.
+export const realRunner = async (step, cwd) => {
+  if (step === 'install') await run(npm, ['ci', '--no-audit', '--no-fund'], cwd);
+  else if (step === 'astro') await run(npm, ['exec', '--no-install', '--', 'astro', 'build'], cwd);
+  else if (step === 'pagefind') await run(npm, ['exec', '--no-install', '--', 'pagefind', '--site', 'dist'], cwd);
+  else throw new Error(`unknown build step ${step}`);
+};
 
-// Remove the live generation at once (a permission changed): the pointer is cleared first, then the files are deleted.
+const GEN_ID = /^[0-9a-f]{12}-[0-9a-z]{1,12}$/;
+export const isGenerationId = id => typeof id === 'string' && GEN_ID.test(id);
+export function listGenerations(ctx) { const d = pathIn(ctx, rel.generations); return existsSync(d) ? readdirSync(d).filter(n => isGenerationId(n)) : []; }
+// The live generation, or null. The pointer file is untrusted input: its id must have the generation shape and name a real directory
+// (not a link) directly under the generations folder.
+export function currentGeneration(ctx) {
+  const c = readJson(ctx, rel.current, null);
+  if (!c || typeof c !== 'object' || !isGenerationId(c.id)) return c && typeof c === 'object' ? { id: null } : null;
+  const dir = pathIn(ctx, `${rel.generations}/${c.id}`);
+  try { const st = lstatSync(dir); if (!st.isDirectory() || st.isSymbolicLink()) return { id: null }; } catch { return { id: null }; }
+  return { id: c.id, digest: String(c.digest || ''), caps: String(c.caps || ''), validUntil: String(c.validUntil || ''), builtAt: c.builtAt || null, itemCount: Number(c.itemCount) || 0, buildId: c.buildId || null };
+}
+export const generationDir = (ctx, id) => { if (!isGenerationId(id)) throw new Error('bad generation id'); return pathIn(ctx, `${rel.generations}/${id}`); };
+export function readMaps(ctx, id) { try { return isGenerationId(id) ? readJson(ctx, `build/maps/${id}.json`, null) : null; } catch { return null; } }
+
+// Every content-bearing path in the isolated workspace: the snapshot, generated pages and search assets, and tool caches. Dependencies stay.
+export function purgeWorkspaceContent(ctx) {
+  const site = pathIn(ctx, rel.workspace);
+  for (const d of [pathIn(ctx, 'build/site.next')]) rmSync(ctx.resolveWrite(d), { recursive: true, force: true });
+  if (!existsSync(site)) return;
+  for (const e of readdirSync(site)) if (e !== 'node_modules') rmSync(ctx.resolveWrite(join(site, e)), { recursive: true, force: true });
+  const nm = join(site, 'node_modules');
+  if (existsSync(nm)) for (const e of ['.astro', '.vite', '.cache', '.vite-temp']) rmSync(ctx.resolveWrite(join(nm, e)), { recursive: true, force: true });
+}
+// Dependencies are reused only when they were installed from the very lockfile now in the workspace.
+export async function ensureDependencies(dir, runner) {
+  const lock = join(dir, 'package-lock.json'); if (!existsSync(lock)) throw new Error('the workspace has no package-lock.json');
+  const hash = createHash('sha256').update(readFileSync(lock)).digest('hex'), nm = join(dir, 'node_modules'), mark = join(nm, '.obs-lock');
+  if (existsSync(nm) && existsSync(mark) && readFileSync(mark, 'utf8').trim() === hash) return { reused: true };
+  rmSync(nm, { recursive: true, force: true });
+  await runner('install', dir);
+  mkdirSync(nm, { recursive: true }); writeFileSync(mark, hash + '\n');
+  return { reused: false };
+}
+
+// Remove the live generation at once (a permission changed): the pointer is cleared first, then every generation and every content-bearing
+// workspace path is deleted. Not forensic deletion: free disk blocks, backups and the operating system may still hold copies.
 export function retireGenerations(ctx) {
   const gens = pathIn(ctx, rel.generations);
   atomicWrite(ctx, rel.current, { id: null, digest: null, retiredAt: new Date().toISOString() });
   let n = 0; if (existsSync(gens)) for (const g of readdirSync(gens)) { rmSync(ctx.resolveWrite(join(gens, g)), { recursive: true, force: true }); n++; }
+  rmSync(ctx.resolveWrite(pathIn(ctx, 'build/maps')), { recursive: true, force: true });
+  purgeWorkspaceContent(ctx);
   return n;
+}
+
+// Build a generation. The decisions it is made under are fixed at the start; it becomes current only if they are still in force, and a day has
+// not rolled past an expiry, when it is ready. Otherwise it is discarded (never attached to a newer digest). The workspace holds no content afterwards.
+export async function buildGeneration(ctx, { now = Date.now(), clock = () => Date.now(), runner = realRunner } = {}) {
+  return withLock(ctx, 'build', async () => {
+    try {
+      reconcileStore(ctx, now);   // current permissions first: nothing disallowed can reach the new generation
+      const { snap, digest, decision, validUntil: until, itemCount, maps } = await personalSnapshot(ctx, { now });
+      const ws = prepareBuildWorkspace(ctx, { snapshot: snap });
+      const patched = applyPatches(ws.dir);
+      await ensureDependencies(ws.dir, runner);
+      rmSync(join(ws.dir, 'dist'), { recursive: true, force: true });
+      await runner('astro', ws.dir);
+      await runner('pagefind', ws.dir);
+      const gens = ctx.resolveWrite(pathIn(ctx, rel.generations)); mkdirSync(gens, { recursive: true });
+      const id = `${snap.buildId}-${Date.now().toString(36)}`;
+      const tmp = ctx.resolveWrite(join(gens, `${id}.tmp`)), final = ctx.resolveWrite(join(gens, id));
+      cpSync(join(ws.dir, 'dist'), tmp, { recursive: true });
+      return await withLock(ctx, 'state', async () => {
+        const t = clock(), asOf = isoDate(t);
+        let still = false;
+        try { still = decisionDigest(loadConfig(ctx), loadUser(ctx), asOf) === decision && asOf < until; } catch { still = false; }
+        if (!still) { rmSync(tmp, { recursive: true, force: true }); return { superseded: true }; }
+        renameSync(tmp, final);
+        atomicWrite(ctx, `build/maps/${id}.json`, maps);
+        atomicWrite(ctx, rel.current, { id, digest, caps: decision, validUntil: until, builtAt: new Date(now).toISOString(), buildId: snap.buildId, itemCount, treeHash: ws.treeHash });
+        // Only now does the old material go: an old generation is never reachable once the pointer has moved.
+        for (const g of listGenerations(ctx)) if (g !== id) { rmSync(ctx.resolveWrite(join(gens, g)), { recursive: true, force: true }); rmSync(ctx.resolveWrite(pathIn(ctx, `build/maps/${g}.json`)), { force: true }); }
+        for (const g of readdirSync(gens).filter(n => n.endsWith('.tmp'))) rmSync(join(gens, g), { recursive: true, force: true });
+        return { id, digest, buildId: snap.buildId, itemCount, treeHash: ws.treeHash, patched: patched.length };
+      });
+    } finally {
+      for (const g of existsSync(pathIn(ctx, rel.generations)) ? readdirSync(pathIn(ctx, rel.generations)).filter(n => n.endsWith('.tmp')) : []) rmSync(join(pathIn(ctx, rel.generations), g), { recursive: true, force: true });
+      purgeWorkspaceContent(ctx);
+    }
+  });
 }

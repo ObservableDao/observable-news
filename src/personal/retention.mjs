@@ -10,7 +10,7 @@
 //   cached snapshot, news-state file          read-display + store, and only for the items whose source has them
 //   bookmark                                  the URL and the user's own note and tags are the user's, and are kept; the publisher's wording
 //                                             is kept only where read-display + store are effective
-import { featureStatus, viewItem, retentionDays, excerptLimit, isRealDate, PermissionRefused } from './permissions.mjs';
+import { featureStatus, viewItem, retentionDays, excerptLimit, isRealDate, clip, PermissionRefused } from './permissions.mjs';
 
 export const RETENTION_RULES = Object.freeze({
   'in-memory-processing': ['read-display'],
@@ -31,6 +31,13 @@ export const emptyStore = () => ({ items: [], searchIndex: [], snapshots: [], ne
 const ok = (source, feature, opts) => !!source && featureStatus(source, feature, opts).available;
 const need = (opts) => { if (!opts || !isRealDate(opts.asOf)) throw new PermissionRefused('as-of-date-required'); return opts.asOf; };
 export const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+// The retention clock starts at the EARLIER of the first date the item was stored and its publication date, so receiving the same article
+// again never restarts it, and an old article that is still in a feed does not get a fresh period each time it reappears.
+export function retentionBasis(rec) {
+  const pub = typeof rec.publishedAt === 'string' ? rec.publishedAt.slice(0, 10) : null;
+  return pub && isRealDate(pub) && pub < rec.storedAt ? pub : rec.storedAt;
+}
+export const hostOk = (source, url) => { const hosts = source.scope && source.scope.linkHosts; if (!hosts) return true; try { return hosts.includes(new URL(url).hostname); } catch { return false; } };
 
 // Every problem with one stored item record against its source's permissions on opts.asOf. An empty list means it may be kept.
 export function recordProblems(rec, source, opts) {
@@ -39,6 +46,7 @@ export function recordProblems(rec, source, opts) {
   for (const k of Object.keys(rec)) if (!FIELDS.includes(k)) P.push(`unknown-field:${k}`);
   if (!source || source.id !== rec.source) return [...P, 'unknown-or-mismatched-source'];
   if (!ok(source, 'local-retention', opts)) return [...P, 'storage-not-effective'];
+  if (!hostOk(source, rec.url)) P.push('link-outside-the-source-scope');
   if (rec.excerpt != null) { if (!ok(source, 'show-excerpts', opts)) P.push('excerpt-not-permitted'); else if (rec.excerpt.length > excerptLimit(source)) P.push('excerpt-over-limit'); }
   if ((rec.fingerprint != null || rec.group != null) && !ok(source, 'group', opts)) P.push('group-data-not-permitted');
   if (rec.category != null && !ok(source, 'categorise', opts)) P.push('category-not-permitted');
@@ -46,7 +54,7 @@ export function recordProblems(rec, source, opts) {
   if (!isRealDate(rec.storedAt) || !isRealDate(rec.expiresAt)) P.push('retention-dates-missing');
   else {
     if (rec.storedAt > asOf) P.push('stored-in-the-future');
-    if (rec.expiresAt > addDays(rec.storedAt, retentionDays(source))) P.push('beyond-the-retention-limit');
+    if (rec.expiresAt > addDays(retentionBasis(rec), retentionDays(source))) P.push('beyond-the-retention-limit');
     if (asOf > rec.expiresAt) P.push('past-retention');
   }
   return P;
@@ -78,8 +86,11 @@ export function admit(store, item, source, opts) {
   const asOf = need(opts);
   const v = viewItem(item, source, opts);
   if (!v.retainable) return { stored: false, reason: 'transient-only' };
+  const prior = store.items.find(i => i.id === item.id);
   const rec = { id: item.id, source: source.id, url: v.url, headline: v.headline, excerpt: v.excerpt, fingerprint: null, category: null, derived: null, group: null,
-    publishedAt: item.publishedAt || null, storedAt: asOf, expiresAt: addDays(asOf, retentionDays(source)) };
+    publishedAt: item.publishedAt || null, storedAt: prior && isRealDate(prior.storedAt) && prior.storedAt <= asOf ? prior.storedAt : asOf, expiresAt: null };
+  rec.expiresAt = addDays(retentionBasis(rec), retentionDays(source));
+  if (rec.expiresAt < asOf) return { stored: false, reason: 'past-retention' };
   if (v.groupText && item.fingerprint) rec.fingerprint = item.fingerprint;
   if (v.categoryText && item.category) rec.category = item.category;
   if (v.analysisText && item.derived) rec.derived = item.derived;
@@ -108,7 +119,7 @@ export function addGroup(store, id, memberIds, sourcesById, opts) {
 
 // A bookmark keeps the URL and the person's own note and tags. Publisher wording is kept only while it may be stored. The source comes from the
 // item's own provenance; a caller-supplied claim that disagrees, or a URL outside the source's declared hosts, is refused.
-export function bookmark(store, item, sourcesById, { note = '', tags = [], claimedSource } = {}, opts) {
+export function bookmark(store, item, sourcesById, { note = '', tags = [], claimedSource, groupId = null } = {}, opts) {
   const asOf = need(opts);
   const source = sourcesById[item && item.source];
   if (!source) throw new PermissionRefused('bookmark-source-unknown');
@@ -117,7 +128,7 @@ export function bookmark(store, item, sourcesById, { note = '', tags = [], claim
   const hosts = source.scope && source.scope.linkHosts;
   if (hosts && !hosts.includes(host)) throw new PermissionRefused('bookmark-url-outside-the-source', host);
   const keep = ok(source, 'local-retention', opts) && ok(source, 'read-headlines', opts);
-  const b = { itemId: item.id || null, url: item.url, source: source.id, note, tags, headline: keep ? item.title : null, wordingExpiresAt: keep ? addDays(asOf, retentionDays(source)) : null };
+  const b = { itemId: item.id || null, groupId, url: item.url, source: source.id, note, tags, headline: keep ? item.title : null, wordingExpiresAt: keep ? addDays(asOf, retentionDays(source)) : null };
   store.bookmarks = store.bookmarks.filter(x => x.url !== b.url).concat(b); return b;
 }
 
@@ -132,8 +143,11 @@ export function sweep(store, sourcesById, opts) {
   for (const i of store.items) {
     const s = sourcesById[i.source];
     if (!s || !ok(s, 'local-retention', opts)) { rep.removedItems++; bump(i.source, 'item'); continue; }
+    if (!hostOk(s, i.url)) { rep.removedItems++; bump(i.source, 'link-scope'); continue; }
+    if (isRealDate(i.storedAt)) { const lim = addDays(retentionBasis(i), retentionDays(s)); if (!isRealDate(i.expiresAt) || i.expiresAt > lim) { i.expiresAt = lim; rep.narrowedRetention = (rep.narrowedRetention || 0) + 1; bump(i.source, 'retention-narrowed'); } }
     if (isRealDate(i.expiresAt) && asOf > i.expiresAt) { rep.removedItems++; rep.removedPastRetention++; bump(i.source, 'past-retention'); continue; }
-    if (i.excerpt && (!ok(s, 'show-excerpts', opts) || i.excerpt.length > excerptLimit(s))) { i.excerpt = null; rep.removedExcerpts++; bump(i.source, 'excerpt'); }
+    if (i.excerpt && !ok(s, 'show-excerpts', opts)) { i.excerpt = null; rep.removedExcerpts++; bump(i.source, 'excerpt'); }
+    else if (i.excerpt && i.excerpt.length > excerptLimit(s)) { i.excerpt = clip(i.excerpt, excerptLimit(s)); rep.narrowedExcerpts = (rep.narrowedExcerpts || 0) + 1; bump(i.source, 'excerpt-narrowed'); }
     if ((i.fingerprint || i.group) && !ok(s, 'group', opts)) { i.fingerprint = null; i.group = null; rep.removedDerived++; bump(i.source, 'group-data'); }
     if (i.category && !ok(s, 'categorise', opts)) { i.category = null; rep.removedDerived++; bump(i.source, 'category'); }
     if (i.derived && !ok(s, 'analyse', opts)) { i.derived = null; rep.removedDerived++; bump(i.source, 'analysis'); }

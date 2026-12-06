@@ -10,7 +10,8 @@ export function derivedSource(s, o) {
   const lim = excerptLimit(s);
   return {
     id: s.id, name: s.name, ownerGroup: s.ownerGroup || s.id, sourceType: s.sourceType || 'independent-news', typeLabel: null,
-    sections: s.sections && s.sections.length ? s.sections : ['world'], homepage: s.homepage || `https://${s.id}.example/`, termsUrl: null, licence: null,
+    // Without the categorise purpose a source stays under its reviewed source-level section (the first one listed), never an inferred one.
+    sections: (s.sections && s.sections.length ? (f('categorise') ? s.sections : s.sections.slice(0, 1)) : ['world']), homepage: s.homepage || `https://${s.id}.example/`, termsUrl: null, licence: null,
     linkHosts: (s.scope && s.scope.linkHosts) || [],
     feeds: ((s.scope && s.scope.feedUrls) || []).map(url => ({ url, verified: true })),
     rights: {
@@ -25,3 +26,6 @@ export function derivedSource(s, o) {
 }
 export const derivedRegister = (cfg, asOf, ids = null) => { const o = opts(cfg, asOf); return { version: 1, assumptions: { nonCommercial: 'Personal reading' }, sections: ['world'], sources: cfg.sources.filter(s => !ids || ids.has(s.id)).map(s => derivedSource(s, o)) }; };
 export const capsOf = (cfg, asOf) => { const o = opts(cfg, asOf); return Object.fromEntries(cfg.sources.map(s => [s.id, capabilities(s, o)])); };
+
+// What each source may be used for by the shared engine's classification steps: the Personal purposes themselves, not the shared right.
+export const purposesOf = (cfg, asOf) => { const o = opts(cfg, asOf); return Object.fromEntries(cfg.sources.map(s => [s.id, { categorise: featureStatus(s, 'categorise', o).available, analyse: featureStatus(s, 'analyse', o).available }])); };

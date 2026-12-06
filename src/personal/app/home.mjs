@@ -53,7 +53,7 @@ export function withLock(ctx, name, fn) {
 }
 
 export const loadConfig = ctx => loadPersonalPermissions(ctx, { path: pathIn(ctx, rel.config), allowFictionalPreview: true });
-export const defaultUser = () => ({ subscriptions: {}, customFeeds: [], history: [] });
+export const defaultUser = () => ({ subscriptions: {}, customFeeds: [], history: [], epoch: 0 });
 export const loadUser = ctx => ({ ...defaultUser(), ...readJson(ctx, rel.user, {}) });
 export const saveUser = (ctx, u) => atomicWrite(ctx, rel.user, u);
 export const loadStore = ctx => ({ ...emptyStore(), ...readJson(ctx, rel.store, {}) });

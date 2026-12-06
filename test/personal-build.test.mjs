@@ -12,7 +12,7 @@ import { installNetworkGuard } from '../src/personal/app/guard.mjs';
 import { initPreviewHome, loadStore, loadConfig, atomicWrite, rel, PREVIEW_PACK, PREVIEW_FEEDS } from '../src/personal/app/home.mjs';
 import { REPO_ROOT } from '../src/product/context.mjs';
 import { previewTransport } from '../src/personal/app/feeds.mjs';
-import { buildGeneration, currentGeneration, listGenerations, personalSnapshot } from '../src/personal/app/build.mjs';
+import { buildGeneration, currentGeneration, listGenerations, personalSnapshot, realRunner } from '../src/personal/app/build.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
 
 const ON = process.env.PERSONAL_BUILD === '1';
@@ -30,7 +30,13 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
   const m = {};
   const tr = previewTransport(JSON.parse(readFileSync(PREVIEW_PACK)), JSON.parse(readFileSync(PREVIEW_FEEDS)), NOW);
   let t0 = Date.now();
-  const s = await startServer(ctx, { transport: tr, now: () => NOW, autoStart: false, log: m => console.error('server:', m) });   // the REAL builder
+  // the real npm / Astro / Pagefind steps, timed; the isolated workspace is read just before Astro (it holds no content once a build ends)
+  const seen = {}, steps = [];
+  const runner = async (step, cwd) => {
+    if (step === 'astro' && !seen.marker) { seen.marker = JSON.parse(readFileSync(join(cwd, 'src/lib/expected-product.json'), 'utf8')); seen.snap = JSON.parse(readFileSync(join(cwd, 'src/data/snapshot.json'), 'utf8')); seen.banner = readFileSync(join(cwd, 'src/components/DemoBanner.astro'), 'utf8'); }
+    const t = Date.now(); try { return await realRunner(step, cwd); } finally { steps.push([step, Date.now() - t]); }
+  };
+  const s = await startServer(ctx, { transport: tr, now: () => NOW, autoStart: false, runner, log: m => console.error('server:', m) });   // the REAL builder
   try {
     const first = await s.refresh(); assert.equal(first.status, 'ok'); m.refreshMs = Date.now() - t0;
     await s.idle(); m.refreshToReadableMs = Date.now() - t0;
@@ -46,8 +52,10 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     assert.ok(kept.some(h => all.includes(h)), 'kept headlines are in the generated site');
     for (const t of transientTitles) assert.ok(!all.includes(t), `reading-only wording is absent from the generated site: ${t}`);
     // the isolated workspace
-    const ws = JSON.parse(readFileSync(join(ctx.home, 'build/site/src/lib/expected-product.json'), 'utf8')); assert.equal(ws.product, 'personal');
-    const snap = JSON.parse(readFileSync(join(ctx.home, 'build/site/src/data/snapshot.json'), 'utf8')); assert.equal(snap.product, 'personal');
+    assert.equal(seen.marker.product, 'personal'); const snap = seen.snap; assert.equal(snap.product, 'personal'); assert.match(seen.banner, /Observable Personal/);
+    m.buildStepsMs = Object.fromEntries(steps.slice(0, 3));
+    // the workspace holds no content once a build has ended: only the reusable dependencies remain
+    assert.deepEqual(readdirSync(join(ctx.home, 'build/site')), ['node_modules'], 'the isolated workspace holds nothing but its dependencies');
     // Public output rejects the Personal snapshot, and the tracked Public site holds no Personal controls
     const { assertSnapshotBoundary } = await import(new URL('../site/src/lib/boundary.mjs', import.meta.url));
     assert.throws(() => assertSnapshotBoundary(snap, 'public'));
@@ -55,7 +63,7 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     assert.equal(git(['status', '--porcelain', '--ignored']), before, 'the Public worktree (tracked, untracked and ignored files) is unchanged by a Personal build');
     assert.equal(git(['rev-parse', 'HEAD']), headBefore);
     // pages through the real server
-    for (const p of ['/', '/latest/', '/search/', '/uk/', '/live/', '/sources/', '/subscriptions/', '/bookmarks/', '/history/']) { const r = await get(s, p); assert.equal(r.status, 200, p); assert.match(r.headers['content-security-policy'], /default-src 'self'/); }
+    for (const p of ['/', '/latest/', '/search/', '/uk/', '/live/', '/sources/', '/subscriptions/', '/history/', '/explore/']) { const r = await get(s, p); assert.equal(r.status, 200, p); assert.match(r.headers['content-security-policy'], /default-src 'self'/); }
     const home = await get(s, '/'); assert.match(home.text, /data-personal-refresh/, 'the Personal menu is in the page'); assert.match(home.text, /Observable Personal/);
     m.pages = { home: (await get(s, '/')).bytes, latest: (await get(s, '/latest/')).bytes, live: (await get(s, '/live/')).bytes };
     m.stateBytes = statSync(join(ctx.home, rel.store)).size; m.generationBytes = walk(root).reduce((n, f) => n + statSync(f).size, 0); m.generationFiles = files.length;

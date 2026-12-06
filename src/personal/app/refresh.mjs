@@ -9,6 +9,7 @@ import { NO_HOLDS } from '../../sources/holds.mjs';
 import { admit, sweep, guardPersist } from '../retention.mjs';
 import { viewItem, featureStatus } from '../permissions.mjs';
 import { derivedRegister, opts } from './register.mjs';
+import { decisionDigest } from './decision.mjs';
 import { atomicWrite, loadConfig, loadStore, loadUser, loadHealth, rel, withLock } from './home.mjs';
 
 export const NO_SIGNALS = loadSignals({ version: 1, sources: {} });
@@ -33,47 +34,58 @@ export function reconcileStore(ctx, now = Date.now()) {
   return rep;
 }
 
-export async function refresh(ctx, { transport, now = Date.now(), force = false } = {}) {
+// `force` asks for an update now; it can never override a source's minimum retrieval interval (a mandatory publisher condition).
+export async function refresh(ctx, { transport, now = Date.now() } = {}) {
   if (!transport || typeof transport.get !== 'function') throw new Error('refresh needs an injected transport (P3 allows only fictional fixtures)');
   return withLock(ctx, 'refresh', async () => {
-    const asOf = isoDate(now), cfg = loadConfig(ctx), user = loadUser(ctx), store = loadStore(ctx), health = loadHealth(ctx);
+    // Phase 1: decide from the current configuration, fetch and collect. Nothing is written. The decisions used are remembered as a digest.
+    const asOf = isoDate(now), cfg = loadConfig(ctx), user = loadUser(ctx), health0 = loadHealth(ctx);
+    const D0 = decisionDigest(cfg, user, asOf);
     const O = opts(cfg, asOf), S = byId(cfg);
-    const result = { at: new Date(now).toISOString(), sources: {}, transient: [], swept: sweep(store, S, O) };
+    const result = { at: new Date(now).toISOString(), sources: {}, transient: [] };
     const subscribed = cfg.sources.filter(s => user.subscriptions[s.id] === true);
-    const canFetch = new Set(), minutes = {};
+    const canFetch = new Set();
     for (const s of subscribed) {
-      const ok = featureStatus(s, 'auto-refresh', O).available;
-      if (!ok) { result.sources[s.id] = { status: 'unavailable', reason: featureStatus(s, 'auto-refresh', O).missing.map(m => `${m.purpose}: ${m.reason}`).join('; ') }; continue; }
-      const last = health.sources[s.id] && health.sources[s.id].lastAttemptMs;
+      const st = featureStatus(s, 'auto-refresh', O);
+      if (!st.available) { result.sources[s.id] = { status: 'unavailable', reason: st.missing.map(m => `${m.purpose}: ${m.reason}`).join('; ') }; continue; }
+      const last = health0.sources[s.id] && health0.sources[s.id].lastAttemptMs;
       const gap = ((s.scope && s.scope.minRefreshMinutes) || 0) * 60_000;
-      if (!force && last && now - last < gap) { result.sources[s.id] = { status: 'skipped', reason: 'refreshed recently (minimum interval)' }; continue; }
-      canFetch.add(s.id); minutes[s.id] = gap;
+      if (last && now - last < gap) { result.sources[s.id] = { status: 'skipped', reason: 'minimum retrieval interval not yet reached', nextAllowedAt: new Date(last + gap).toISOString() }; continue; }
+      canFetch.add(s.id);
     }
     const register = derivedRegister(cfg, asOf, canFetch);
     const scratch = emptyState(ctx.stamp());   // never persisted: the store is the only retained record
-    const fetchSource = async src => transport.get(src.feeds[0].url);
-    const r = await collect({ register, state: scratch, fetchSource, now, itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
-    const perSource = {};
-    for (const it of Object.values(r.state.items)) {
-      const s = S[it.sourceId]; if (!s || !it.title) continue;
-      const item = { id: it.id, title: it.title, summary: it.excerpt || '', url: it.url, publishedAt: it.publishedAt };
-      const v = viewItem(item, s, O);
-      const c = perSource[s.id] = perSource[s.id] || { fetched: 0, stored: 0, transient: 0 };
-      c.fetched++;
-      if (v.retainable) { const a = admit(store, item, s, O); if (a.stored) c.stored++; }
-      else if (v.headline) { c.transient++; result.transient.push({ id: it.id, source: s.id, title: v.headline, excerpt: v.excerpt, url: v.url, publishedAt: it.publishedAt }); }
-    }
-    for (const id of canFetch) {
-      const meta = r.state.sources[id] || {};
-      const ok = meta.health === 'ok';
-      const prev = health.sources[id] || {};
-      health.sources[id] = { lastAttemptMs: now, lastAttempt: result.at, lastOk: ok ? result.at : prev.lastOk || null, error: ok ? null : (meta.lastError || 'no response'), failStreak: meta.failStreak || 0 };
-      result.sources[id] = ok ? { status: 'ok', ...(perSource[id] || { fetched: 0, stored: 0, transient: 0 }) } : { status: 'error', reason: meta.lastError || 'no response' };
-    }
-    persistStore(ctx, store, cfg, O);
-    if ([...canFetch].some(id => result.sources[id].status === 'ok')) health.lastSuccessfulRefresh = result.at;
-    atomicWrite(ctx, rel.health, health);
-    result.quarantine = r.state.quarantine;
-    return result;
+    const r = await collect({ register, state: scratch, fetchSource: async src => transport.get(src.feeds[0].url), now, itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
+    // Phase 2: commit, under the state lock, only if the decisions are still the ones the content was produced under. Otherwise nothing is
+    // written and the person's later change (a withdrawal, a deletion, a subscription change) stands.
+    return withLock(ctx, 'state', async () => {
+      const cfg2 = loadConfig(ctx), user2 = loadUser(ctx);
+      if (decisionDigest(cfg2, user2, asOf) !== D0) return { superseded: true, at: result.at, sources: {}, transient: [] };
+      const store = loadStore(ctx), health = loadHealth(ctx);
+      result.swept = sweep(store, S, O);
+      const perSource = {};
+      for (const it of Object.values(r.state.items)) {
+        const s = S[it.sourceId]; if (!s || !it.title || !canFetch.has(s.id)) continue;
+        const item = { id: it.id, title: it.title, summary: it.excerpt || '', url: it.url, publishedAt: it.publishedAt };
+        const v = viewItem(item, s, O);
+        const c = perSource[s.id] = perSource[s.id] || { fetched: 0, stored: 0, transient: 0 };
+        c.fetched++;
+        if (v.retainable) { const a = admit(store, item, s, O); if (a.stored) c.stored++; }
+        else if (v.headline) { c.transient++; result.transient.push({ id: it.id, source: s.id, title: v.headline, excerpt: v.excerpt, url: v.url, publishedAt: it.publishedAt }); }
+      }
+      for (const id of canFetch) {
+        const meta = r.state.sources[id] || {};
+        const ok = meta.health === 'ok';
+        const prev = health.sources[id] || {};
+        health.sources[id] = { lastAttemptMs: now, lastAttempt: result.at, lastOk: ok ? result.at : prev.lastOk || null, error: ok ? null : (meta.lastError || 'no response'), failStreak: meta.failStreak || 0 };
+        result.sources[id] = ok ? { status: 'ok', ...(perSource[id] || { fetched: 0, stored: 0, transient: 0 }) } : { status: 'error', reason: meta.lastError || 'no response' };
+      }
+      persistStore(ctx, store, cfg2, O);
+      if ([...canFetch].some(id => result.sources[id].status === 'ok')) health.lastSuccessfulRefresh = result.at;
+      atomicWrite(ctx, rel.health, health);
+      result.quarantine = r.state.quarantine;
+      result.digest = D0;
+      return result;
+    });
   });
 }
