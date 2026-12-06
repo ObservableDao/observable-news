@@ -77,7 +77,7 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     if (process.env.PERSONAL_BROWSER === '1') {
       const r = spawnSync(process.execPath, [join(REPO_ROOT, 'scripts/personal-browser-checks.mjs'), '--url', s.url, '--workspace', join(ctx.home, 'build/site'), '--shots', join(REPORT, 'shots'), '--log-shots', process.env.LOG_SHOTS || ''], { encoding: 'utf8', maxBuffer: 1 << 28 });
       process.stdout.write(r.stdout.replace(/^SHOT .*$/gm, l => l.length > 200 ? l : l) + r.stderr);
-      assert.equal(r.status, 0, 'browser checks passed');
+      assert.equal(r.status, 0, `browser checks passed: ${(r.stdout.replace(/^SHOT .*$/gm, '') + r.stderr).slice(-3000)}`);
     }
   } finally { await s.close(); }
 });
