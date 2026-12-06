@@ -47,7 +47,8 @@ export function sectionFor(item, source, T, rights = null) {
 // Topic tags by whole-phrase match on text the source lets us analyse.
 export function tagsFor(text, T) {
   if (!text) return [];
-  return T.tags.filter(tag => tag.patterns.some(p => phraseIn(text, p))).map(tag => tag.id);
+  // A tag may list `not` phrases that cancel it ("nuclear powers" are states, not power stations); most tags have none.
+  return T.tags.filter(tag => tag.patterns.some(p => phraseIn(text, p)) && !(tag.not || []).some(p => phraseIn(text, p))).map(tag => tag.id);
 }
 
 export const launchOf = (sectionId, T) => T.byId.get(sectionId)?.launch ?? null;

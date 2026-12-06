@@ -44,7 +44,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     }
     throw last;
   };
-  const text = page => page.evaluate(() => document.body.innerText);
+  const text = async page => { for (let i = 0; ; i++) { try { await page.waitForLoadState('load'); return await page.evaluate(() => document.body.innerText); } catch (e) { if (i > 5 || !/Execution context was destroyed/.test(String(e && e.message))) throw e; await sleep(300); } } }; // the page reloads itself when a rebuild finishes; read again after such a reload
   const clickRefresh = async page => { const [resp] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/refresh')), page.locator('.pbar [data-personal-refresh]').click()]); await s.idle(); await sleep(300); await page.waitForLoadState('load'); return { ok: resp.status() === 200 }; };
   const keeperHeadline = 'Fictional Treasury publishes a quarterly borrowing summary';
   let page;
@@ -125,6 +125,55 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       const p = await newPage({ width: 1440, height: 900 }, 'dark'); try { await go(p, '/saved/'); assert.match(await text(p), /Saved stories/); await snapshot(p, 'ia-saved-dark'); } finally { await p.context().close(); }
     });
 
+    // P4: topic levels. The controls are reached through the real navigation, a level is set, the briefing is rebuilt and carries the rule that placed each
+    // story, general news stays, and a reset restores the plain briefing.
+    const topicBtn = (p, id, level) => p.locator(`[data-topic="${id}"] button[data-level="${level}"]`);
+    const setTopic = async (p, id, level) => { await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/preferences')), topicBtn(p, id, level).click()]); await s.idle(); await sleep(1400); await p.waitForLoadState('load'); };   // the page updates itself shortly after the rebuilt pages are ready
+    const openBriefing = async p => { await go(p, '/briefing/'); await p.waitForFunction(() => /The Daily Briefing/.test(document.body.innerText) && !/Updating/.test(document.title), null, { timeout: 30000 }); };
+    const whys = p => p.locator('[data-why]').allInnerTexts();
+    await scenario('Your topics (desktop): set more and less, the briefing carries the rule behind each story, general news stays, reset restores it', async () => {
+      await go(page, '/'); const link = page.locator('.pbar a[href="/preferences/"]'); assert.ok(await link.isVisible(), 'Your topics is in the bar');
+      await Promise.all([page.waitForURL(u => u.pathname === '/preferences/'), link.click()]); await page.waitForLoadState('load');
+      assert.equal((await page.locator('h1').first().innerText()).trim(), 'Your topics'); assert.equal(await page.locator('[data-topic]').count(), 7);
+      await openBriefing(page); const base = await whys(page);
+      assert.ok(base.length >= 3, `every story in the briefing says why (${base.length})`); assert.ok(base.some(t => /^Top story: Reports from \d+ publishers$/.test(t)), 'top stories are explained by coverage');
+      assert.ok(!base.some(t => /marked more/.test(t)), 'no topic is marked, so no story is placed by one');
+      await go(page, '/preferences/'); await setTopic(page, 'defence-aerospace', 'more');
+      assert.equal(await topicBtn(page, 'defence-aerospace', 'more').getAttribute('aria-pressed'), 'true'); assert.deepEqual(loadUser(ctx).preferences, { topics: { 'defence-aerospace': 'more' } });
+      await openBriefing(page); const more = await whys(page); assert.ok(more.some(t => t === 'In a topic you marked more: Defence & Aerospace'), `a story is placed by the topic (${more.join(' | ')})`);
+      assert.ok(more.filter(t => /^Top story/.test(t)).length === base.filter(t => /^Top story/.test(t)).length, 'the top stories are unchanged by the preference');
+      await go(page, '/preferences/'); await setTopic(page, 'uk', 'less'); await openBriefing(page);
+      const kickers = await page.locator('.bi .kk-s').allInnerTexts(); assert.ok(kickers.some(k => /^UK/.test(k.trim())), `UK stays in the briefing although it is marked less (${kickers.join(' | ')})`);
+      await snapshot(page, 'ia-briefing-desktop');
+      await go(page, '/preferences/'); await snapshot(page, 'ia-topics-desktop');
+      await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/preferences')), page.locator('[data-reset-topics]').click()]); await s.idle(); await sleep(1400); await page.waitForLoadState('load');
+      assert.deepEqual(loadUser(ctx).preferences, { topics: {} }); assert.match(await text(page), /No topic is marked/);
+      await openBriefing(page); assert.ok(!(await whys(page)).some(t => /marked (more|less)/.test(t)), 'after a reset no story is placed by a topic');
+      const stored = readFileSync(join(ctx.home, rel.user), 'utf8'); assert.doesNotMatch(stored, /Sample:/, 'no publisher wording is kept with the preferences');
+      assert.deepEqual(page.__errors, [], 'no page errors');
+    });
+    await scenario('Your topics (phone): reached from the Menu, touch-sized controls, set and reset', async () => {
+      const p = await newPage({ width: 390, height: 844 }); try {
+        await go(p, '/'); await p.locator('[data-menu-open="panel"]:visible').first().click(); const link = p.locator('#menu a[href="/preferences/"]'); await link.waitFor({ state: 'visible' });
+        await Promise.all([p.waitForURL(u => u.pathname === '/preferences/'), link.click()]); await p.waitForLoadState('load');
+        assert.equal((await p.locator('h1').first().innerText()).trim(), 'Your topics');
+        for (const b of await p.locator('[data-topic] button').all()) { const box = await b.boundingBox(); assert.ok(box && box.height >= 40 && box.width >= 40, `a touch-sized control (${box && box.width}x${box && box.height})`); }
+        assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, 'no sideways scrolling');
+        await setTopic(p, 'nuclear-energy', 'more'); await openBriefing(p); assert.ok((await whys(p)).length >= 3);
+        assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, 'no sideways scrolling on the briefing');
+        await snapshot(p, 'ia-briefing-phone');
+        await go(p, '/preferences/'); await snapshot(p, 'ia-topics-phone');
+        await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/preferences')), p.locator('[data-reset-topics]').click()]); await s.idle(); await sleep(1400);
+        assert.deepEqual(loadUser(ctx).preferences, { topics: {} }); assert.deepEqual(p.__errors, [], 'no page errors');
+      } finally { await p.context().close(); }
+    });
+    await scenario('Your topics (dark): the topics page and the briefing are readable in the dark theme', async () => {
+      const p = await newPage({ width: 1440, height: 900 }, 'dark'); try {
+        await go(p, '/preferences/'); assert.match(await text(p), /Your topics/); await snapshot(p, 'ia-topics-dark');
+        await openBriefing(p); assert.ok((await whys(p)).length >= 1); await snapshot(p, 'ia-briefing-dark'); assert.deepEqual(p.__errors, []);
+      } finally { await p.context().close(); }
+    });
+
     await scenario('reading history: opening an article link records a read; the history page lists it; clearing empties it', async () => {
       await go(page, '/'); const href = await page.evaluate(() => { const m = JSON.parse(document.querySelector('meta[name="obs-links"]').content), ids = new Set(Object.values(m)); const a = [...document.querySelectorAll('a[href^="/go/"]')].find(x => ids.has(decodeURIComponent(x.getAttribute('href').slice(4)))); return a ? a.getAttribute('href') : null; });
       assert.ok(href, 'a kept story of the fictional preview opens through this program');
@@ -187,6 +236,150 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
         await p.context().close();
       }
     });
+    // ---- P4 corrective (Windows acceptance defects A, B, C): the interface keeps its layout while the site rebuilds, then recovers by itself ----
+    // Earlier scenarios wait for the server to be idle before they look, so they never saw the rebuilding state a person sees. These do not wait: they sample the page
+    // continuously from the click until the new state is shown, and require every sample to carry the shared layout and its styles.
+    const probe = p => p.evaluate(() => { const h = document.querySelector('h1'); return { title: document.title, url: location.pathname, ready: document.readyState === 'complete', sheets: document.styleSheets.length, banner: !!document.querySelector('.pbar'), h1: h ? h.innerText.trim() : '' }; });
+    const watch = async (p, finished, ms = 150000, diag = null) => {
+      const seen = [], t0 = Date.now();
+      for (;;) {
+        let x = null; try { x = await probe(p); } catch { /* the page is navigating */ }
+        if (x) { x.building = !!s.session.building; seen.push(x); let ok = false; try { ok = await finished(x); } catch { ok = false; } if (ok) return seen; }
+        if (Date.now() - t0 > ms) throw new Error(`the page did not recover; last sample ${JSON.stringify(seen[seen.length - 1])}${diag ? ' ' + JSON.stringify(await diag().catch(e => String(e))) : ''}`);
+        await sleep(40);
+      }
+    };
+    const styled = (seen, what) => { const bad = seen.filter(x => x.ready && (!x.sheets || !x.banner)); /* a document still loading has no styles yet: only a finished page counts */ assert.equal(bad.length, 0, `${what}: the page had lost its layout in ${bad.length} of ${seen.length} samples, for example ${JSON.stringify(bad[0])}`); };
+    const subRow = p => p.locator('.saved-row', { hasText: 'Sample Local Keeper' });
+    const subLabel = p => p.evaluate(() => { const r = [...document.querySelectorAll('.saved-row')].find(x => /Sample Local Keeper/.test(x.innerText)); const b = r && r.querySelector('[data-api="/api/subscribe"]'); return b ? b.innerText.trim() : null; });
+    const pressed = (p, id) => p.evaluate(id => { const b = document.querySelector(`[data-topic="${id}"] button[aria-pressed="true"]`); return b ? b.dataset.level : null; }, id);
+    const diagTopics = async () => ({ stored: loadUser(ctx).preferences, shown: Object.fromEntries(await Promise.all(['defence-aerospace', 'uk', 'nuclear-energy'].map(async id => [id, await pressed(page, id)]))), note: await page.locator('.pnote').allInnerTexts(), state: await (await page.request.get(s.url + '/api/state')).json().then(j => ({ pending: j.pending, building: j.building, error: j.error })) });
+    const post = (path, data) => page.request.post(s.url + path, { headers: { 'x-obs-token': s.token, 'content-type': 'application/json' }, data });
+
+    await scenario('subscription change: the page keeps its layout while the site rebuilds, then updates by itself', async () => {
+      await go(page, '/subscriptions/'); assert.equal(await subLabel(page), 'Subscribed');
+      await subRow(page).locator('[data-api="/api/subscribe"]').click();
+      const seen = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && (await subLabel(page)) === 'Subscribe');
+      assert.ok(seen.some(x => x.building), 'the rebuilding state was observed'); styled(seen, 'unsubscribe');
+      assert.equal(loadUser(ctx).subscriptions['sample-local-keeper'], false);
+      await subRow(page).locator('[data-api="/api/subscribe"]').click();
+      const back = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && (await subLabel(page)) === 'Subscribed'); styled(back, 'subscribe again');
+      assert.equal(loadUser(ctx).subscriptions['sample-local-keeper'], true); assert.deepEqual(page.__errors, [], 'no page errors');
+    });
+
+    await scenario('Your topics: More and Less keep the layout while the briefing is rebuilt, the choice persists, and the briefing changes', async () => {
+      await go(page, '/preferences/');
+      await topicBtn(page, 'defence-aerospace', 'more').click();
+      const seen = await watch(page, async x => !x.building && x.h1 === 'Your topics' && (await pressed(page, 'defence-aerospace')) === 'more');
+      styled(seen, 'More'); assert.deepEqual(loadUser(ctx).preferences, { topics: { 'defence-aerospace': 'more' } });
+      await openBriefing(page); assert.ok((await whys(page)).some(t => t === 'In a topic you marked more: Defence & Aerospace'), 'the briefing now places a story by the topic');
+      await go(page, '/preferences/'); await topicBtn(page, 'defence-aerospace', 'normal').click();
+      styled(await watch(page, async x => !x.building && x.h1 === 'Your topics' && (await pressed(page, 'defence-aerospace')) === 'normal'), 'back to Normal');
+      assert.deepEqual(loadUser(ctx).preferences, { topics: {} }); await openBriefing(page); assert.ok(!(await whys(page)).some(t => /marked (more|less)/.test(t)), 'the briefing is plain again');
+      assert.deepEqual(page.__errors, [], 'no page errors');
+    });
+
+    await scenario('rapid consecutive choices are all applied, in order, and the page recovers once', async () => {
+      await go(page, '/preferences/');
+      await topicBtn(page, 'defence-aerospace', 'more').click(); await topicBtn(page, 'uk', 'less').click(); await topicBtn(page, 'nuclear-energy', 'more').click(); await topicBtn(page, 'uk', 'more').click();
+      const seen = await watch(page, async x => !x.building && x.h1 === 'Your topics' && (await pressed(page, 'defence-aerospace')) === 'more' && (await pressed(page, 'uk')) === 'more' && (await pressed(page, 'nuclear-energy')) === 'more', 150000, diagTopics);
+      styled(seen, 'rapid clicks'); assert.deepEqual(loadUser(ctx).preferences, { topics: { 'defence-aerospace': 'more', uk: 'more', 'nuclear-energy': 'more' } });
+      await openBriefing(page); const w = await whys(page); assert.ok(w.some(t => /marked more/.test(t)), `the briefing reflects the final choices (${w.join(' | ')})`);
+      await go(page, '/preferences/'); await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/preferences')), page.locator('[data-reset-topics]').click()]);
+      styled(await watch(page, async x => !x.building && x.h1 === 'Your topics' && (await pressed(page, 'uk')) === 'normal' && (await text(page)).includes('No topic is marked')), 'reset');
+      assert.deepEqual(loadUser(ctx).preferences, { topics: {} }); assert.deepEqual(page.__errors, [], 'no page errors');
+    });
+
+    await scenario('every dynamic page keeps the shared layout while the site is being rebuilt (Saved, Reading history, Reading now, Sources, Subscriptions, Your topics)', async () => {
+      assert.equal((await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: false })).status(), 200);
+      const during = []; const home = await page.goto(s.url + '/', { waitUntil: 'load' }); let x = await probe(page);
+      assert.equal(home.status(), 503, 'the front page says it is updating'); assert.ok(x.sheets > 0 && x.banner, `the updating page has the shared layout (${JSON.stringify(x)})`); assert.match(await text(page), /Updating|rebuilding/i);
+      await snapshot(page, 'ia-rebuilding-desktop');
+      for (const [path, h1] of [['/saved/', 'Saved stories'], ['/history/', 'Reading history'], ['/live/', 'Reading now'], ['/sources/', 'Sources and health'], ['/subscriptions/', 'Subscriptions'], ['/preferences/', 'Your topics']]) {
+        const building = !!s.session.building; const r = await page.goto(s.url + path, { waitUntil: 'load' }); x = await probe(page); during.push(building);
+        assert.equal(r.status(), 200, `${path} answers while rebuilding`); assert.equal(x.h1, h1, `${path} heading`); assert.ok(x.sheets > 0 && x.banner, `${path} keeps the layout (${JSON.stringify(x)})`);
+      }
+      assert.ok(during.some(Boolean), 'at least one page was opened during the rebuild');
+      await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: true }); await s.idle();
+    });
+
+    await scenario('deleting kept stories and clearing history keep the layout and recover by themselves', async () => {
+      await go(page, '/'); const href = await page.evaluate(() => { const m = JSON.parse(document.querySelector('meta[name="obs-links"]').content), ids = new Set(Object.values(m)); const a = [...document.querySelectorAll('a[href^="/go/"]')].find(z => ids.has(decodeURIComponent(z.getAttribute('href').slice(4)))); return a ? a.getAttribute('href') : null; });
+      await Promise.all([page.waitForURL(u => u.pathname.startsWith('/go/')), page.locator(`a[href="${href}"]`).first().click()]); await until(() => loadUser(ctx).history.length > 0, 'a read recorded');
+      await go(page, '/history/'); await page.getByRole('button', { name: /Clear reading history/ }).click();
+      styled(await watch(page, async x => x.h1 === 'Reading history' && loadUser(ctx).history.length === 0 && /Nothing read yet/.test(await text(page))), 'clear history');
+      await go(page, '/subscriptions/'); await subRow(page).getByRole('button', { name: /Delete kept stories/ }).click();
+      const a = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && !loadStore(ctx).items.some(i => i.source === 'sample-local-keeper')); styled(a, 'delete one source'); assert.ok(a.some(x => x.building), 'the rebuild was observed');
+      await page.getByRole('button', { name: /Delete all kept stories/ }).click();
+      const b = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && loadStore(ctx).items.length === 0); styled(b, 'delete everything');
+      assert.equal((await go(page, '/')).status(), 200, 'the site opens again with nothing kept');
+      clock += 61 * 60_000; await clickRefresh(page); await until(() => loadStore(ctx).items.length > 0, 'stories fetched again'); assert.deepEqual(page.__errors, [], 'no page errors');
+    });
+
+    const destination = async p => {
+      await go(p, '/'); const href = await p.evaluate(() => { const m = JSON.parse(document.querySelector('meta[name="obs-links"]').content), ids = new Set(Object.values(m)); const a = [...document.querySelectorAll('a[href^="/go/"]')].find(z => ids.has(decodeURIComponent(z.getAttribute('href').slice(4)))); return a ? a.getAttribute('href') : null; });
+      await Promise.all([p.waitForURL(u => u.pathname.startsWith('/go/')), p.locator(`a[href="${href}"]`).first().click()]); await p.waitForLoadState('load');
+    };
+    const ACTIONS = () => { const parse = c => c.match(/[\d.]+/g).slice(0, 3).map(Number), lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }, lum = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+      const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; } return 'rgb(255, 255, 255)'; };
+      return [...document.querySelectorAll('.prose p.row a, .prose a.btnk, .prose a.btnl')].map(a => { const cs = getComputedStyle(a), f = lum(parse(cs.color)), b = lum(parse(bgOf(a))); return { text: a.innerText.trim(), cls: a.className, ratio: (Math.max(f, b) + 0.05) / (Math.min(f, b) + 0.05), deco: cs.textDecorationLine, h: Math.round(a.getBoundingClientRect().height) }; }); };
+    await scenario('Fictional destination: Reading history, Saved stories and Front page are readable, consistent buttons in both themes', async () => {
+      for (const scheme of ['light', 'dark']) {
+        const p = await newPage({ width: 1440, height: 900 }, scheme); try {
+          await destination(p); assert.match(await text(p), /Fictional destination/); const acts = await p.evaluate(ACTIONS);
+          assert.equal(acts.length, 3, `three actions (${JSON.stringify(acts)})`);
+          for (const a of acts) { assert.ok(a.ratio >= 4.5, `${scheme}: "${a.text}" contrast ${a.ratio.toFixed(2)}`); assert.equal(a.deco, 'none', `${scheme}: "${a.text}" is a button, not underlined text`); assert.ok(a.h >= 44, `${scheme}: "${a.text}" is ${a.h}px tall`); }
+          assert.equal(new Set(acts.map(a => a.h)).size, 1, `${scheme}: the three actions are the same height (${acts.map(a => a.h)})`);
+          await snapshot(p, `ia-destination-${scheme}`); assert.deepEqual(p.__errors, []);
+        } finally { await p.context().close(); }
+      }
+    });
+
+    await scenario('console and headers: no warnings or errors on any page, and the Permissions-Policy has only directives Chrome knows', async () => {
+      const p = await newPage(); const warnings = []; p.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()); });
+      try {
+        for (const path of ['/', '/latest/', '/briefing/', '/explore/', '/saved/', '/history/', '/live/', '/sources/', '/subscriptions/', '/preferences/']) {
+          const r = await go(p, path); const pp = r.headers()['permissions-policy'] || ''; assert.doesNotMatch(pp, /interest-cohort/, `${path}: obsolete directive`); assert.match(pp, /camera=\(\)/, 'the other policies are kept');
+        }
+        await destination(p); await sleep(300); assert.deepEqual(p.__errors, [], 'no console errors'); assert.deepEqual(warnings, [], 'no console warnings');
+      } finally { await p.context().close(); }
+    });
+
+    // ---- Visual regression (no paid service, no new dependency): representative screenshots of the fictional site at desktop and phone widths in both themes, a
+    // layout fingerprint of each page compared with a committed baseline (positions within a tolerance, never pixels, so a font or Chrome change is not a failure),
+    // and a computed-contrast check of every link and button on the Personal pages. Screenshots and the fingerprint file go to the report folder.
+    await scenario('visual regression: fingerprints match the baseline, links and buttons are readable, and screenshots are kept for desktop and phone in both themes', async () => {
+      const baselineFile = new URL('./fixtures/personal-visual-baseline.json', import.meta.url), baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : null;
+      const FP = () => { const q = x => document.querySelector(x), cs = (el, k) => el ? getComputedStyle(el)[k] : null, box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y + scrollY), Math.round(r.width), Math.round(r.height)]; };
+        return { h1: q('h1') ? q('h1').innerText.trim() : null, styled: document.styleSheets.length > 0, bodyBg: cs(document.body, 'backgroundColor'), bodyColor: cs(document.body, 'color'), h1Font: (cs(q('h1'), 'fontFamily') || '').split(',')[0], h1Size: cs(q('h1'), 'fontSize'), banner: box(q('.pbar')), main: box(q('main')), h1Box: box(q('h1')), over: document.documentElement.scrollWidth - document.documentElement.clientWidth, buttons: document.querySelectorAll('button').length, links: document.querySelectorAll('a').length }; };
+      const LOW = () => { const parse = c => c.match(/[\d.]+/g).slice(0, 3).map(Number), lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }, lum = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+        const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; } return getComputedStyle(document.body).backgroundColor; };
+        const out = []; for (const el of document.querySelectorAll('main a, main button, .pbar a, .pbar button')) { if (!el.checkVisibility || !el.checkVisibility()) continue; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || !el.innerText.trim()) continue; const f = lum(parse(getComputedStyle(el).color)), b = lum(parse(bgOf(el))), ratio = (Math.max(f, b) + 0.05) / (Math.min(f, b) + 0.05); if (ratio < 4.5) out.push(`${el.tagName.toLowerCase()} "${el.innerText.trim().slice(0, 30)}" ${ratio.toFixed(2)}`); } return out; };
+      const near = (a, b, t) => a === b || (Array.isArray(a) && Array.isArray(b) && a.every((v, i) => Math.abs(v - b[i]) <= (i < 2 ? t[0] : t[1]))), problems = [], fps = {}, lows = [];
+      for (const [view, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) for (const scheme of ['light', 'dark']) {
+        const p = await newPage(vp, scheme);
+        try {
+          for (const [name, path] of [['home', '/'], ['briefing', '/briefing/'], ['saved', '/saved/'], ['subscriptions', '/subscriptions/'], ['topics', '/preferences/'], ['sources', '/sources/'], ['history', '/history/'], ['reading-now', '/live/']]) {
+            if (name === 'briefing') await openBriefing(p); else await go(p, path);
+            const key = `${name}|${view}|${scheme}`, fp = await p.evaluate(FP); fps[key] = fp; await snapshot(p, `vr-${name}-${view}-${scheme}`);
+            if (!fp.styled || fp.over > 1) problems.push(`${key}: styled=${fp.styled} overflow=${fp.over}`);
+            if (!['home', 'briefing'].includes(name)) for (const l of await p.evaluate(LOW)) lows.push(`${key}: ${l}`);
+            const b = baseline && baseline[key]; if (b) {
+              for (const k of ['h1', 'styled', 'bodyBg', 'bodyColor', 'h1Font', 'h1Size', 'buttons', 'links']) if (fp[k] !== b[k]) problems.push(`${key}: ${k} ${JSON.stringify(b[k])} -> ${JSON.stringify(fp[k])}`);
+              for (const k of ['banner', 'main', 'h1Box']) if (!near(fp[k], b[k], [24, 80])) problems.push(`${key}: ${k} ${JSON.stringify(b[k])} -> ${JSON.stringify(fp[k])}`);
+            }
+          }
+          if (view === 'desktop' && scheme === 'light') { await destination(p); await snapshot(p, 'vr-destination-desktop-light'); }
+          if (view === 'phone' && scheme === 'dark') { await destination(p); await snapshot(p, 'vr-destination-phone-dark'); for (const l of await p.evaluate(LOW)) lows.push(`destination|phone|dark: ${l}`);
+            await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: false }); const r = await p.goto(s.url + '/', { waitUntil: 'load' }); assert.equal(r.status(), 503); await snapshot(p, 'vr-rebuilding-phone-dark'); const x = await probe(p); assert.ok(x.sheets > 0 && x.banner, 'the rebuilding page keeps its layout on a phone in the dark theme');
+            await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: true }); await s.idle(); }
+        } finally { await p.context().close(); }
+      }
+      writeFileSync(join(REPORT, 'personal-visual-baseline.candidate.json'), JSON.stringify(fps, null, 1) + '\n'); for (const [k, v] of Object.entries(fps)) console.log(`VRFP ${k} ${JSON.stringify(v)}`);
+      assert.deepEqual(lows, [], `links or buttons below 4.5:1 contrast: ${lows.slice(0, 8).join('; ')}`); assert.deepEqual(problems, [], problems.slice(0, 8).join('; '));
+      if (!baseline) done.push('note: no committed visual baseline yet; the fingerprints of this run are in personal-visual-baseline.candidate.json');
+    });
+
     if (page.__errors.length) failures.push('page errors: ' + [...new Set(page.__errors)].join(' ; ').slice(0, 600));
   } finally { if (browser) await browser.close(); await s.close(); writeFileSync(join(REPORT, 'personal-interactions.json'), JSON.stringify({ done, failures, external }, null, 1)); console.log(done.join('\n')); for (const f of failures) console.log('FAILED> ' + f.replace(/\n/g, ' | ')); }
   assert.deepEqual(failures, [], failures.join('\n'));

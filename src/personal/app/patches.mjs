@@ -19,6 +19,19 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .pbar-status[data-bad]{color:var(--red,#b3261e);font-weight:600}
 .pbar-ctl{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-weight:600}
 .pbar-ctl a,.pbar-ctl button{display:inline-flex;align-items:center;min-height:32px;padding:2px 0}
+.personal-page .prose a.btnk{color:var(--bg);text-decoration:none}
+.personal-page .prose a.btnl{color:var(--ink);text-decoration:none}
+.personal-page .prose a.btnk:hover,.personal-page .prose a.btnl:hover{text-decoration:underline;text-underline-offset:4px}
+.personal-page .prose a.hD{color:var(--ink);text-decoration:none}
+.personal-page .prose a.hD:hover{text-decoration:underline;text-underline-offset:4px}
+.personal-page .prose p.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.personal-page .prose .toggle{color:var(--ink)}
+.personal-page .prose .saved-row{color:var(--ink2)}
+.personal-page .prose ul.stack{list-style:none;padding-left:0}
+html.obs-applying main{opacity:.6;transition:opacity .2s}
+.pnote{pointer-events:none;position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:70;max-width:560px;margin:0 auto;padding:12px 16px;background:var(--ink);color:var(--bg);border-left:4px solid var(--ver);font-size:15px;line-height:1.4;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.pnote[data-bad]{border-left-color:#ff6448;font-weight:600}
+@media (min-width:641px){.pnote{bottom:24px}}
 .g-lead2:not(:has(>:nth-child(2))){grid-template-columns:1fr}
 .g-lead2:not(:has(>:nth-child(2))) .lead-text{max-width:70ch}
 `;
@@ -59,19 +72,54 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
         show(s.status + (s.building ? ' · rebuilding' : '') + (bad ? ' · ' + bad + (bad === 1 ? ' source needs' : ' sources need') + ' attention (see Sources)' : '') + (s.error ? ' · ' + s.error : ''), !!(bad || s.error));
       }).catch(function () { show('This program is not running', true); });
     }
+    // A change (a topic level, a subscription, a deletion, a refresh) is sent to this computer's server and then waited for: the page keeps its own layout, says
+    // what is happening, switches to the new state by itself when the rebuilt pages are ready, and says plainly when something did not work. Nothing here
+    // reloads the page while the pages are being rebuilt (that would show a half-built site); changes in a row are all applied and the page updates once.
+    var note = null, inflight = 0, waiting = false;
+    function say(t, bad) {
+      if (!t) { if (note) { note.parentNode.removeChild(note); note = null; } return; }
+      if (!note) { note = document.createElement('div'); note.className = 'pnote'; document.body.appendChild(note); }
+      note.textContent = t; note.setAttribute('role', bad ? 'alert' : 'status'); if (bad) note.setAttribute('data-bad', ''); else note.removeAttribute('data-bad');
+    }
+    function busy(on) { var m = document.getElementById('main'); document.documentElement.classList.toggle('obs-applying', !!on); if (m) { if (on) m.setAttribute('aria-busy', 'true'); else m.removeAttribute('aria-busy'); } }
+    function waitReady(first) {
+      if (waiting) return; waiting = true; busy(true); var t0 = Date.now(), fails = 0;
+      (function poll() {
+        fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('state'); return r.json(); }).then(function (s) {
+          fails = 0;
+          if (!s.pending && !s.building && inflight === 0) { say('Ready. Showing the updated page.'); location.reload(); return; }
+          if (s.error && !s.building && s.pending && inflight === 0) { waiting = false; busy(false); say(s.error + ' Reload the page to try again.', true); return; }
+          if (Date.now() - t0 > 180000) { waiting = false; busy(false); say('This is taking longer than expected. Observable Personal is still running; reload the page to check again.', true); return; }
+          say(first ? 'Rebuilding the pages after the change. This page updates by itself.' : 'Rebuilding the pages after your change. This page updates by itself.'); setTimeout(poll, 300);
+        }).catch(function () { if (++fails >= 4) { waiting = false; busy(false); say('Observable Personal is not answering. If it was stopped, start it again and reload this page.', true); } else setTimeout(poll, 700); });
+      })();
+    }
+    function optimistic(b) {
+      if (!b) return; var g = b.closest && b.closest('[data-topic]');
+      if (g && b.hasAttribute('data-level')) { [].slice.call(g.querySelectorAll('button[data-level]')).forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); return; }
+      if (b.getAttribute('data-api') === '/api/subscribe' && b.hasAttribute('aria-pressed')) { var on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'Subscribed' : 'Subscribe'; try { var d = JSON.parse(b.getAttribute('data-body') || '{}'); d.on = !on; b.setAttribute('data-body', JSON.stringify(d)); } catch (x) {} }
+    }
+    function why(j) { var e = j && j.error; if (e === 'token') return 'This page is from an earlier run of Observable Personal. Reload it and try again.'; return 'That did not work' + (e ? ' (' + e + ')' : '') + '. Nothing was changed by it.'; }
+    function apply(path, body, button, then) {
+      inflight++; if (button) button.setAttribute('aria-disabled', 'true'); say('Applying your change…');
+      api(path, body).then(function (j) {
+        inflight--; if (button) button.removeAttribute('aria-disabled');
+        if (j && j.ok !== false) { optimistic(button); if (then) then(j); else waitReady(); } else say(why(j), true);
+      }).catch(function () { inflight--; if (button) button.removeAttribute('aria-disabled'); say('The change could not be sent: Observable Personal is not answering. If it was stopped, start it again and reload this page.', true); });
+    }
     document.addEventListener('click', function (e) {
       var r = e.target.closest && e.target.closest('[data-personal-refresh]'); if (!r) return;
-      e.preventDefault(); r.disabled = true; show('Refreshing now');
-      api('/api/refresh', {}).then(function (j) { r.disabled = false; if (j && j.status === 'ok') location.reload(); else refreshStatus(); }).catch(function () { r.disabled = false; refreshStatus(); });
+      e.preventDefault(); if (r.disabled) return; r.disabled = true; show('Refreshing now'); say('Refreshing the sources…');
+      api('/api/refresh', {}).then(function (j) { r.disabled = false; if (j && j.status === 'ok') waitReady(true); else { say(''); refreshStatus(); } }).catch(function () { r.disabled = false; say('The refresh could not be started: Observable Personal is not answering.', true); refreshStatus(); });
     });
     document.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-api]'); if (!b) return;
-      e.preventDefault(); var body = {}; try { body = JSON.parse(b.getAttribute('data-body') || '{}'); } catch (x) {}
-      api(b.getAttribute('data-api'), body).then(function () { location.reload(); });
+      e.preventDefault(); if (b.getAttribute('aria-disabled') === 'true') return; var body = {}; try { body = JSON.parse(b.getAttribute('data-body') || '{}'); } catch (x) {}
+      apply(b.getAttribute('data-api'), body, b);
     });
     document.addEventListener('submit', function (e) {
       var f = e.target.closest && e.target.closest('[data-custom-feed]'); if (!f) return;
-      e.preventDefault(); api('/api/custom-feed', { url: f.url.value }).then(function () { location.reload(); });
+      e.preventDefault(); apply('/api/custom-feed', { url: f.url.value }, f.querySelector('button'));
     });
     // A deliberate click on a kept story's link to the publisher records the read (ids only). Prefetch and scripts never reach this.
     function opened(e) {
@@ -86,11 +134,15 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
       var id = links[a.href]; if (!id) return; var h; try { h = new URL(a.href).hostname; } catch (e) { return; }
       if (/\.(example|invalid|test)$/i.test(h)) a.setAttribute('href', '/go/' + encodeURIComponent(id));
     });
-    if (/Updating/.test(document.title)) setTimeout(function () { location.reload(); }, 3000);
-    refreshStatus(); setInterval(refreshStatus, 15000);
+    // A page opened (or reloaded) while the pages are being rebuilt watches for the new state by itself, whatever the reason for the rebuild.
+    function checkPending() { fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) { if (s.pending || /Updating/.test(document.title)) waitReady(true); }).catch(function () {}); }
+    refreshStatus(); checkPending(); setInterval(refreshStatus, 15000);
   });
 })();
 `;
+
+// The page shown before any site has ever been built has no layout script: this small one makes it update itself (its own meta refresh covers a browser without scripts).
+export const FIRST_RUN_JS = "document.addEventListener('DOMContentLoaded',function(){function p(){fetch('/api/state',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){if(!s.pending&&!s.building)location.reload()}).catch(function(){})}setInterval(p,1500)})";
 
 export const BANNER = `---
 // Observable Personal's notice, shown on every page of the fictional preview. Plain text, links and one button; no cookie, nothing sent anywhere.
@@ -100,7 +152,7 @@ export const BANNER = `---
 <strong class="pbar-id">Observable Personal</strong>
 <span class="pbar-note">Fictional preview: every story here is invented. Nothing is collected from the internet and no publisher is involved.</span>
 <span class="pbar-status meta" data-personal-status role="status">Not refreshed yet</span>
-<span class="pbar-ctl"><button type="button" class="toggle" data-personal-refresh>Refresh</button><a class="hl" href="/subscriptions/">Subscriptions</a><a class="hl" href="/sources/">Sources</a><a class="hl" href="/live/">Reading now</a></span>
+<span class="pbar-ctl"><button type="button" class="toggle" data-personal-refresh>Refresh</button><a class="hl" href="/preferences/">Your topics</a><a class="hl" href="/subscriptions/">Subscriptions</a><a class="hl" href="/sources/">Sources</a><a class="hl" href="/live/">Reading now</a></span>
 </div>
 </div>
 `;
@@ -113,13 +165,23 @@ export const PATCHES = [
   ['src/layouts/Base.astro', "{ name: 'Saved', href: '/explore/#saved', icon: 'saved' }", "{ name: 'Saved', href: '/saved/', icon: 'saved' }"],
   ['src/components/Menu.astro', '<a class="mrow bt msaved" href="/explore/#saved">', '<a class="mrow bt msaved" href="/saved/">'],
   ['src/pages/explore/index.astro', '<ul data-saved-list data-variant="full"></ul>', '<p class="body-s"><a class="hl" href="/saved/">Open all saved stories</a></p>'],
+  // P4: the home-screen app is named for what it is. (The manifest, icons and iPhone meta tags come from the shared layout; there is no service worker.)
+  ['src/layouts/Base.astro', '<meta name="apple-mobile-web-app-title" content="Observable">', '<meta name="apple-mobile-web-app-title" content="Observable Personal">'],
+  ['public/manifest.webmanifest', '"name": "Observable",', '"name": "Observable Personal",'],
+  ['public/manifest.webmanifest', '"short_name": "Observable",', '"short_name": "Personal",'],
+  ['public/manifest.webmanifest', '"description": "The day\'s news from permitted sources, every story linked to the original reporting.",', '"description": "Your private reader on this computer: your sources, your saved stories and your topics.",'],
   ['src/components/Footer.astro', '<a class="hl" href="/contact/">Contact</a><a class="hl" href="/removal/">Removal requests</a>', ''],
   ['src/components/Footer.astro', "'Demonstration: every publisher, headline, excerpt and assessment on this site is fictional, and no real news is collected. '", "'Fictional preview: every publisher, headline, excerpt and assessment here is invented, and no real news is collected. '"],
   ['src/components/Edition.astro', 'This demonstration has no feed and no daily schedule. The editions shown are fictional examples, not a news service.', 'This preview has no daily schedule. The editions shown are fictional examples, not a news service.'],
+  // P4: the briefing says which rule placed each story, and that it is shaped by the person's topics.
+  ['src/components/Edition.astro', ' selected by fixed rules from permitted sources. The same for every reader.</p>', " selected by fixed rules from permitted sources.{ed.personal ? ' Shaped by the topics you set. Top stories and general news keep their place where eligible stories exist; the briefing says when they do not.' : ' The same for every reader.'} <a class=\"hl\" href=\"/preferences/\">Your topics</a></p>"],
+  ['src/components/Edition.astro', '{isLatest && <div class="notice ink" role="status" data-delay-notice hidden>', '{ed.shortfalls && ed.shortfalls.length > 0 && <div class="notice ink" role="status" data-shortfalls><span class="msg"><Icon name="unclear" size={16} />{ed.shortfalls.map(x => x.text).join(\' \')}</span></div>}\n{isLatest && <div class="notice ink" role="status" data-delay-notice hidden>'],
+  ['src/components/Edition.astro', '<Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />', '<Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />\n{e.why && <p class="meta-s why" data-why={e.why.rule}>{e.why.text}</p>}'],
   ['src/components/Menu.astro', '<section aria-labelledby="mg-you">', `<section aria-labelledby="mg-personal"><h3 id="mg-personal" class="gh">Observable Personal</h3>
 <ul class="mlist">
 <li><a class="mrow" href="/live/"><span class="hl">Reading now</span><span class="meta">Sources that are read, not kept</span></a></li>
 <li><a class="mrow" href="/history/"><span class="hl">Reading history</span></a></li>
+<li><a class="mrow" href="/preferences/"><span class="hl">Your topics</span><span class="meta">More or less of a topic in your briefing</span></a></li>
 <li><a class="mrow" href="/subscriptions/"><span class="hl">Subscriptions</span></a></li>
 <li><a class="mrow" href="/sources/"><span class="hl">Sources and health</span></a></li>
 </ul>

@@ -44,6 +44,14 @@ const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${late
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#FAF8F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Observable">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 {!SYNTHETIC && <link rel="alternate" type="application/atom+xml" title="The Daily Briefing" href="/briefing/feed.xml">}
 <script is:inline src={`/js/prefs.js?v=${v}`}></script>
 </head>

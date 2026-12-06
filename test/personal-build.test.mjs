@@ -65,10 +65,13 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     // pages through the real server
     for (const p of ['/', '/latest/', '/search/', '/uk/', '/live/', '/sources/', '/subscriptions/', '/history/', '/explore/', '/saved/']) { const r = await get(s, p); assert.equal(r.status, 200, p); assert.match(r.headers['content-security-policy'], /default-src 'self'/); }
     const home = await get(s, '/'); assert.match(home.text, /data-personal-refresh/, 'the Personal menu is in the page'); assert.match(home.text, /Observable Personal/);
-    m.pages = { home: (await get(s, '/')).bytes, latest: (await get(s, '/latest/')).bytes, live: (await get(s, '/live/')).bytes };
+    m.pages = { home: (await get(s, '/')).bytes, latest: (await get(s, '/latest/')).bytes, live: (await get(s, '/live/')).bytes, briefing: (await get(s, '/briefing/')).bytes, preferences: (await get(s, '/preferences/')).bytes };
     // compressed sizes of the same pages, as a static host would send them (the local server itself does not compress)
     m.compressed = {};
-    for (const [k, p] of [['home', '/'], ['latest', '/latest/'], ['live', '/live/']]) { const b = Buffer.from((await get(s, p)).text); m.compressed[k] = { gzip: gzipSync(b, { level: 9 }).length, brotli: brotliCompressSync(b, { params: { [zc.BROTLI_PARAM_QUALITY]: 11 } }).length }; }
+    for (const [k, p] of [['home', '/'], ['latest', '/latest/'], ['live', '/live/'], ['briefing', '/briefing/'], ['preferences', '/preferences/'], ['saved', '/saved/'], ['history', '/history/'], ['subscriptions', '/subscriptions/'], ['sources', '/sources/']]) {
+      const b = Buffer.from((await get(s, p)).text); m.compressed[k] = { gzip: gzipSync(b, { level: 9 }).length, brotli: brotliCompressSync(b, { params: { [zc.BROTLI_PARAM_QUALITY]: 11 } }).length };
+      assert.ok(m.compressed[k].gzip <= 80_000 && m.compressed[k].brotli <= 80_000, `${p} is within the 80 kB compressed page budget (gzip ${m.compressed[k].gzip}, brotli ${m.compressed[k].brotli})`);
+    }
     m.stateBytes = statSync(join(ctx.home, rel.store)).size; m.generationBytes = walk(root).reduce((n, f) => n + statSync(f).size, 0); m.generationFiles = files.length;
     // withdrawal after generation
     const keeper = loadStore(ctx).items.find(i => i.source === 'sample-local-keeper'); assert.ok(keeper);

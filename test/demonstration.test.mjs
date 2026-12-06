@@ -123,6 +123,10 @@ test('D12 only pages and assets: no maps, archives, keys, workers, functions, re
   assert.ok(has(run(makeDist({ 'thing.exe': 'x' })), /unexpected file type/));
 });
 
+test('D12b the installable-app manifest is an allowed asset type', () => {
+  assert.ok(!has(run(makeDist({ 'manifest.webmanifest': '{}' })), /unexpected file type/));
+});
+
 test('D13 links to real hosts and items outside the reserved .example domain fail provenance', () => {
   assert.ok(has(run(makeDist({ 'story/x/index.html': page('<a href="https://www.bbc.co.uk/news" rel="noopener">x</a>') })), /link to a real host/));
   assert.ok(has(run(makeDist(), { snapshot: { ...SNAP, items: [{ id: 'a', url: 'https://news.real.org/a' }] } }), /outside the reserved .example/));
