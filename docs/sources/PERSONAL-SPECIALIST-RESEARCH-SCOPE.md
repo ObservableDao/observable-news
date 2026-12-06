@@ -55,3 +55,37 @@ About twelve official pages in the first group, in two or three short sessions, 
 * Which methods (M, T, X) to approve for the first group, and whether to approve the exact request list.
 * Whether the archiving step (X) is done by Dream saving each page, or by a later, separately approved tool run. Until decided, no layer B record can be created for a new source.
 * Whether the RAF question is approached through the RAF's own site first, independently of GOV.UK.
+
+## 7. First batch: the exact page list, for approval (proposed 6 December 2026, 20:05; nothing requested)
+
+Dream accepted this scope in principle and asked for the exact official-terms pages and methods before any request. Dream's stated preferences: tool-assisted reading (method T) as the preliminary method, **manual archiving by Dream (method X, manual)** for anything that needs an archived record. General news stays a priority alongside the specialist reporting, so this batch does not displace the BBC and Guardian review, which stays with Dream.
+
+**What is NOT proposed:** no feed, Atom or RSS address is requested (feeds pages are read as ordinary web pages only where listed, never the feed itself); no API; no account, key or cookie; no publisher contact; no automated archiving; no permission upgrade; no live register or Personal configuration change. Any page that cannot be read, needs an account or asks to be contacted is recorded as such and the source stays pending.
+
+**Address provenance** (so no address is mistaken for a checked one): **[R]** already in this repository's records (`config/source-candidates.json` or the register), **[S]** returned by a web search on 6 December 2026 and **not opened** (only a search-result excerpt was seen; no conclusion is drawn from it and none is recorded), **[I]** inferred or to be identified from the site itself and therefore not yet a confirmed address. An [I] address needs Dream's confirmation, or is dropped.
+
+| # | Source | Page (publisher's own site) | Address | Provenance | Why this page | Method |
+|---|---|---|---|---|---|---|
+| 1 | RAF | RAF website terms and copyright notice (the news site, not GOV.UK) | to be identified from the footer of `https://www.raf.mod.uk/` (the footer carries a Crown copyright line) | [I] | whether the RAF's own site states reuse terms for its news, independently of the GOV.UK Public exclusion | T on the home page footer link only; X manual if it states terms |
+| 2 | RAF | RAF news index | `https://www.raf.mod.uk/news/` (news article addresses use `/news/articles/`) | [I] | whether the RAF's own site names a feed or syndication offer; the page is read, no feed address is requested | T |
+| 3 | RAF | RAF recruitment site terms and conditions (a different RAF site; Crown copyright, bound by copyright regulations) | `https://apply.raf.mod.uk/termsandconditions` | [S] | shows the RAF's general Crown copyright position; **not** the news site, so supporting context only | T |
+| 4 | NASA | NASA RSS feeds page (what the feeds are offered for) | `https://www.nasa.gov/rss-feeds/` | [S] | whether NASA offers news-release feeds for readers; no feed address is requested | T, then X manual |
+| 5 | NASA | Images and Media usage guidelines (already cited in the Public register) | `https://www.nasa.gov/nasa-brand-center/images-and-media/` | [S] | re-read for any statement about text; the register entry says it covers images, audio and video only | T |
+| 6 | ESA | Terms and conditions | `https://www.esa.int/Services/Terms_and_conditions` | [S] | ESA's general terms for site content (text) | T, then X manual |
+| 7 | ESA | Terms for images and videos | `https://www.esa.int/terms-and-conditions/terms-and-conditions-for-images-and-videos` | [S] | the `images` purpose only; kept separate from text | T |
+| 8 | EASA | Copyright notice | `https://www.easa.europa.eu/en/node/16456` | [R] | the repository records reproduction authorised with acknowledgement "except where otherwise stated"; needs archiving | T, then X manual |
+| 9 | EASA | RSS feeds page | `https://www.easa.europa.eu/rss` | [R] | which feeds are offered and any conditions on them; the feed itself is not requested | T |
+| 10 | AAIB | AAIB reports on GOV.UK (an AAIB-specific licence line is what is missing) | `https://www.gov.uk/aaib-reports` | [R] | the repository found no AAIB-specific reuse statement; this page is read again for one | T |
+| 11 | AAIB | AAIB organisation page on GOV.UK | `https://www.gov.uk/government/organisations/air-accidents-investigation-branch` | [I] | whether AAIB states a licence or offers its own feed | T |
+| 12 | Dstl | Dstl's Crown copyright information | `https://www.gov.uk/government/publications/dstls-crown-copyright-information/dstls-crown-copyright-information` | [R] | the repository records OGL v3.0 for material "cleared for use"; needs archiving | T, then X manual |
+| 13 | World Nuclear News | World Nuclear Association "Permission for use of content" (WNN is "a public information service of World Nuclear Association") | `https://www.world-nuclear.org/furniture/masterpage-items/permission-for-use-of-content.aspx` | [S] | the licence terms, and whether its scope includes WNN | T, then X manual |
+| 14 | World Nuclear News | WNN's own site terms, if separate (linked from the WNN footer) | to be identified from `https://www.world-nuclear-news.org/` | [I] | whether WNN states terms of its own; also where WNN offers a feed | T on the footer link only |
+| 15 | ONS | Fair use policy | `https://www.ons.gov.uk/help/fair-use-policy` | [S] | the rate and automated-access rules that `minRefreshMinutes` needs; it is the page the 6 December record left unread | T, then X manual |
+
+Fifteen pages, never more than three per publisher. Pages 1, 2, 11 and 14 are the ones whose exact address cannot be given today; if Dream prefers, those four are read by Dream by hand (method M) and transcribed, or dropped.
+
+**Methods in practice.** *T:* the AI reads only the listed address through the page-reading tool, records a layer A summary with the retrieval date, and writes nothing else. *X manual:* Dream opens the page in his browser, saves it (Print to PDF, or Save Page As), and records the address, the date and the file's SHA-256 (on Windows: `Get-FileHash -Algorithm SHA256 <file>` in PowerShell), and the file stays with him or goes in the private desk repository. A layer B record is created only from such a manual archive, and only for the purposes the clause really covers. Reading under T alone creates no permission and no evidence.
+
+**Order.** ONS (15), WNN (13, 14), EASA (8, 9), Dstl (12), AAIB (10, 11), ESA (6, 7), NASA (4, 5) and RAF (1 to 3) last, because the RAF question needs `MOD-LICENCE-ANALYSIS.md` and the GOV.UK decision read first. **The RAF question is treated independently of the GOV.UK Public decision:** a finding about the RAF's own site is a Personal finding about that site; it neither reverses the GOV.UK exclusion for Public nor makes MOD material on GOV.UK usable.
+
+**What Dream approves:** the list as it stands, or a reduced list, and for each page T only, or T then manual X. Until then no request is made.
