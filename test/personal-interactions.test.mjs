@@ -128,7 +128,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     // P4: topic levels. The controls are reached through the real navigation, a level is set, the briefing is rebuilt and carries the rule that placed each
     // story, general news stays, and a reset restores the plain briefing.
     const topicBtn = (p, id, level) => p.locator(`[data-topic="${id}"] button[data-level="${level}"]`);
-    const setTopic = async (p, id, level) => { await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/preferences')), topicBtn(p, id, level).click()]); await s.idle(); await sleep(300); await p.waitForLoadState('load'); };
+    const setTopic = async (p, id, level) => { await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/preferences')), topicBtn(p, id, level).click()]); await s.idle(); await sleep(1400); await p.waitForLoadState('load'); };   // the page updates itself shortly after the rebuilt pages are ready
     const openBriefing = async p => { await go(p, '/briefing/'); await p.waitForFunction(() => /The Daily Briefing/.test(document.body.innerText) && !/Updating/.test(document.title), null, { timeout: 30000 }); };
     const whys = p => p.locator('[data-why]').allInnerTexts();
     await scenario('Your topics (desktop): set more and less, the briefing carries the rule behind each story, general news stays, reset restores it', async () => {
@@ -146,7 +146,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       const kickers = await page.locator('.bi .kk-s').allInnerTexts(); assert.ok(kickers.some(k => /^UK/.test(k.trim())), `UK stays in the briefing although it is marked less (${kickers.join(' | ')})`);
       await snapshot(page, 'ia-briefing-desktop');
       await go(page, '/preferences/'); await snapshot(page, 'ia-topics-desktop');
-      await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/preferences')), page.locator('[data-reset-topics]').click()]); await s.idle(); await sleep(300); await page.waitForLoadState('load');
+      await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/preferences')), page.locator('[data-reset-topics]').click()]); await s.idle(); await sleep(1400); await page.waitForLoadState('load');
       assert.deepEqual(loadUser(ctx).preferences, { topics: {} }); assert.match(await text(page), /No topic is marked/);
       await openBriefing(page); assert.ok(!(await whys(page)).some(t => /marked (more|less)/.test(t)), 'after a reset no story is placed by a topic');
       const stored = readFileSync(join(ctx.home, rel.user), 'utf8'); assert.doesNotMatch(stored, /Sample:/, 'no publisher wording is kept with the preferences');
@@ -163,7 +163,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
         assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, 'no sideways scrolling on the briefing');
         await snapshot(p, 'ia-briefing-phone');
         await go(p, '/preferences/'); await snapshot(p, 'ia-topics-phone');
-        await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/preferences')), p.locator('[data-reset-topics]').click()]); await s.idle(); await sleep(300);
+        await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/preferences')), p.locator('[data-reset-topics]').click()]); await s.idle(); await sleep(1400);
         assert.deepEqual(loadUser(ctx).preferences, { topics: {} }); assert.deepEqual(p.__errors, [], 'no page errors');
       } finally { await p.context().close(); }
     });
@@ -342,6 +342,41 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
         }
         await destination(p); await sleep(300); assert.deepEqual(p.__errors, [], 'no console errors'); assert.deepEqual(warnings, [], 'no console warnings');
       } finally { await p.context().close(); }
+    });
+
+    // ---- Visual regression (no paid service, no new dependency): representative screenshots of the fictional site at desktop and phone widths in both themes, a
+    // layout fingerprint of each page compared with a committed baseline (positions within a tolerance, never pixels, so a font or Chrome change is not a failure),
+    // and a computed-contrast check of every link and button on the Personal pages. Screenshots and the fingerprint file go to the report folder.
+    await scenario('visual regression: fingerprints match the baseline, links and buttons are readable, and screenshots are kept for desktop and phone in both themes', async () => {
+      const baselineFile = new URL('./fixtures/personal-visual-baseline.json', import.meta.url), baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : null;
+      const FP = () => { const q = x => document.querySelector(x), cs = (el, k) => el ? getComputedStyle(el)[k] : null, box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y + scrollY), Math.round(r.width), Math.round(r.height)]; };
+        return { h1: q('h1') ? q('h1').innerText.trim() : null, styled: document.styleSheets.length > 0, bodyBg: cs(document.body, 'backgroundColor'), bodyColor: cs(document.body, 'color'), h1Font: (cs(q('h1'), 'fontFamily') || '').split(',')[0], h1Size: cs(q('h1'), 'fontSize'), banner: box(q('.pbar')), main: box(q('main')), h1Box: box(q('h1')), over: document.documentElement.scrollWidth - document.documentElement.clientWidth, buttons: document.querySelectorAll('button').length, links: document.querySelectorAll('a').length }; };
+      const LOW = () => { const parse = c => c.match(/[\d.]+/g).slice(0, 3).map(Number), lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }, lum = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+        const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; } return getComputedStyle(document.body).backgroundColor; };
+        const out = []; for (const el of document.querySelectorAll('main a, main button, .pbar a, .pbar button')) { if (!el.checkVisibility || !el.checkVisibility()) continue; const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || !el.innerText.trim()) continue; const f = lum(parse(getComputedStyle(el).color)), b = lum(parse(bgOf(el))), ratio = (Math.max(f, b) + 0.05) / (Math.min(f, b) + 0.05); if (ratio < 4.5) out.push(`${el.tagName.toLowerCase()} "${el.innerText.trim().slice(0, 30)}" ${ratio.toFixed(2)}`); } return out; };
+      const near = (a, b, t) => a === b || (Array.isArray(a) && Array.isArray(b) && a.every((v, i) => Math.abs(v - b[i]) <= (i < 2 ? t[0] : t[1]))), problems = [], fps = {}, lows = [];
+      for (const [view, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) for (const scheme of ['light', 'dark']) {
+        const p = await newPage(vp, scheme);
+        try {
+          for (const [name, path] of [['home', '/'], ['briefing', '/briefing/'], ['saved', '/saved/'], ['subscriptions', '/subscriptions/'], ['topics', '/preferences/'], ['sources', '/sources/'], ['history', '/history/'], ['reading-now', '/live/']]) {
+            if (name === 'briefing') await openBriefing(p); else await go(p, path);
+            const key = `${name}|${view}|${scheme}`, fp = await p.evaluate(FP); fps[key] = fp; await snapshot(p, `vr-${name}-${view}-${scheme}`);
+            if (!fp.styled || fp.over > 1) problems.push(`${key}: styled=${fp.styled} overflow=${fp.over}`);
+            if (!['home', 'briefing'].includes(name)) for (const l of await p.evaluate(LOW)) lows.push(`${key}: ${l}`);
+            const b = baseline && baseline[key]; if (b) {
+              for (const k of ['h1', 'styled', 'bodyBg', 'bodyColor', 'h1Font', 'h1Size', 'buttons', 'links']) if (fp[k] !== b[k]) problems.push(`${key}: ${k} ${JSON.stringify(b[k])} -> ${JSON.stringify(fp[k])}`);
+              for (const k of ['banner', 'main', 'h1Box']) if (!near(fp[k], b[k], [24, 80])) problems.push(`${key}: ${k} ${JSON.stringify(b[k])} -> ${JSON.stringify(fp[k])}`);
+            }
+          }
+          if (view === 'desktop' && scheme === 'light') { await destination(p); await snapshot(p, 'vr-destination-desktop-light'); }
+          if (view === 'phone' && scheme === 'dark') { await destination(p); await snapshot(p, 'vr-destination-phone-dark'); for (const l of await p.evaluate(LOW)) lows.push(`destination|phone|dark: ${l}`);
+            await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: false }); const r = await p.goto(s.url + '/', { waitUntil: 'load' }); assert.equal(r.status(), 503); await snapshot(p, 'vr-rebuilding-phone-dark'); const x = await probe(p); assert.ok(x.sheets > 0 && x.banner, 'the rebuilding page keeps its layout on a phone in the dark theme');
+            await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: true }); await s.idle(); }
+        } finally { await p.context().close(); }
+      }
+      writeFileSync(join(REPORT, 'personal-visual-baseline.candidate.json'), JSON.stringify(fps, null, 1) + '\n');
+      assert.deepEqual(lows, [], `links or buttons below 4.5:1 contrast: ${lows.slice(0, 8).join('; ')}`); assert.deepEqual(problems, [], problems.slice(0, 8).join('; '));
+      if (!baseline) done.push('note: no committed visual baseline yet; the fingerprints of this run are in personal-visual-baseline.candidate.json');
     });
 
     if (page.__errors.length) failures.push('page errors: ' + [...new Set(page.__errors)].join(' ; ').slice(0, 600));

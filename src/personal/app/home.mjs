@@ -5,6 +5,7 @@
 //   state/user.json           subscriptions, custom feed requests (recorded, never fetched), reading history
 //   state/health.json         per-source refresh results; last successful refresh
 //   build/site                the isolated build workspace; build/generations/<id> the generated site; build/current.json the live pointer
+//   build/shell               the content-free application shell (layout, styles, scripts, fonts); kept apart from every generation
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, rmSync, openSync, closeSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -17,7 +18,7 @@ export const PREVIEW_PACK = join(REPO_ROOT, 'fixtures/personal/preview-pack.json
 export const PREVIEW_FEEDS = join(REPO_ROOT, 'fixtures/personal/preview-feeds.json');
 export const rel = {
   config: 'config/permissions.json', store: 'state/store.json', user: 'state/user.json', health: 'state/health.json',
-  current: 'build/current.json', generations: 'build/generations', workspace: 'build/site', lock: 'state/.refresh.lock',
+  current: 'build/current.json', generations: 'build/generations', shell: 'build/shell', workspace: 'build/site', lock: 'state/.refresh.lock',
 };
 export const pathIn = (ctx, r) => join(ctx.home, r);
 
