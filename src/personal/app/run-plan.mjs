@@ -48,7 +48,7 @@ export function validatePlan(plan) {
   if (!L || typeof L !== 'object') throw new PlanRefused('no-limits');
   for (const k of Object.keys(L)) if (!LIMIT_KEYS.includes(k)) throw new PlanRefused('unknown-limit', k);
   const within = (k, lo, hi) => { if (!Number.isInteger(L[k]) || L[k] < lo || L[k] > hi) throw new PlanRefused('bad-limit', `${k} must be a whole number from ${lo} to ${hi}`); };
-  within('maxBytes', 1024, MAX_FEED_BYTES); within('timeoutMs', 1000, 60_000); within('maxRedirects', 0, 3); within('maxRequests', 1, 100); within('defaultBackoffMinutes', 1, 1440); within('globalMinSpacingMs', 0, 60_000);
+  within('maxBytes', 1024, MAX_FEED_BYTES); within('timeoutMs', 1000, 60_000); within('maxRedirects', 0, 3); if (L.maxRedirects !== 0) throw new PlanRefused('redirects-not-supported', 'the initial real-run design follows no feed redirect: a redirect is reported for manual review (maxRedirects must be 0)'); within('maxRequests', 1, 100); within('defaultBackoffMinutes', 1, 1440); within('globalMinSpacingMs', 0, 60_000);
   // Every feed needs at most one robots.txt request per origin, so the budget must at least cover the plan itself.
   const origins = new Set([...urls].map(u => new URL(u).origin));
   if (L.maxRequests < urls.size + origins.size) throw new PlanRefused('request-budget-too-small', `needs at least ${urls.size + origins.size}`);
@@ -97,6 +97,9 @@ export function checkApproval(ctx, plan, nonce, now = Date.now()) {
   if (now < Date.parse(plan.createdAt)) throw new PlanRefused('plan-not-yet-valid');
   return { planHash: hash, nonce };
 }
+
+// When an approval stops being valid (the earlier of its own lifetime and the plan's expiry), for checks made DURING a run. Null if there is none.
+export function approvalExpiry(ctx, nonce) { const a = loadAll(ctx).approvals[nonce]; return a && Number.isFinite(Date.parse(a.expiresAt)) ? Date.parse(a.expiresAt) : null; }
 
 // Check and consume in one step under the home's lock, so two runs racing on one approval cannot both pass.
 export function consumeApproval(ctx, plan, nonce, now = Date.now()) {

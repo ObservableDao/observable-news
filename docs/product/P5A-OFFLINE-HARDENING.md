@@ -17,18 +17,18 @@ Not in P5A: any real collection, any probe of a publisher, any contact with a pu
 | Transport | `real-transport.mjs` | The permission-gated transport described below. |
 | Validators and back-off | `fetch-state.mjs` | `state/fetch-state.json` in the home: ETag and Last-Modified per source, the time of the last request, a blocked-until time per origin. |
 | Real entry | `real-run.mjs` | `runApprovedRefresh(ctx, { plan, nonce, now })`: those three options and nothing else. |
-| Shell safeguard | `shell.mjs` | The persistent application shell is checked against what the program holds, when cut and every time it is used. |
+| Shell safeguard | `shell.mjs` | The persistent application shell carries a manifest of exactly what it holds, and is verified against it and against what the program holds every time a page or asset uses it. A changed, added, removed or unreadable file invalidates the whole shell, which is then removed. |
 | Explanations | `server.mjs` | Plain statements on the Saved, Subscriptions and Sources pages. |
 
 ## What the transport enforces, in order
 
-1. Exact approved endpoints. Only a feed address named by the approved plan, and the robots.txt of those exact origins, can be requested. A redirect is followed only to another exact approved address, within the plan's limit; anything else is refused before any request is sent to it. A value that is not a string is refused (a test found that an object converting to an approved address was accepted; fixed in this PR).
+1. Exact approved endpoints. Only a feed address named by the approved plan, and the robots.txt of those exact origins, can be requested. No redirect is followed (the plan's limit must be zero). A redirect answer stops that source and is held for manual review; its destination is neither requested nor recorded, and no validator is ever sent to it. A value that is not a string is refused (a test found that an object converting to an approved address was accepted; fixed in this PR).
 2. HTTPS only, with certificate and host validation. The one environment variable the module reads is `NODE_TLS_REJECT_UNAUTHORIZED`, and only to refuse to start if it is `0`. Nothing switches validation off.
 3. Public destinations only. The shared guard checks the address and every DNS answer at connect time (private, loopback, link-local, metadata and other special ranges are refused).
-4. The plan's request budget, each source's minimum interval, spacing between requests, and Retry-After (seconds or HTTP date; malformed falls back to the plan's conservative back-off; capped at seven days; never retried sooner). A failure of any kind still starts the interval.
+4. The plan's request budget, each source's minimum interval, spacing between requests, and Retry-After (seconds or HTTP date; a malformed value falls back to the plan's conservative back-off; a valid period is never shortened, and one beyond seven days holds the origin for manual review instead of being cut to seven). A failure of any kind, including a refused connection or a timeout with no response, still starts the interval.
 5. A timeout, a size cap applied while streaming and to decompressed bytes (a compression bomb is stopped), and an XML content-type allowlist.
-6. Conditional requests from validators in the home. Deleting a source's kept stories clears that source's validators, so a deletion is not turned into a permanent block by a "not modified" answer. The back-off is not cleared: it is the publisher's request.
-7. Permission is checked again immediately before every request; a source withdrawn in the middle of a run is not requested.
+6. Conditional requests from validators in the home, only for a source that keeps its stories and holds some. A reading-only source never has validators kept (a "not modified" answer would leave it empty after a restart), and validators from an answer that could not be read are not kept. Deleting a source's kept stories clears that source's validators, and a deletion made while a request is in flight is not undone. The back-off is not cleared: it is the publisher's request.
+7. Eligibility, subscription, the exact endpoint, the conditions and the validity of the approval and plan are checked again immediately before every actual request (robots.txt included), after any wait. The production entry uses the real clock; simulated time exists only in isolated offline tests.
 8. robots.txt is honoured for every origin in the shared fetcher's verification mode: a disallow, a redirect, a 401, 403 or 429, or an unreachable file means stop; only 404 and 410 mean "no robots.txt".
 
 The request identifier is the only identifying header. No cookie, referer, origin or authorisation header is sent (tested).
@@ -63,6 +63,6 @@ Identifier format and refusals; inactive without a record; plan validation, incl
 ## Decisions for the reviewer
 
 1. The contact route. The identifier format is accepted in principle; no identifier is active. The project information page route (the repository's issues page is the candidate) must be confirmed as existing, monitored and meeting the archived requirements by a person, and recorded in the home, before an identifier can be used. P5A creates none.
-2. The package version `0.5.0` is a placeholder so the identifier has a real version to carry; the project may prefer another scheme.
-3. Destructive deletion currently asks for no confirmation (as in P3). The page now says so plainly. Whether to add a confirmation step is a product decision, not made here.
+2. The package version `0.5.0` is accepted as the pre-release development version. It does not mean that Personal V1 or real collection is ready.
+3. Destructive deletion now asks for confirmation (added in the corrective review; see P5A-CORRECTIVE-REVIEW.md). Cancelling changes nothing.
 4. The plan's per-source interval is taken from the plan, bounded below by the reviewed configuration's interval; there is no default interval, so a plan that omits one is refused.

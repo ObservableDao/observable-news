@@ -7,6 +7,9 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .personal-page .row{display:flex;flex-wrap:wrap;gap:12px}
 .personal-page .tap,.personal-page .toggle,.personal-page .btnk{min-height:44px;min-width:44px;padding:8px 14px;cursor:pointer}
 .personal-page .saved-row a.hD{display:inline-block;padding:4px 0}
+.personal-page .confirm{flex:1 0 100%;box-sizing:border-box;margin:4px 0 0;padding:10px 0 10px 14px;border-left:3px solid var(--ink)}
+.personal-page .confirm[hidden]{display:none}
+.personal-page .confirm p{margin:0 0 8px}
 .personal-page .code{font-family:ui-monospace,Menlo,Consolas,monospace}
 .personal-page .saved-row>*{min-width:0;max-width:100%}
 .personal-page input[type=url]{box-sizing:border-box;max-width:100%;min-width:0;width:100%}
@@ -112,6 +115,15 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
       e.preventDefault(); if (r.disabled) return; r.disabled = true; show('Refreshing now'); say('Refreshing the sources…');
       api('/api/refresh', {}).then(function (j) { r.disabled = false; if (j && j.status === 'ok') waitReady(true); else { say(''); refreshStatus(); } }).catch(function () { r.disabled = false; say('The refresh could not be started: Observable Personal is not answering.', true); refreshStatus(); });
     });
+    // Confirmation for deleting kept stories: the opener only shows the region; the confirm button inside it carries the request; Cancel and Escape close it and change nothing.
+    function closeConfirm(g, back) { if (!g) return; g.hidden = true; var o = document.querySelector('[data-confirm-open][aria-controls="' + g.id + '"]'); if (o) { o.setAttribute('aria-expanded', 'false'); if (back) o.focus(); } }
+    document.addEventListener('click', function (e) {
+      var o = e.target.closest && e.target.closest('[data-confirm-open]');
+      if (o) { e.preventDefault(); var g = document.getElementById(o.getAttribute('aria-controls')); if (!g) return; var open = g.hidden; [].slice.call(document.querySelectorAll('[data-confirm]')).forEach(function (x) { closeConfirm(x, false); }); if (open) { g.hidden = false; o.setAttribute('aria-expanded', 'true'); var c = g.querySelector('[data-confirm-cancel]'); if (c) c.focus(); } return; }
+      var c2 = e.target.closest && e.target.closest('[data-confirm-cancel]'); if (c2) { e.preventDefault(); closeConfirm(c2.closest('[data-confirm]'), true); return; }
+      var ok = e.target.closest && e.target.closest('[data-confirm] [data-api]'); if (ok) { var g2 = ok.closest('[data-confirm]'); setTimeout(function () { closeConfirm(g2, false); }, 0); }
+    }, true);
+    document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; var g = e.target.closest && e.target.closest('[data-confirm]'); if (g && !g.hidden) { e.preventDefault(); closeConfirm(g, true); } });
     document.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-api]'); if (!b) return;
       e.preventDefault(); if (b.getAttribute('aria-disabled') === 'true') return; var body = {}; try { body = JSON.parse(b.getAttribute('data-body') || '{}'); } catch (x) {}

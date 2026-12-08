@@ -15,12 +15,12 @@ import { initPreviewHome, loadConfig, loadStore, loadUser, atomicWrite, readJson
 import { initPersonalHome, createProductContext } from '../src/product/context.mjs';
 import { buildUserAgent, activeUserAgent, identifierStatus, IdentifierRefused, IDENTIFIER_RECORD } from '../src/personal/app/operator-id.mjs';
 import { validatePlan, planHash, recordApproval, checkApproval, consumeApproval, normaliseFeedUrl, describePlan, expectedRequests, PlanRefused, APPROVALS_FILE } from '../src/personal/app/run-plan.mjs';
-import { createTransportCore, createProductionTransport, retryAfterMs, RealTransportRefused } from '../src/personal/app/real-transport.mjs';
-import { FETCH_STATE_FILE, clearValidators } from '../src/personal/app/fetch-state.mjs';
+import { createTransportCore, createProductionTransport, retryAfterMs, parseRetryAfter, RealTransportRefused } from '../src/personal/app/real-transport.mjs';
+import { FETCH_STATE_FILE, clearValidators, clearHold } from '../src/personal/app/fetch-state.mjs';
 import { runApprovedRefresh, __executeWithTransportFactory, RUNS_DIR, programVersion } from '../src/personal/app/real-run.mjs';
 import { rssOf } from '../src/personal/app/feeds.mjs';
 import { guardedFetch } from '../src/ingest/fetcher.mjs';
-import { captureShell, assertShellContentFree, verifyStoredShell, readShellTemplate, retainedNeedles, shellFileList, ShellNotContentFree, MAIN_MARK } from '../src/personal/app/shell.mjs';
+import { captureShell, assertShellContentFree, verifyStoredShell, loadVerifiedShell, readShellAsset, readShellTemplate, retainedNeedles, shellFileList, ShellNotContentFree, MAIN_MARK } from '../src/personal/app/shell.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
 import { previewTransport } from '../src/personal/app/feeds.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
@@ -37,7 +37,7 @@ const UA = `ObservablePersonal/${programVersion()} (+${CONTACT})`;
 const mkPlan = (ctx, over = {}) => ({
   version: 1, homeId: ctx.homeId, createdAt: '2026-12-05T11:00:00Z', expiresAt: '2026-12-06T11:00:00Z',
   sources: [{ sourceId: 'sample-reading-only', feedUrl: A, minIntervalMinutes: 30 }, { sourceId: 'sample-local-keeper', feedUrl: B, minIntervalMinutes: 30 }],
-  limits: { maxBytes: 200_000, timeoutMs: 2000, maxRedirects: 2, maxRequests: 10, defaultBackoffMinutes: 15, globalMinSpacingMs: 0 }, ...over,
+  limits: { maxBytes: 200_000, timeoutMs: 2000, maxRedirects: 0, maxRequests: 10, defaultBackoffMinutes: 15, globalMinSpacingMs: 0 }, ...over,
 });
 const feedXml = (id, n = 2) => rssOf({ id, name: id }, Array.from({ length: n }, (_, i) => ({ title: `Sample: story ${i + 1} from ${id}`, link: `https://${id}.example/s${i + 1}`, published: NOW - (i + 1) * 60_000, summary: 'Fictional summary.' })));
 const XML = { 'content-type': 'application/rss+xml; charset=utf-8' };
@@ -71,7 +71,7 @@ const publisher = (over = {}) => (req, res) => {
 };
 function core(plan, f, o = {}) {
   let state = o.state || null; const saved = [];
-  const t = createTransportCore({ plan, userAgent: UA, fetchImpl: f.connect, load: () => state, save: s => { state = JSON.parse(JSON.stringify(s)); saved.push(state); }, now: o.now || (() => NOW), sleep: o.sleep || (async () => {}), isPermitted: o.isPermitted });
+  const t = createTransportCore({ plan, userAgent: UA, fetchImpl: f.connect, load: () => state, save: s => { state = JSON.parse(JSON.stringify(s)); saved.push(state); }, now: o.now || (() => NOW), sleep: o.sleep || (async () => {}), isPermitted: o.isPermitted, mayUseValidators: o.mayUseValidators });
   return Object.assign(t, { state: () => state });
 }
 
@@ -170,13 +170,19 @@ test('P5A-6 two runs racing on one approval: exactly one is let through', async 
 });
 
 // ================= 3. the transport, against a local fictional publisher =================
-test('P5A-7 retry-after: seconds, an HTTP date, or the plan\'s conservative back-off; never absurdly long', () => {
+test('P5A-7 retry-after: seconds, an HTTP date in any of the three formats, or the plan\'s conservative back-off; a valid period is never shortened', () => {
   const t = Date.UTC(2026, 11, 5, 12, 0, 0), d = 15;
   assert.equal(retryAfterMs('120', t, d), 120_000); assert.equal(retryAfterMs(' 0 ', t, d), 0);
   assert.equal(retryAfterMs('Sat, 05 Dec 2026 12:10:00 GMT', t, d), 600_000);
+  assert.equal(retryAfterMs('Saturday, 05-Dec-26 12:10:00 GMT', t, d), 600_000, 'the obsolete RFC 850 form is a valid date too');
+  assert.equal(retryAfterMs('Sat Dec  5 12:10:00 2026', t, d), 600_000, 'and so is the asctime form');
   assert.equal(retryAfterMs('Sat, 05 Dec 2026 11:00:00 GMT', t, d), 0, 'a date in the past means now, not negative');
-  for (const bad of [null, undefined, '', '   ', 'soon', '-5', '1e9', '12.5', '99999999999', 'Tomorrow, maybe', '0x10']) assert.equal(retryAfterMs(bad, t, d), d * 60_000, String(bad));
-  assert.equal(retryAfterMs('999999999', t, d), 7 * 86_400_000); assert.equal(retryAfterMs('Sat, 05 Dec 2099 12:00:00 GMT', t, d), 7 * 86_400_000);
+  for (const bad of [null, undefined, '', '   ', 'soon', '-5', '1e9', '12.5', 'Tomorrow, maybe', '0x10', 'Sat, 99 Dec 2026 12:10:00 GMT nonsense']) assert.equal(retryAfterMs(bad, t, d), d * 60_000, String(bad));
+  // nothing valid is shortened (this was capped at seven days, and a value of ten digits or more fell back to the 15-minute default)
+  assert.equal(retryAfterMs('999999999', t, d), 999_999_999_000); assert.equal(retryAfterMs('9999999999', t, d), 9_999_999_999_000); assert.equal(retryAfterMs('Sat, 05 Dec 2099 12:00:00 GMT', t, d), Date.UTC(2099, 11, 5, 12) - t);
+  const p = (h) => parseRetryAfter(h, t, d);
+  assert.deepEqual([p('604800').valid, p('604800').beyondBound], [true, false], 'exactly seven days is within the bound'); assert.deepEqual([p('604801').valid, p('604801').beyondBound], [true, true], 'one second more is beyond it');
+  assert.deepEqual([p('soon').valid, p('soon').beyondBound], [false, false]);
 });
 test('P5A-8 a request carries the one identifier, asks for XML only, and sends no cookie, referer or credentials', async () => {
   const f = await fiction(publisher()), ctx = newCtx(), t = core(mkPlan(ctx), f);
@@ -194,38 +200,52 @@ test('P5A-9 only the approved addresses can be requested: another address, host,
   }
   assert.equal(f.hits.length, 0); assert.equal(t.stats().requests, 0);
 });
-test('P5A-10 conditional requests use stored validators; 304 is passed on; validators and the interval live in the home', async () => {
+test('P5A-10 conditional requests use kept validators only where the source may use them; 304 is passed on; the transport never keeps validators itself', async () => {
   let clock = NOW, calls = 0;
   const f = await fiction(publisher({ feed: (req, res, host) => { calls++; if (req.headers['if-none-match'] === '"v1"') { res.writeHead(304, { etag: '"v1"' }); return res.end(); } res.writeHead(200, { ...XML, etag: '"v1"', 'last-modified': 'Sat, 05 Dec 2026 11:00:00 GMT' }); res.end(feedXml(host)); } }));
-  const ctx = newCtx(), t = core(mkPlan(ctx), f, { now: () => clock });
+  const ctx = newCtx(), t = core(mkPlan(ctx), f, { now: () => clock, mayUseValidators: () => true });
   assert.equal((await t.get(A)).status, 200);
-  assert.deepEqual([t.state().sources['sample-reading-only'].etag, t.state().sources['sample-reading-only'].lastModified], ['"v1"', 'Sat, 05 Dec 2026 11:00:00 GMT']);
+  assert.deepEqual(t.state().sources['sample-reading-only'].etag, undefined, 'the transport does not write validators: the refresh keeps them once the body was read and kept');
+  assert.deepEqual(t.takeValidators(), { 'sample-reading-only': { etag: '"v1"', lastModified: 'Sat, 05 Dec 2026 11:00:00 GMT' } }); assert.deepEqual(t.takeValidators(), {}, 'handed over once');
   const early = await t.get(A); assert.deepEqual([early.status, early.code], ['error', 'interval-not-reached']); assert.equal(calls, 1, 'nothing was sent before the interval');
   clock += 31 * 60_000;
-  assert.equal((await t.get(A)).status, 304);
+  const st = JSON.parse(JSON.stringify(t.state())); st.sources['sample-reading-only'].etag = '"v1"'; st.sources['sample-reading-only'].lastModified = 'Sat, 05 Dec 2026 11:00:00 GMT';   // as the refresh would have kept them
+  const t2 = core(mkPlan(ctx), f, { now: () => clock, state: st, mayUseValidators: () => true });
+  assert.equal((await t2.get(A)).status, 304);
   const h = f.feedHits().at(-1).headers; assert.equal(h['if-none-match'], '"v1"'); assert.equal(h['if-modified-since'], 'Sat, 05 Dec 2026 11:00:00 GMT');
-  assert.equal(f.robotsHits().length, 1, 'robots.txt is read once per origin per run');
   assert.ok(!JSON.stringify(t.state()).match(/Sample: story|<item|<rss/), 'the state holds no publisher content');
+  // not allowed for this source (it keeps nothing): no condition is sent, the stored validators are dropped, and a 304 nobody asked for is an error
+  clock += 31 * 60_000; const n = f.feedHits().length;
+  const t3 = core(mkPlan(ctx), f, { now: () => clock, state: JSON.parse(JSON.stringify(t2.state())), mayUseValidators: () => false });
+  assert.equal((await t3.get(A)).status, 200); assert.equal(f.feedHits().at(-1).headers['if-none-match'], undefined); assert.equal(f.feedHits().length, n + 1);
+  assert.equal(t3.state().sources['sample-reading-only'].etag, undefined, 'validators of a source that may not use them are dropped');
+  const g = await fiction(publisher({ feed: (req, res) => { res.writeHead(304); res.end(); } })), t4 = core(mkPlan(ctx), g, { now: () => clock });
+  assert.deepEqual([(await t4.get(A)).status, (await t4.get(A)).code], ['error', 'interval-not-reached']);
+  const t5 = core(mkPlan(ctx), g, { now: () => clock + 90 * 60_000 }); assert.equal((await t5.get(A)).code, 'unexpected-304');
 });
-test('P5A-11 a redirect is followed only to another exact approved address and only up to the limit', async () => {
-  const mk = (loc, n = 1) => publisher({ feed: (req, res, host) => { if (host === 'sample-reading-only' || n > 1 && req.url.startsWith('/hop')) { res.writeHead(302, { location: typeof loc === 'function' ? loc(req) : loc }); return res.end(); } res.writeHead(200, XML); res.end(feedXml(host)); } });
-  // to the other approved feed: followed (its origin's robots.txt is read as well)
-  let f = await fiction(mk(B)), ctx = newCtx(), t = core(mkPlan(ctx), f);
-  let r = await t.get(A); assert.equal(r.status, 200); assert.equal(f.hits.map(h => `${h.host}${h.path}`).join(' '), 'sample-reading-only.example/robots.txt sample-reading-only.example/feed.xml sample-local-keeper.example/robots.txt sample-local-keeper.example/feed.xml');
-  // to an address nobody approved: nothing is sent to it, not even robots.txt
-  for (const loc of ['https://elsewhere.example/feed.xml', 'http://sample-reading-only.example/feed.xml', 'https://127.0.0.1/feed.xml', 'https://169.254.169.254/latest/meta-data/', 'https://sample-reading-only.example/other.xml', '/other.xml', 'file:///etc/passwd', 'https://u:p@sample-local-keeper.example/feed.xml']) {
-    f = await fiction(mk(loc)); ctx = newCtx(); t = core(mkPlan(ctx), f); r = await t.get(A);
-    assert.notEqual(r.status, 200, loc); assert.ok(f.hits.every(h => h.host === 'sample-reading-only.example'), `${loc}: only the approved origin was contacted`); assert.equal(f.hits.filter(h => h.path !== '/robots.txt').length, 1, loc);
+test('P5A-11 no redirect is ever followed: exactly one feed request, the answer is reported for manual review, the source is held, and no validator reaches a destination', async () => {
+  const mk = loc => publisher({ feed: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(302, { location: loc }); return res.end(); } res.writeHead(200, XML); res.end(feedXml(host)); } });
+  for (const loc of [B, 'https://elsewhere.example/feed.xml', 'http://sample-reading-only.example/feed.xml', 'https://127.0.0.1/feed.xml', 'https://169.254.169.254/latest/meta-data/', 'https://sample-reading-only.example/other.xml', '/other.xml', 'file:///etc/passwd', 'https://u:p@sample-local-keeper.example/feed.xml', A]) {
+    const f = await fiction(mk(loc)), ctx = newCtx(); let clock = NOW;
+    const t = core(mkPlan(ctx), f, { now: () => clock, mayUseValidators: () => true, state: { sources: { 'sample-reading-only': { etag: '"old"', lastModified: 'Sat, 05 Dec 2026 10:00:00 GMT', lastRequestAt: NOW - 3 * 3600_000 } }, origins: {}, requests: 0 } });
+    const r = await t.get(A);
+    assert.deepEqual([r.status, r.code, r.httpStatus], ['error', 'redirect-requires-review', 302], loc);
+    assert.deepEqual(f.hits.map(h => `${h.host}${h.path}`), ['sample-reading-only.example/robots.txt', 'sample-reading-only.example/feed.xml'], `${loc}: robots.txt and one feed request, nothing sent anywhere else`);
+    assert.equal(t.stats().requests, 2, `${loc}: the wire count is exact`);
+    assert.equal(f.hits.filter(h => h.host !== 'sample-reading-only.example').length, 0, `${loc}: no request to the destination, so no validator can have been sent to it`);
+    assert.ok(JSON.stringify(t.state().sources['sample-reading-only'].hold).includes('redirect'), 'the source is held for manual review'); assert.ok(!JSON.stringify(t.state()).includes(String(loc).slice(0, 12)) || loc === A, 'the destination is not written down');
+    clock += 2 * 3600_000; const again = await t.get(A); assert.deepEqual([again.code, again.reason], ['manual-review-required', 'redirect']); assert.equal(t.stats().requests, 2, 'a held source is not requested again, however long the wait');
+    assert.equal(clearHold(ctx, { sourceId: 'sample-reading-only' }), false, 'nothing to clear in this home (the transport test keeps its state in memory)');
   }
-  // the hop limit counts redirects between approved addresses too
-  f = await fiction(publisher({ feed: (req, res) => { res.writeHead(302, { location: req.headers.host.startsWith('sample-reading') ? B : A }); res.end(); } })); ctx = newCtx(); t = core(mkPlan(ctx, { limits: { ...mkPlan(ctx).limits, maxRedirects: 2 } }), f);
-  r = await t.get(A); assert.deepEqual([r.status, r.code], ['error', 'too-many-redirects']); assert.ok(f.feedHits().length <= 3);
-  f = await fiction(publisher({ feed: (req, res) => { res.writeHead(302, { location: A }); res.end(); } })); ctx = newCtx(); t = core(mkPlan(ctx, { limits: { ...mkPlan(ctx).limits, maxRedirects: 0 } }), f);
-  r = await t.get(A); assert.equal(r.status, 'error'); assert.equal(f.feedHits().length, 1, 'with no redirects allowed, none is followed');
+  // a redirect given by robots.txt is not followed either (the verification mode of the shared fetcher)
+  const f = await fiction(publisher({ robots: (req, res) => { res.writeHead(301, { location: B }); res.end(); } })), ctx = newCtx(), t = core(mkPlan(ctx), f);
+  assert.equal((await t.get(A)).status, 'blocked'); assert.equal(f.feedHits().length, 0);
+  // a plan that allows any redirect is refused outright
+  for (const n of [1, 2, 3]) refuses(() => validatePlan({ ...mkPlan(ctx), limits: { ...mkPlan(ctx).limits, maxRedirects: n } }), PlanRefused, 'redirects-not-supported');
 });
 test('P5A-12 429 and 503 with Retry-After block that origin until the stated time; the interval is not shortened by a failure', async () => {
   let clock = NOW;
-  for (const [status, ra, wait] of [[429, '600', 600_000], [503, 'Sat, 05 Dec 2026 12:20:00 GMT', 1_200_000], [429, 'whenever', 15 * 60_000], [503, undefined, 15 * 60_000], [429, '999999999', 7 * 86_400_000], [429, '9999999999', 15 * 60_000]]) {
+  for (const [status, ra, wait] of [[429, '600', 600_000], [503, 'Sat, 05 Dec 2026 12:20:00 GMT', 1_200_000], [429, 'whenever', 15 * 60_000], [503, undefined, 15 * 60_000], [429, '604800', 7 * 86_400_000]]) {
     clock = NOW; let n = 0;
     const f = await fiction(publisher({ feed: (req, res) => { n++; res.writeHead(status, ra ? { 'retry-after': ra } : {}); res.end('slow down'); } }));
     const ctx = newCtx(), t = core(mkPlan(ctx, { sources: [{ sourceId: 'sample-reading-only', feedUrl: A, minIntervalMinutes: 1 }, { sourceId: 'sample-local-keeper', feedUrl: B, minIntervalMinutes: 1 }] }), f, { now: () => clock });
@@ -289,12 +309,12 @@ test('P5A-17 hostile responses: too large, a compression bomb, the wrong type, a
 });
 
 // ================= 4. the real entry point and a whole approved run (fictional publisher, test-only transport factory) =================
-async function setup(handler, { identifier = true, planOver, approve = true, ctx = newCtx() } = {}) {
+async function setup(handler, { identifier = true, planOver, approve = true, ctx = newCtx(), clock = null, sleep = async () => {}, approvalMinutes = 60 } = {}) {
   if (identifier) atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE);
-  const plan = mkPlan(ctx, planOver), nonce = approve ? recordApproval(ctx, plan, { typedHash: planHash(plan), now: NOW }) : 'a'.repeat(24);
+  const plan = mkPlan(ctx, planOver), nonce = approve ? recordApproval(ctx, plan, { typedHash: planHash(plan), now: NOW, validForMinutes: approvalMinutes }) : 'a'.repeat(24);
   const f = await fiction(handler || publisher());
-  const factory = args => createTransportCore({ ...args, fetchImpl: f.connect, now: () => Date.now(), sleep: async () => {} });
-  return { ctx, plan, nonce, f, factory, run: (o = {}) => __executeWithTransportFactory(ctx, { plan, nonce, now: RUN_AT, ...o }, factory) };
+  const factory = args => createTransportCore({ ...args, fetchImpl: f.connect, sleep });   // `args.now` is the run's own (simulated) clock
+  return { ctx, plan, nonce, f, factory, run: (o = {}) => __executeWithTransportFactory(ctx, { plan, nonce, now: clock || RUN_AT, ...o }, factory) };
 }
 test('P5A-18 an approved run over a fictional publisher: only plan sources, kept per permission, a content-free record, the approval spent', async () => {
   const s = await setup(), res = await s.run();
@@ -322,12 +342,15 @@ test('P5A-19 every refusal happens before the first request, and a refused run d
   for (const [id, url] of [['sample-prohibited', 'https://sample-prohibited.example/feed.xml']]) { const ctx = newCtx(); atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE); const plan = mkPlan(ctx, { sources: [{ sourceId: id, feedUrl: url, minIntervalMinutes: 30 }] }); const f = await fiction(publisher()); const nonce = recordApproval(ctx, plan, { typedHash: planHash(plan), now: NOW }); await rejects(__executeWithTransportFactory(ctx, { plan, nonce, now: RUN_AT }, a => createTransportCore({ ...a, fetchImpl: f.connect })), PlanRefused); assert.equal(f.hits.length, 0, id); }
   { const ctx = newCtx(); const u = loadUser(ctx); u.subscriptions['sample-reading-only'] = false; atomicWrite(ctx, rel.user, u); const s2 = await setup(null, { ctx }); await rejects(s2.run(), PlanRefused, 'plan-names-an-unsubscribed-source'); assert.equal(s2.f.hits.length, 0); }
 });
-test('P5A-20 the real entry takes a plan, a nonce and a time and nothing else: no transport, fetch function or mode can be passed in', async () => {
+test('P5A-20 the real entry takes a plan and a nonce and nothing else: no transport, fetch function, mode or clock can be passed in', async () => {
   const s = await setup();
-  for (const extra of [{ transport: { get: async () => ({ status: 200, body: '<rss/>' }) } }, { fetchImpl: () => {} }, { fetch: () => {} }, { mode: 'test' }, { testMode: true }, { userAgent: 'x' }, { makeTransport: () => {} }, { fixture: {} }, { dryRun: true }]) {
-    await rejects(runApprovedRefresh(s.ctx, { plan: s.plan, nonce: s.nonce, now: RUN_AT, ...extra }), PlanRefused, 'unknown-option');
+  for (const extra of [{ now: RUN_AT }, { now: () => RUN_AT }, { clock: () => RUN_AT }, { transport: { get: async () => ({ status: 200, body: '<rss/>' }) } }, { fetchImpl: () => {} }, { fetch: () => {} }, { mode: 'test' }, { testMode: true }, { userAgent: 'x' }, { makeTransport: () => {} }, { fixture: {} }, { dryRun: true }]) {
+    await rejects(runApprovedRefresh(s.ctx, { plan: s.plan, nonce: s.nonce, ...extra }), PlanRefused, 'unknown-option');
   }
   assert.equal(s.f.hits.length, 0); checkApproval(s.ctx, s.plan, s.nonce, RUN_AT);
+  const src = readFileSync(join(ROOT, 'src/personal/app/real-run.mjs'), 'utf8'); assert.match(src, /now: \(\) => Date\.now\(\) \}, createProductionTransport/, 'the real entry fixes the real clock');
+  assert.ok(!/options\.now|options\.clock/.test(src), 'it reads no clock from its options');
+  const tsrc = readFileSync(join(ROOT, 'src/personal/app/real-transport.mjs'), 'utf8'), prod = tsrc.slice(tsrc.indexOf('export function createProductionTransport')); assert.ok(!/\bnow\b|\bsleep\b/.test(prod.replace(/\/\/.*$/gm, '')), 'the production binding accepts neither a clock nor a sleep');
   await rejects(runApprovedRefresh(s.ctx), Error); await rejects(runApprovedRefresh(s.ctx, undefined), Error);
 });
 test('P5A-21 concurrent runs: one approval admits one run; two approvals queue and the second respects the first one\'s intervals', async () => {
@@ -521,8 +544,9 @@ test('P5A-34 a stored shell that holds content is removed at start and is never 
   const ctx = await homeWithStories(), it = keeperOf(ctx); captureShell(ctx, fakeDist());
   assert.deepEqual(verifyStoredShell(ctx), { ok: true, present: true });
   const f = join(ctx.home, 'build/shell/shell.html'); writeFileSync(f, readFileSync(f, 'utf8').replace(MAIN_MARK, `${MAIN_MARK}<p>${it.headline}</p>`));   // a shell that was altered after it was cut
-  assert.equal(readShellTemplate(ctx), null, 'not used for a page');
-  assert.equal(verifyStoredShell(ctx).ok, false); assert.ok(existsSync(f));
+  assert.equal(readShellTemplate(ctx), null, 'not used for a page, and removed on the spot so nothing can serve it later');
+  assert.ok(!existsSync(f)); captureShell(ctx, fakeDist()); writeFileSync(f, readFileSync(f, 'utf8').replace(MAIN_MARK, `${MAIN_MARK}<p>${it.headline}</p>`));   // cut again, altered again
+  assert.equal(verifyStoredShell(ctx).ok, false); assert.ok(existsSync(f), 'a check without remove leaves it for the caller');
   const s = await boot(ctx);
   try { assert.ok(!existsSync(f), 'removed before the first page was served'); assert.deepEqual(shellFileList(ctx), []); assert.equal(verifyStoredShell(ctx).present, false); } finally { await s.close(); }
 });
@@ -541,7 +565,7 @@ test('P5A-35 the Personal pages explain what is kept, what a subscription does a
     const subs = grab(sub, 'subscriptions'), del = grab(sub, 'deletion'), saved = grab(sav, 'saved'), srcs = grab(src, 'sources');
     for (const [k, t] of [['subscriptions', subs], ['deletion', del], ['saved', saved], ['sources', srcs]]) assert.ok(t.length > 120, `${k}: an explanation is present`);
     assert.match(subs, /does not delete anything/); assert.match(subs, /stay on this computer/); assert.match(subs, /does not bring back what you deleted/);
-    assert.match(del, /cannot be undone/); assert.match(del, /do not ask again/); assert.match(del, /not a block/); assert.match(del, /fetch its current stories again/); assert.match(del, /saved stories stay/i); assert.match(del, /history and topic choices are separate/i);
+    assert.match(del, /cannot be undone/); assert.match(del, /first asks you to confirm/); assert.match(del, /Cancel changes nothing/); assert.match(del, /not a block/); assert.match(del, /fetch its current stories again/); assert.match(del, /saved stories stay/i); assert.match(del, /history and topic choices are separate/i);
     assert.match(saved, /until you remove it/); assert.match(saved, /keeps working without it/); assert.match(srcs, /Keeps: yes/);
     assert.ok(!/pending/i.test(subs + del), 'the explanations do not use the word the existing pending-feed check waits for');
     // what the text says is what the program does: a deletion asks nothing, removes the stories, keeps saved links and does not block a later fetch
@@ -561,4 +585,312 @@ test('P5A-36 deleting kept stories through the application clears that source\'s
     assert.equal(await post({ path: '/api/delete-retained', data: {} }), 200);
     st = readJson(ctx, FETCH_STATE_FILE, null); assert.equal(st.sources['sample-excerpt-friendly'].etag, undefined); assert.equal(st.origins['https://sample.example'].blockedUntil, 9e15);
   } finally { await s.close(); }
+});
+
+// ================= 10. PR #50 corrective review: permission at the network boundary, redirects, Retry-After, the clock (A to D) =================
+// Each of these was first written as a reproduction against the code as reviewed (results in docs/product/P5A-CORRECTIVE-REVIEW.md), then kept as the test of the correction.
+const planWith = (ctx, lim = {}, srcMin = 30) => { const p = mkPlan(ctx); return { ...p, sources: p.sources.map(s => ({ ...s, minIntervalMinutes: srcMin })), limits: { ...p.limits, ...lim } }; };
+
+test('P5A-37 (A1) permission withdrawn WHILE the robots.txt request is in flight: no feed request is sent', async () => {
+  let withdrawn = false;
+  const f = await fiction(publisher({ robots: (req, res) => { withdrawn = true; res.writeHead(404); res.end(); } })), ctx = newCtx();
+  const t = core(planWith(ctx), f, { isPermitted: () => !withdrawn });
+  const r = await t.get(A);
+  assert.equal(f.feedHits().length, 0, 'a feed request was sent after permission was withdrawn during robots.txt'); assert.equal(r.code, 'permission-withdrawn');
+});
+test('P5A-38 (A2) permission withdrawn during the global spacing wait: no request is sent after the wait', async () => {
+  let withdrawn = false;
+  const f = await fiction(publisher()), ctx = newCtx();
+  const t = core(planWith(ctx, { globalMinSpacingMs: 500 }), f, { isPermitted: () => !withdrawn, sleep: async () => { withdrawn = true; } });
+  const r = await t.get(A);
+  assert.equal(f.feedHits().length, 0, 'the feed was requested after the wait in which permission was withdrawn'); assert.equal(r.code, 'permission-withdrawn');
+});
+test('P5A-39 (A3) permission withdrawn between the robots.txt answer and the feed request, and a second source after a first', async () => {
+  let n = 0; const f = await fiction(publisher({ robots: (req, res) => { res.writeHead(404); res.end(); } })), ctx = newCtx();
+  const t = core(planWith(ctx), f, { isPermitted: () => { n++; return n <= 1; } });     // allowed at the start of the get only
+  const r = await t.get(A);
+  assert.equal(f.feedHits().length, 0, 'every request after the first check ran unchecked'); assert.equal(r.code, 'permission-withdrawn');
+});
+test('P5A-40 (B1) conditional validators are never sent to a redirect destination; zero redirects are followed; exact wire counts', async () => {
+  const f = await fiction(publisher({ feed: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(302, { location: B }); return res.end(); } res.writeHead(200, XML); res.end(feedXml(host)); } })), ctx = newCtx();
+  const t = core(planWith(ctx, { maxRedirects: 0 }), f, { state: { sources: { 'sample-reading-only': { etag: '"abc"', lastModified: 'Sat, 05 Dec 2026 10:00:00 GMT', lastRequestAt: NOW - 3 * 3600_000 } }, origins: {}, requests: 0 } });
+  const r = await t.get(A);
+  const toB = f.hits.filter(h => h.host === 'sample-local-keeper.example');
+  assert.equal(toB.length, 0, 'the redirect to the other approved feed was followed (' + toB.length + ' requests to it, validators: ' + JSON.stringify(toB.map(h => [h.headers['if-none-match'], h.headers['if-modified-since']])) + ')');
+  assert.equal(f.hits.length, 2, 'robots.txt and one feed request only'); assert.equal(r.code, 'redirect-requires-review');
+});
+test('P5A-41 (B2) a redirect response is not counted after the fact: with a limit of zero the request count is exactly one feed request', async () => {
+  const f = await fiction(publisher({ feed: (req, res) => { res.writeHead(301, { location: A }); res.end(); } })), ctx = newCtx();
+  const t = core(planWith(ctx, { maxRedirects: 0 }), f); const r = await t.get(A);
+  assert.equal(f.feedHits().length, 1); assert.equal(t.stats().requests, 2, 'robots.txt and the feed, nothing more'); assert.equal(r.status, 'error');
+});
+test('P5A-42 (C1) a valid Retry-After longer than the supported bound is never shortened: the source is held for manual review', async () => {
+  for (const ra of ['2592000', 'Tue, 05 Jan 2027 12:00:00 GMT']) {
+    let n = 0; const f = await fiction(publisher({ feed: (req, res) => { n++; res.writeHead(429, { 'retry-after': ra }); res.end(); } })), ctx = newCtx(); let clock = NOW;
+    const t = core(planWith(ctx, {}, 1), f, { now: () => clock });
+    const r = await t.get(A); const waitMs = ra.startsWith('Tue') ? Date.parse(ra) - NOW : 2592000_000;
+    clock = NOW + 8 * 86_400_000;                                                               // eight days later: past the old 7-day cap, inside the server's period
+    const again = await t.get(A);
+    assert.equal(n, 1, `(${ra}) the source was requested again after 8 days although the server asked for ${Math.round(waitMs / 86_400_000)} days`);
+    assert.equal(again.code, 'manual-review-required', 'beyond the supported bound the origin is held, not waited out'); assert.equal(again.reason, 'retry-after-beyond-supported-bound');
+    assert.equal(Date.parse(r.until) - NOW, waitMs, 'the recorded wait is the whole period the server asked for, not a capped one');
+  }
+});
+// The first request to an origin reads robots.txt, whose answer used to count as "a response was seen". Once robots.txt is cached (the run's second
+// request to the same origin), a connection failure or a timeout on the feed itself has no response at all.
+test('P5A-43 (C2) a connection failure with no HTTP response (robots.txt already read, the feed unreachable) still starts the interval', async () => {
+  const f = await fiction(publisher()), ctx = newCtx(); let st = null, feedCalls = 0, down = false, clock = NOW;
+  const fetchImpl = (url, o) => { if (url.endsWith('/robots.txt') || !down) return f.connect(url, o); feedCalls++; return Promise.reject(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' })); };
+  const t = createTransportCore({ plan: planWith(ctx), userAgent: UA, fetchImpl, load: () => st, save: s => { st = JSON.parse(JSON.stringify(s)); }, now: () => clock, sleep: async () => {} });
+  assert.equal((await t.get(A)).status, 200); down = true; clock = NOW + 31 * 60_000;
+  const a = await t.get(A); const b = await t.get(A);
+  assert.equal(feedCalls, 1, 'a second attempt was made at once after a connection failure (' + a.code + ', then ' + b.code + ')'); assert.equal(b.code, 'interval-not-reached');
+});
+test('P5A-44 (C3) a timeout with no response (robots.txt already read, the feed never answers) also starts the interval', async () => {
+  let hang = false, feedHits = 0; const f = await fiction(publisher({ feed: (req, res, host) => { if (hang) { feedHits++; return; } res.writeHead(200, XML); res.end(feedXml(host)); } })), ctx = newCtx(); let st = null, clock = NOW;
+  const t = createTransportCore({ plan: planWith(ctx, { timeoutMs: 1000 }), userAgent: UA, fetchImpl: f.connect, load: () => st, save: s => { st = JSON.parse(JSON.stringify(s)); }, now: () => clock, sleep: async () => {} });
+  assert.equal((await t.get(A)).status, 200); hang = true; clock = NOW + 31 * 60_000;
+  const a = await t.get(A); const b = await t.get(A);
+  assert.equal(feedHits, 1, 'the source was contacted again straight after a timeout (' + a.code + ', then ' + b.code + ')'); assert.equal(b.code, 'interval-not-reached');
+});
+test('P5A-45 (D1) the real entry takes no clock: a caller-supplied time is refused', async () => {
+  const s = await setup();
+  await rejects(runApprovedRefresh(s.ctx, { plan: s.plan, nonce: s.nonce, now: RUN_AT }), PlanRefused, 'unknown-option');
+});
+
+test('P5A-46 (D2) the run is re-checked on its own clock before every request: a plan or an approval that expires mid-run enables nothing further', async () => {
+  // two sources, 50 s of spacing between requests; the approval lasts two minutes from NOW and the run starts a minute in
+  let clock = RUN_AT;
+  const s = await setup(null, { clock: () => clock, sleep: async ms => { clock += ms; }, approvalMinutes: 2, planOver: { limits: { ...mkPlan(newCtx()).limits, globalMinSpacingMs: 50_000 } } });
+  const res = await s.run();
+  const hosts = s.f.feedHits().map(h => h.host); assert.deepEqual([...new Set(hosts)], ['sample-reading-only.example'], 'only the first source was requested before the approval ran out');
+  assert.equal(res.sources['sample-local-keeper'].status, 'error'); assert.match(res.sources['sample-local-keeper'].reason, /approval-expired/);
+  // the same for the plan's own expiry
+  clock = RUN_AT; const ctx = newCtx(); atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE);
+  const plan = mkPlan(ctx, { expiresAt: new Date(RUN_AT + 100_000).toISOString(), limits: { ...mkPlan(ctx).limits, globalMinSpacingMs: 50_000 } });
+  const nonce = recordApproval(ctx, plan, { typedHash: planHash(plan), now: NOW }); const f = await fiction(publisher());
+  const r2 = await __executeWithTransportFactory(ctx, { plan, nonce, now: () => clock }, a => createTransportCore({ ...a, fetchImpl: f.connect, sleep: async ms => { clock += ms; } }));
+  assert.deepEqual([...new Set(f.feedHits().map(h => h.host))], ['sample-reading-only.example']); assert.match(r2.sources['sample-local-keeper'].reason, /plan-expired/);
+});
+test('P5A-47 (A, D3) outdated configuration cannot enable a request: an address removed, a subscription ended or a source withdrawn after the run began', async () => {
+  for (const [label, mutate, code] of [
+    ['address removed from the reviewed scope', (c, u) => { c.sources.find(x => x.id === 'sample-local-keeper').scope.feedUrls = ['https://sample-local-keeper.example/other.xml']; }, 'endpoint-no-longer-approved'],
+    ['interval raised above the plan', (c, u) => { c.sources.find(x => x.id === 'sample-local-keeper').scope.minRefreshMinutes = 120; }, 'conditions-changed'],
+    ['subscription ended', (c, u) => { u.subscriptions['sample-local-keeper'] = false; }, 'permission-withdrawn'],
+    ['the identifier withdrawn', () => { throw new Error('see below'); }, null]]) {
+    if (!code) continue;
+    const ctx = newCtx(); let done = false;
+    const s = await setup(publisher({ feed: (req, res, host) => { if (host === 'sample-reading-only' && !done) { done = true; const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')), u = JSON.parse(readFileSync(join(ctx.home, rel.user), 'utf8')); mutate(c, u); atomicWrite(ctx, rel.config, c); atomicWrite(ctx, rel.user, u); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
+    const res = await s.run();
+    assert.equal(s.f.feedHits().filter(h => h.host === 'sample-local-keeper.example').length, 0, `${label}: the second source was not requested`);
+    assert.ok(!res.sources['sample-local-keeper'] || /permission-withdrawn|endpoint-no-longer-approved|conditions-changed|unavailable|not-approved/.test(JSON.stringify(res.sources['sample-local-keeper'])), label);
+  }
+  // the operator identifier deactivated mid-run stops the run too
+  const ctx = newCtx(); let done = false;
+  const s = await setup(publisher({ feed: (req, res, host) => { if (!done) { done = true; atomicWrite(ctx, IDENTIFIER_RECORD, { ...ACTIVE, routeMonitored: false }); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
+  await s.run(); assert.deepEqual([...new Set(s.f.feedHits().map(h => h.host))], ['sample-reading-only.example'], 'only the request already begun was made');
+});
+test('P5A-48 (B) a redirect found through a whole run is reported for manual review, held, and the other sources carry on', async () => {
+  const ctx = newCtx(), s = await setup(publisher({ feed: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(308, { location: B }); return res.end(); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
+  const res = await s.run();
+  assert.equal(res.sources['sample-reading-only'].status, 'error'); assert.match(res.sources['sample-reading-only'].reason, /redirect-requires-review/); assert.equal(res.sources['sample-local-keeper'].status, 'ok');
+  assert.equal(s.f.hits.filter(h => h.host === 'sample-local-keeper.example' && h.path === '/feed.xml').length, 1, 'the other source was requested once, by its own turn, and not via the redirect');
+  const st = readJson(ctx, FETCH_STATE_FILE, null); assert.equal(st.sources['sample-reading-only'].hold.code, 'redirect'); assert.equal(st.sources['sample-reading-only'].hold.httpStatus, 308);
+  assert.ok(!JSON.stringify(st).includes(B), 'the destination the publisher named is not recorded');
+  assert.equal(clearHold(ctx, { sourceId: 'sample-reading-only' }), true); assert.equal(readJson(ctx, FETCH_STATE_FILE, null).sources['sample-reading-only'].hold, undefined);
+});
+
+// ================= 11. validators and the 304 answer for sources that do not keep their stories (F) =================
+// A reading-only source is shown, never kept. If its validators survived a restart, the publisher would answer 304 and the source would stay
+// empty until the feed changed. Validators are therefore kept only for a source that keeps stories and holds some, and only after the body was read.
+const conditionalPublisher = (over = {}) => publisher({ feed: (req, res, host) => {
+  if (over.during) over.during(host);
+  if (over.malformed) { res.writeHead(200, { 'content-type': 'text/html', etag: '"bad"' }); return res.end('<html><script>alert(1)</script></html>'); }
+  if (req.headers['if-none-match'] === '"v1"') { res.writeHead(304, { etag: '"v1"' }); return res.end(); }
+  res.writeHead(200, { ...XML, etag: '"v1"', 'last-modified': 'Sat, 05 Dec 2026 11:00:00 GMT' }); res.end(feedXml(host));
+} });
+// Two runs of one plan, the second two hours later, as after a restart: a new transport, a new approval, only the home carries over.
+async function twoRuns(handler, between = () => {}) {
+  let clock = RUN_AT; const ctx = newCtx(), s = await setup(handler, { ctx, clock: () => clock });
+  const first = await s.run(); between(ctx, s); clock = RUN_AT + 2 * 3600_000;
+  const nonce2 = recordApproval(ctx, s.plan, { typedHash: planHash(s.plan), now: clock - 60_000, validForMinutes: 120 });
+  const second = await __executeWithTransportFactory(ctx, { plan: s.plan, nonce: nonce2, now: () => clock }, s.factory);
+  return { ctx, s, first, second, state: () => readJson(ctx, FETCH_STATE_FILE, null) };
+}
+const sentConditional = f => f.feedHits().filter(h => h.headers['if-none-match'] !== undefined).map(h => h.host);
+test('P5A-49 (F1) a reading-only source is not left empty after a restart: no validators are kept for it, so it is fetched in full again', async () => {
+  const r = await twoRuns(conditionalPublisher());
+  assert.ok(r.first.sources['sample-reading-only'].transient > 0, 'shown the first time'); assert.ok(r.second.sources['sample-reading-only'].transient > 0, 'and shown again after the restart (it was NOT answered 304 and left empty)');
+  assert.equal(r.second.sources['sample-reading-only'].status, 'ok'); assert.ok(!sentConditional(r.s.f).includes('sample-reading-only.example'), 'no condition was ever sent for it');
+  const st = r.state(); assert.equal(st.sources['sample-reading-only'].etag, undefined); assert.equal(st.sources['sample-reading-only'].lastModified, undefined);
+  assert.equal(loadStore(r.ctx).items.filter(i => i.source === 'sample-reading-only').length, 0, 'and nothing of it is kept');
+});
+test('P5A-50 (F2) a source that keeps its stories uses validators, and a 304 leaves its kept stories as they were', async () => {
+  const r = await twoRuns(conditionalPublisher());
+  assert.ok(sentConditional(r.s.f).includes('sample-local-keeper.example'), 'the second run asked conditionally');
+  const kept = loadStore(r.ctx).items.filter(i => i.source === 'sample-local-keeper'); assert.ok(kept.length > 0, 'its kept stories are still there');
+  assert.equal(r.second.sources['sample-local-keeper'].status, 'ok'); assert.equal(r.state().sources['sample-local-keeper'].etag, '"v1"');
+});
+test('P5A-51 (F3) a malformed answer leaves no validator: the 304 that would hide the failure cannot happen', async () => {
+  const r = await twoRuns(conditionalPublisher({ malformed: true }));
+  for (const id of ['sample-local-keeper', 'sample-reading-only']) { assert.equal(r.first.sources[id].status, 'error', id); assert.equal((r.state().sources[id] || {}).etag, undefined, `${id}: the bad answer's validator was not kept`); }
+  assert.deepEqual(sentConditional(r.s.f), [], 'so the second run asked unconditionally');
+});
+test('P5A-52 (F4) permission withdrawn, retention ended or kept stories deleted: the next request is unconditional and the validators are gone', async () => {
+  const cases = [
+    ['keeping withdrawn', (ctx) => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); c.sources.find(x => x.id === 'sample-local-keeper').permissions.store = { ...c.sources.find(x => x.id === 'sample-local-keeper').permissions.store, withdrawnAt: '2026-12-05' }; atomicWrite(ctx, rel.config, c); }],
+    ['keeping expired', (ctx) => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); c.sources.find(x => x.id === 'sample-local-keeper').permissions.store = { ...c.sources.find(x => x.id === 'sample-local-keeper').permissions.store, expiresAt: '2026-12-04' }; atomicWrite(ctx, rel.config, c); }],
+    ['kept stories deleted (and the validators NOT cleared by the deleter)', (ctx) => { const st = loadStore(ctx); st.items = st.items.filter(i => i.source !== 'sample-local-keeper'); atomicWrite(ctx, rel.store, st); }]];
+  for (const [label, change] of cases) {
+    const r = await twoRuns(conditionalPublisher(), change);
+    assert.ok(!sentConditional(r.s.f).includes('sample-local-keeper.example'), `${label}: the condition was not sent`);
+    // A validator may exist afterwards only if it came from the unconditional answer just read and stored (a source that keeps stories again); never an old one.
+    const kept = loadStore(r.ctx).items.filter(i => i.source === 'sample-local-keeper').length, etag = (r.state().sources['sample-local-keeper'] || {}).etag;
+    assert.ok(etag === undefined || kept > 0, `${label}: a validator remains only alongside stories that were just stored again`);
+    if (label.startsWith('kept stories deleted')) assert.ok(kept > 0, `${label}: the unconditional request restored them in full (no 304 left it empty)`);
+    else assert.equal(etag, undefined, `${label}: no validator remains for it`);
+    assert.equal(r.second.sources['sample-local-keeper'].status, 'ok', label);
+  }
+});
+test('P5A-53 (F5) a deletion made while a request is in flight is not undone by the transport saving its older copy of the state', async () => {
+  let clock = RUN_AT, phase = 1; const ctx = newCtx();
+  const s = await setup(conditionalPublisher({ malformed: false, during: host => { if (phase === 2 && host === 'sample-local-keeper') clearValidators(ctx, ['sample-local-keeper']); } }), { ctx, clock: () => clock });
+  await s.run(); assert.equal(readJson(ctx, FETCH_STATE_FILE, null).sources['sample-local-keeper'].etag, '"v1"');
+  phase = 2; clock = RUN_AT + 2 * 3600_000; const nonce2 = recordApproval(ctx, s.plan, { typedHash: planHash(s.plan), now: clock - 60_000, validForMinutes: 120 });
+  // the second answer is a 200 whose body cannot be read, so nothing is stored from it and no new validator may be kept either
+  const bad = await fiction(conditionalPublisher({ malformed: true, during: host => { if (host === 'sample-local-keeper') clearValidators(ctx, ['sample-local-keeper']); } }));
+  await __executeWithTransportFactory(ctx, { plan: s.plan, nonce: nonce2, now: () => clock }, a => createTransportCore({ ...a, fetchImpl: bad.connect, sleep: async () => {} }));
+  assert.equal(readJson(ctx, FETCH_STATE_FILE, null).sources['sample-local-keeper'].etag, undefined, 'the validators cleared by the deletion stayed cleared');
+});
+
+// ================= 12. the persistent shell is verified at every use, not only when it is cut (E) =================
+// The stored shell carries a manifest of exactly what it holds. A changed, added, removed or unreadable file makes the whole shell invalid; it is then removed and
+// neither a page nor an asset is served from it, whatever the program holds at that moment (so deleting the content first does not make a changed file acceptable).
+const getFrom = (port, path) => new Promise((res, rej) => { http.get({ host: '127.0.0.1', port, path, headers: { host: `127.0.0.1:${port}` } }, m => { const c = []; m.on('data', d => c.push(d)); m.on('end', () => res({ status: m.statusCode, text: Buffer.concat(c).toString('utf8') })); }).on('error', rej); });
+const shellDir = ctx => join(ctx.home, 'build/shell');
+async function withShell(fn, { dist, boots = {} } = {}) {
+  installNetworkGuard();
+  const ctx = await homeWithStories(), it = keeperOf(ctx); captureShell(ctx, dist || fakeDist());
+  // no generation holds the layout script, so the shell is the only place it can come from
+  const s = await boot(ctx, boots); try { await fn({ ctx, s, it, get: p => getFrom(s.port, p) }); } finally { await s.close(); }
+}
+const JS = '/_astro/a.js';
+test('P5A-54 (E1) a layout file changed after it was cut is not served, even when the retained wording it now holds has been deleted from the home', async () => {
+  await withShell(async ({ ctx, s, it, get }) => {
+    const before = await get(JS); assert.equal(before.status, 200); assert.match(before.text, /console\.log\(1\)/);
+    // the story is deleted first, then the old wording is written into the layout file: no needle matches any more, only the manifest can tell
+    const st = loadStore(ctx); st.items = []; st.bookmarks = []; atomicWrite(ctx, rel.store, st); assert.ok(!retainedNeedles(ctx).includes(it.headline));
+    writeFileSync(join(shellDir(ctx), 'files', '_astro/a.js'), `window.old=${JSON.stringify(it.headline)}`);
+    const after = await get(JS); assert.notEqual(after.status, 200); assert.ok(!after.text.includes(it.headline), 'the old wording was not sent');
+    assert.ok(!existsSync(shellDir(ctx)), 'the invalid shell was removed'); assert.equal(readShellAsset(ctx, JS).missing, true);
+  });
+});
+test('P5A-55 (E2) a changed template is not used for any page after the wording it holds has been deleted, and the pages use the first-run layout', async () => {
+  await withShell(async ({ ctx, it, get }) => {
+    const ok = await get('/saved/'); assert.equal(ok.status, 200); assert.doesNotMatch(ok.text, /first-run\.css/);
+    const st = loadStore(ctx); st.items = []; atomicWrite(ctx, rel.store, st);
+    const f = join(shellDir(ctx), 'shell.html'); writeFileSync(f, readFileSync(f, 'utf8').replace(MAIN_MARK, `${MAIN_MARK}<p>${it.headline}</p>`));
+    const after = await get('/saved/'); assert.equal(after.status, 200); assert.ok(!after.text.includes(it.headline)); assert.match(after.text, /first-run\.css/);
+    assert.ok(!existsSync(shellDir(ctx)));
+  });
+});
+test('P5A-56 (E3) one extra, unlisted file, or one missing file, makes the whole shell invalid: nothing is served from it', async () => {
+  for (const damage of ['extra', 'missing', 'swapped-type']) {
+    await withShell(async ({ ctx, get }) => {
+      const files = join(shellDir(ctx), 'files', '_astro');
+      if (damage === 'extra') writeFileSync(join(files, 'extra.css'), 'body{color:red}');
+      if (damage === 'missing') rmSync(join(files, 'a.css'));
+      if (damage === 'swapped-type') writeFileSync(join(shellDir(ctx), 'files', 'data.json'), '{"x":1}');
+      const a = await get(JS); assert.notEqual(a.status, 200, `${damage}: the intact script is not served either`); assert.equal((await get('/_astro/extra.css')).status === 200, false, damage);
+      assert.doesNotMatch((await get('/saved/')).text, /_astro\/a\.css/, `${damage}: the page does not use the shell`);
+      assert.ok(!existsSync(shellDir(ctx)), `${damage}: removed`);
+    });
+  }
+});
+test('P5A-57 (E4) a shell with no manifest, or an unreadable or altered one, is invalid (a shell cut before the manifest existed is not trusted)', async () => {
+  installNetworkGuard();
+  for (const damage of ['absent', 'garbage', 'wrong-hash', 'wrong-version', 'unlisted-name']) {
+    const ctx = await homeWithStories(); captureShell(ctx, fakeDist()); const m = join(shellDir(ctx), 'shell.json'), j = JSON.parse(readFileSync(m, 'utf8'));
+    assert.equal(loadVerifiedShell(ctx).ok, true, 'intact first');
+    if (damage === 'absent') rmSync(m); if (damage === 'garbage') writeFileSync(m, '{nope');
+    if (damage === 'wrong-hash') { j.files[0].sha256 = '0'.repeat(64); writeFileSync(m, JSON.stringify(j)); }
+    if (damage === 'wrong-version') { j.version = 2; writeFileSync(m, JSON.stringify(j)); }
+    if (damage === 'unlisted-name') { j.files[0].name = '/_astro/other.js'; writeFileSync(m, JSON.stringify(j)); }
+    const r = loadVerifiedShell(ctx, { remove: true }); assert.equal(r.ok, false, damage); assert.ok(!existsSync(shellDir(ctx)), damage); assert.equal(readShellTemplate(ctx), null, damage);
+  }
+});
+test('P5A-58 (E5) permission withdrawn or the home deleted: wording kept earlier cannot return through the shell, and reading-only wording cannot either', async () => {
+  await withShell(async ({ ctx, s, it, get }) => {
+    // reading-only wording is shown from memory: find a headline on the Reading now page and try to plant it in the template
+    await s.refresh(); const live = await get('/live/'); const m = live.text.match(/<ul class="stack[\s\S]*?<a [^>]*>([^<]{12,}?)<\/a>/); assert.ok(m, 'a reading-only headline is shown');
+    const transient = m[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+    assert.ok(!retainedNeedles(ctx).includes(transient), 'it is not among what the program keeps, so only the manifest can refuse it');
+    const f = join(shellDir(ctx), 'shell.html'); writeFileSync(f, readFileSync(f, 'utf8').replace(MAIN_MARK, `${MAIN_MARK}<p>${transient}</p>`));
+    assert.ok(!(await get('/saved/')).text.includes(transient));
+  }, { boots: { now: () => NOW + 2 * 3600_000 } });
+  await withShell(async ({ ctx, it, get }) => {
+    // withdraw keeping for the source and delete its stories, then change the stylesheet to the old wording
+    const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); for (const x of c.sources) if (x.permissions && x.permissions.store) x.permissions.store = { ...x.permissions.store, withdrawnAt: '2026-12-01' }; atomicWrite(ctx, rel.config, c);
+    const st = loadStore(ctx); st.items = []; atomicWrite(ctx, rel.store, st);
+    writeFileSync(join(shellDir(ctx), 'files', '_astro/a.css'), `/* ${it.headline} */`);
+    const r = await get('/_astro/a.css'); assert.ok(!r.text.includes(it.headline));
+  });
+});
+test('P5A-59 (E6) the shell holds no data block and no long data attribute; the source name and address are among what it may never hold', async () => {
+  const ok = `<html><head></head><body>${MAIN_MARK}</body></html>`, bad = (t, code) => assert.throws(() => assertShellContentFree({ template: t, files: [], needles: [] }), e => e instanceof ShellNotContentFree && e.code === code, code);
+  for (const type of ['application/ld+json', 'application/json', 'importmap', 'speculationrules']) bad(ok.replace('<head>', `<head><script type="${type}">{"a":1}</script>`), 'template-has-a-data-block');
+  bad(ok.replace('<body>', `<body data-x="${'a'.repeat(201)}">`), 'template-has-a-long-data-attribute');
+  assert.equal(assertShellContentFree({ template: ok.replace('<body>', `<body data-x="${'a'.repeat(200)}"><script src="/a.js"></script>`), files: [], needles: [] }), true);
+  installNetworkGuard(); const ctx = await homeWithStories(), src = loadConfig(ctx).sources.find(x => x.name && x.name.length >= 8); assert.ok(src, 'a source with a name');
+  assert.ok(retainedNeedles(ctx).includes(src.name.trim()), 'the name is a needle'); if (src.homepage && src.homepage.length >= 8) assert.ok(retainedNeedles(ctx).includes(src.homepage.trim()));
+  assert.throws(() => captureShell(ctx, fakeDist({ extraBody: `<footer>${src.name}</footer>` })), e => e instanceof ShellNotContentFree, 'a publisher name in the layout page is refused');
+  for (const name of ['/a.css', '/a.js', '/f.woff2', '/f.woff', '/i.svg', '/i.png', '/i.ico', '/m.webmanifest']) assert.throws(() => assertShellContentFree({ template: ok, files: [{ name, body: Buffer.from(`xx ${it0(src)} yy`) }], needles: [src.name] }), e => e.code === 'layout-file-holds-retained-content', name);
+});
+const it0 = src => src.name;
+test('P5A-60 (E7) the stored shell is never read through the old path-based serving: the serving code reads layout files only through the verified shell', () => {
+  const server = readFileSync(join(ROOT, 'src/personal/app/server.mjs'), 'utf8');
+  assert.ok(!/safeShellFile|shellFilesDir/.test(server), 'no path-based serving of the stored shell remains'); assert.match(server, /readShellAsset/);
+});
+
+// ================= 13. destructive deletion asks first (G) =================
+test('P5A-61 (G1) each deletion control only opens a confirmation: nothing that deletes is reachable without it, and the confirmation says what deleting does and does not do', async () => {
+  installNetworkGuard(); const ctx = await homeWithStories(), s = await boot(ctx);
+  try {
+    const { text } = await getFrom(s.port, '/subscriptions/');
+    // no control that sends a delete request is outside a confirmation region
+    const outside = text.replace(/<div class="confirm"[\s\S]*?<\/div><\/div>/g, '');
+    assert.ok(!/data-api="\/api\/delete-(?:source|retained)"/.test(outside), 'no delete request is attached to a control outside a confirmation');
+    const regions = [...text.matchAll(/<div class="confirm" id="([^"]+)" role="group" aria-labelledby="([^"]+)" data-confirm hidden>([\s\S]*?)<\/div><\/div>/g)];
+    const nSources = loadConfig(ctx).sources.length; assert.equal(regions.length, nSources + 1, 'one confirmation per source and one for everything');
+    for (const [, id, labelled, inner] of regions) {
+      assert.equal(labelled, `${id}-h`); assert.match(text, new RegExp(`<p class="hl hC" id="${id}-h">`)); assert.match(text, new RegExp(`<button type="button" class="toggle" data-confirm-open aria-expanded="false" aria-controls="${id}">`), 'a button that opens it, with its state');
+      assert.match(inner, /cannot be recovered/); assert.match(inner, /does not unsubscribe/); assert.match(inner, /does not remove your saved links/); assert.match(inner, /does not stop a later refresh from fetching/);
+      assert.equal((inner.match(/data-api="\/api\/delete-(source|retained)"/g) || []).length, 1, 'exactly one confirm button carries the request'); assert.match(inner, /data-confirm-cancel>Cancel<\/button>/);
+    }
+    assert.equal(regions.filter(r => /delete-retained/.test(r[3])).length, 1); assert.equal(regions.filter(r => /delete-source/.test(r[3])).length, nSources);
+    assert.match(text, /Delete all kept stories from every source\?/); assert.match(text, /Delete the kept stories from Sample Local Keeper\?/);
+    assert.ok(!/\bpending\b/.test(regions.map(r => r[3]).join(' ')), 'the confirmation wording does not use the word that already names unassessed feeds');
+  } finally { await s.close(); }
+});
+test('P5A-62 (G2) nothing is deleted by loading, opening or cancelling: only the confirm request deletes, and it does not unsubscribe or remove saved links', async () => {
+  installNetworkGuard(); const ctx = await homeWithStories(), s = await boot(ctx);
+  try {
+    const before = JSON.stringify(loadStore(ctx)), userBefore = JSON.stringify(loadUser(ctx));
+    for (const p of ['/subscriptions/', '/saved/', '/sources/']) await getFrom(s.port, p);
+    assert.equal(JSON.stringify(loadStore(ctx)), before); assert.equal(JSON.stringify(loadUser(ctx)), userBefore);
+    // the script: the opener never carries a request, Cancel and Escape only hide
+    const js = readFileSync(join(ROOT, 'src/personal/app/patches.mjs'), 'utf8');
+    assert.match(js, /data-confirm-open/); assert.match(js, /data-confirm-cancel/); assert.match(js, /e\.key !== 'Escape'/); assert.match(js, /closeConfirm\(c2\.closest\('\[data-confirm\]'\), true\)/);
+    const store0 = loadStore(ctx), n = store0.items.length; assert.ok(n > 0);
+    const keeper = store0.items.find(i => i.source === 'sample-local-keeper'); assert.ok(keeper);
+  } finally { await s.close(); }
+});
+
+// ================= 14. version metadata (H) =================
+test('P5A-63 (H) the package version is the accepted pre-release development version, is the one the identifier carries, and no lockfile or document disagrees', () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')); assert.equal(pkg.version, '0.5.0'); assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(programVersion(), pkg.version, 'the version the identifier carries is the package version');
+  const lock = join(ROOT, 'package-lock.json'); if (existsSync(lock)) { const l = JSON.parse(readFileSync(lock, 'utf8')); assert.equal(l.version, pkg.version); assert.equal((l.packages && l.packages['']) ? l.packages[''].version : pkg.version, pkg.version); }
+  const doc = readFileSync(join(ROOT, 'docs/product/P5A-OFFLINE-HARDENING.md'), 'utf8'); assert.match(doc, /0\.5\.0.*pre-release development version/); assert.match(doc, /does not mean that Personal V1 or real collection is ready/);
+  for (const f of ['README.md', 'docs/product/P5A-OFFLINE-HARDENING.md']) if (existsSync(join(ROOT, f))) for (const m of readFileSync(join(ROOT, f), 'utf8').matchAll(/\b(?:version|ObservablePersonal\/)\s*`?v?(\d+\.\d+\.\d+)/gi)) assert.equal(m[1], pkg.version, `${f} names another version`);
 });

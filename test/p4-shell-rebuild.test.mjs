@@ -65,7 +65,7 @@ test('S1 the application shell is cut from the built site, holds only layout fil
   try {
     await s.refresh(); await s.idle(); assert.ok(loadStore(ctx).items.length > 0);
     const files = shellFileList(ctx);
-    assert.deepEqual(files, ['files/_astro/app.css', 'files/_astro/face.woff2', 'files/icon.png', 'files/js/personal.js', 'files/js/prefs.js', 'files/manifest.webmanifest', 'shell.html'], 'the stylesheet, its font, the scripts and the manifest with its icon; not an unlinked file');
+    assert.deepEqual(files, ['files/_astro/app.css', 'files/_astro/face.woff2', 'files/icon.png', 'files/js/personal.js', 'files/js/prefs.js', 'files/manifest.webmanifest', 'shell.html', 'shell.json'], 'the stylesheet, its font, the scripts and the manifest with its icon, and the integrity record of exactly these; not an unlinked file');
     const tpl = readFileSync(join(ctx.home, rel.shell, 'shell.html'), 'utf8'); assert.ok(tpl.includes(MAIN_MARK)); assert.doesNotMatch(tpl, /data-edition|data-now/);
     const text = allText(ctx);
     for (const i of loadStore(ctx).items) { assert.ok(!text.includes(i.headline), `headline in the shell: ${i.headline}`); if (i.excerpt) assert.ok(!text.includes(i.excerpt)); assert.ok(!text.includes(i.url)); }

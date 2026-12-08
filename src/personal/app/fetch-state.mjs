@@ -17,3 +17,15 @@ export function clearValidators(ctx, sourceIds) {
   if (changed) atomicWrite(ctx, FETCH_STATE_FILE, st);
   return changed;
 }
+
+// A source (a redirect was answered) or an origin (a Retry-After beyond the supported bound) held for a MANUAL REVIEW is not requested again until
+// the owner clears the hold. Nothing in the application calls this: it is the owner's step after looking at the publisher's answer and, if needed,
+// correcting the reviewed address or waiting out the period.
+export function clearHold(ctx, { sourceId = null, origin = null } = {}) {
+  const st = readJson(ctx, FETCH_STATE_FILE, null); if (!st) return false;
+  let changed = false;
+  if (sourceId && st.sources && st.sources[sourceId] && st.sources[sourceId].hold) { delete st.sources[sourceId].hold; changed = true; }
+  if (origin && st.origins && st.origins[origin] && st.origins[origin].review) { delete st.origins[origin].review; changed = true; }
+  if (changed) atomicWrite(ctx, FETCH_STATE_FILE, st);
+  return changed;
+}

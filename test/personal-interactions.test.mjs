@@ -194,12 +194,30 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await row().getByRole('button', { name: /^Subscribed$/ }).click(); await until(() => loadUser(ctx).subscriptions['sample-local-keeper'] === false, 'unsubscribed');
       await s.idle(); await go(page, '/'); assert.ok(!(await text(page)).includes(keeperHeadline), 'an unsubscribed source disappears from the site');
       await go(page, '/subscriptions/'); await row().getByRole('button', { name: /^Subscribe$/ }).click(); await until(() => loadUser(ctx).subscriptions['sample-local-keeper'] === true, 'subscribed again'); await s.idle();
-      await go(page, '/subscriptions/'); await row().getByRole('button', { name: /Delete kept stories/ }).click();
+      await go(page, '/subscriptions/'); await row().getByRole('button', { name: /^Delete kept stories$/ }).click(); await row().getByRole('button', { name: /^Yes, delete these kept stories$/ }).click();
       await until(() => !loadStore(ctx).items.some(i => i.source === 'sample-local-keeper'), 'that source\'s kept stories deleted'); await s.idle();
-      await go(page, '/subscriptions/'); await page.getByRole('button', { name: /Delete all kept stories/ }).click();
+      await go(page, '/subscriptions/'); await page.getByRole('button', { name: /^Delete all kept stories$/ }).click(); await page.getByRole('button', { name: /^Yes, delete all kept stories$/ }).click();
       await until(() => loadStore(ctx).items.length === 0, 'everything deleted'); await s.idle();
       const r = await go(page, '/'); assert.equal(r.status(), 200, 'the site still opens with nothing kept');
       clock += 61 * 60_000; await clickRefresh(page); await until(() => loadStore(ctx).items.length > 0, 'stories fetched again');
+    });
+
+    await scenario('deleting kept stories asks first: opening, Escape and Cancel change nothing and send no request; only the confirm button deletes', async () => {
+      const files = () => JSON.stringify([loadStore(ctx), loadUser(ctx)]), deletes = []; page.on('request', r => { if (/\/api\/delete-/.test(r.url())) deletes.push(r.url()); });
+      await go(page, '/subscriptions/'); const before = files(), keptBefore = loadStore(ctx).items.length; assert.ok(keptBefore > 0, 'stories are kept');
+      const row = () => page.locator('.saved-row', { hasText: 'Sample Local Keeper' }), opener = () => row().getByRole('button', { name: /^Delete kept stories$/ }), region = () => row().getByRole('group');
+      assert.equal(await opener().getAttribute('aria-expanded'), 'false'); assert.ok(!(await region().isVisible()), 'the confirmation is closed to begin with');
+      await opener().click(); assert.equal(await opener().getAttribute('aria-expanded'), 'true'); assert.ok(await region().isVisible());
+      const said = await region().innerText(); for (const re of [/cannot be recovered/, /does not unsubscribe/, /does not remove your saved links/, /does not stop a later refresh/]) assert.match(said, re);
+      assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.textContent), 'Cancel', 'focus moves to the safe choice');
+      await page.keyboard.press('Escape'); assert.ok(!(await region().isVisible()), 'Escape closes it'); assert.equal(await opener().getAttribute('aria-expanded'), 'false');
+      assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.textContent), 'Delete kept stories', 'focus returns to the opener');
+      await opener().click(); await region().getByRole('button', { name: 'Cancel' }).click(); assert.ok(!(await region().isVisible()), 'Cancel closes it');
+      const all = page.getByRole('button', { name: /^Delete all kept stories$/ }); await all.click(); assert.ok(await page.locator('#confirm-all').isVisible());
+      await page.locator('#confirm-all').getByRole('button', { name: 'Cancel' }).click(); assert.ok(!(await page.locator('#confirm-all').isVisible()));
+      await new Promise(r => setTimeout(r, 400)); assert.deepEqual(deletes, [], 'no delete request was sent'); assert.equal(files(), before, 'nothing changed in the home'); assert.equal(loadStore(ctx).items.length, keptBefore);
+      await go(page, '/subscriptions/'); assert.ok(!(await page.locator('#confirm-all').isVisible()), 'a reload starts closed');
+      await snapshot(page, 'ia-delete-confirm-closed'); await opener().click(); await snapshot(page, 'ia-delete-confirm-open');
     });
 
     await scenario('permission withdrawal while the app is open: the page stops showing the material and recovers without it', async () => {
@@ -308,9 +326,9 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await Promise.all([page.waitForURL(u => u.pathname.startsWith('/go/')), page.locator(`a[href="${href}"]`).first().click()]); await until(() => loadUser(ctx).history.length > 0, 'a read recorded');
       await go(page, '/history/'); await page.getByRole('button', { name: /Clear reading history/ }).click();
       styled(await watch(page, async x => x.h1 === 'Reading history' && loadUser(ctx).history.length === 0 && /Nothing read yet/.test(await text(page))), 'clear history');
-      await go(page, '/subscriptions/'); await subRow(page).getByRole('button', { name: /Delete kept stories/ }).click();
+      await go(page, '/subscriptions/'); await subRow(page).getByRole('button', { name: /^Delete kept stories$/ }).click(); await subRow(page).getByRole('button', { name: /^Yes, delete these kept stories$/ }).click();
       const a = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && !loadStore(ctx).items.some(i => i.source === 'sample-local-keeper')); styled(a, 'delete one source'); assert.ok(a.some(x => x.building), 'the rebuild was observed');
-      await page.getByRole('button', { name: /Delete all kept stories/ }).click();
+      await page.getByRole('button', { name: /^Delete all kept stories$/ }).click(); await page.getByRole('button', { name: /^Yes, delete all kept stories$/ }).click();
       const b = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && loadStore(ctx).items.length === 0); styled(b, 'delete everything');
       assert.equal((await go(page, '/')).status(), 200, 'the site opens again with nothing kept');
       clock += 61 * 60_000; await clickRefresh(page); await until(() => loadStore(ctx).items.length > 0, 'stories fetched again'); assert.deepEqual(page.__errors, [], 'no page errors');
