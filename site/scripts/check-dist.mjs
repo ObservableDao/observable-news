@@ -105,6 +105,7 @@ for (const f of html) {
   if (/<style\b/.test(s)) errs.push(`${r}: inline <style>`);
   if (/\sstyle="/.test(s)) errs.push(`${r}: style="" attribute`);
   if (/\son[a-z]+="/.test(s)) errs.push(`${r}: inline event handler`);
+  if (!/<link rel="manifest" href="\/manifest\.webmanifest">/.test(s) && !/http-equiv="refresh"/.test(s)) errs.push(`${r}: the web app manifest is not linked`);
   for (const m of s.matchAll(/<img\b[^>]*>/g)) if (!/\balt="[^"]+"/.test(m[0])) errs.push(`${r}: image without alt text`);
   for (const m of s.matchAll(/<a\b([^>]*)>/g)) {
     const href = (m[1].match(/\bhref="([^"]*)"/) || [])[1];
@@ -154,6 +155,24 @@ for (const f of files) {
   const s = statSync(f).size, r = rel(f);
   if (r.endsWith('.js') && !r.startsWith('/pagefind/') && s > MAX_JS) errs.push(`${r}: ${s} bytes of JS over ${MAX_JS}`);
   if (r.endsWith('.css') && s > MAX_CSS) errs.push(`${r}: ${s} bytes of CSS over ${MAX_CSS}`);
+}
+// Installable web app (iPhone home screen), with no offline content cache: a manifest and icons, and NOTHING that could keep reading-only, expired or
+// restricted publisher text on the device: no service worker file, no registration, no Cache Storage use.
+{
+  const mp = join(dir, 'manifest.webmanifest');
+  if (!existsSync(mp)) errs.push('manifest.webmanifest is missing');
+  else {
+    let m = null; try { m = JSON.parse(readFileSync(mp, 'utf8')); } catch { errs.push('manifest.webmanifest is not valid JSON'); }
+    if (m) {
+      if (m.display !== 'standalone') errs.push('manifest: display must be standalone');
+      if (m.start_url !== '/' || m.scope !== '/') errs.push('manifest: start_url and scope must be /');
+      if (!m.name || !m.short_name) errs.push('manifest: name and short_name are required');
+      for (const need of [192, 512]) if (!(m.icons || []).some(i => i.sizes === `${need}x${need}` && existsSync(join(dir, i.src.replace(/^\//, ''))))) errs.push(`manifest: a ${need}px icon that exists is required`);
+    }
+  }
+  for (const f of ['icons/apple-touch-icon.png']) if (!existsSync(join(dir, f))) errs.push(`${f} is missing`);
+  for (const f of files) if (/(^|\/)(sw|service-worker|serviceworker)[^/]*\.js$/i.test(f)) errs.push(`a service worker file is present: ${rel(f)}`);
+  for (const f of files) if (/\.(?:html|js|mjs)$/.test(f) && !f.includes(`${'/'}pagefind${'/'}`)) { const t = readFileSync(f, 'utf8'); if (/navigator\s*\.\s*serviceWorker|\bcaches\s*\.\s*(?:open|put|add)\b/.test(t)) errs.push(`${rel(f)}: uses a service worker or Cache Storage (no offline content cache is allowed)`); }
 }
 if (!existsSync(join(dir, '_headers')) || !/Content-Security-Policy: default-src 'self'/.test(readFileSync(join(dir, '_headers'), 'utf8'))) errs.push('_headers with the Content-Security-Policy is missing');
 const report = { maxHtmlGzip: maxGz, files: files.length, bytes, html: html.length, byType, errors: errs, warnings: warn, synthetic, credit: creditStats };

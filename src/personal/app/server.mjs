@@ -11,18 +11,21 @@ import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
 import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, realRunner } from './build.mjs';
 import { decisionDigest } from './decision.mjs';
+import { readShellTemplate, shellFilesDir, MAIN_MARK } from './shell.mjs';
+import { FIRST_RUN_JS } from './patches.mjs';
 import { opts } from './register.mjs';
 import { capabilities, featureStatus, viewItem } from '../permissions.mjs';
 import { bookmark, deleteSource, hostOk } from '../retention.mjs';
+import { topicsOf, cleanPreferences, setLevel, emptyPreferences, levelOf, LEVELS } from '../preferences.mjs';
 import { refuseUnsafeForm, canonicalPath, isInside, hasLinkBelow } from '../../product/paths.mjs';
 
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const SECURITY = {
   'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Robots-Tag': 'noindex, nofollow',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()', 'Cache-Control': 'no-store, max-age=0', Pragma: 'no-cache',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', 'Cache-Control': 'no-store, max-age=0', Pragma: 'no-cache',
 };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.pf_meta': 'application/octet-stream', '.pf_index': 'application/octet-stream', '.pf_fragment': 'application/octet-stream', '.pf_filter': 'application/octet-stream', '.pagefind': 'application/octet-stream' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MAX_BODY = 16 * 1024;
@@ -40,6 +43,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   const allowedHosts = () => new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
   const allowedOrigins = () => new Set([`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`]);
   const byId = cfg => Object.fromEntries(cfg.sources.map(s => [s.id, s]));
+  let topicList = null;   // P4: the reviewed topic list, read once from the taxonomy file
+  const topics = () => topicList || (topicList = topicsOf(JSON.parse(readFileSync(join(ctx.repoRoot, 'config/taxonomy.json'), 'utf8'))));
   const logSafe = m => log(String(m).slice(0, 200));   // generic messages only: never publisher wording
 
   // ---- permissions, re-checked on every request ----
@@ -70,10 +75,14 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     session.failedClosed = false;
     reassessTransient(S, user, O);
     let cur = currentGeneration(ctx);
-    if (cur && cur.id && (cur.caps !== dd || asOf >= cur.validUntil)) { retireGenerations(ctx); cur = null; }
+    // What may be shown decides whether the live site is withdrawn. A change of topic levels does not: it changes order and prominence only, so the
+    // site (still permitted, and made under the same permissions) stays up while the new one is built; a generation with no recorded basis is withdrawn.
+    const bd = decisionDigest(cfg, user, asOf, { withPreferences: false });
+    if (cur && cur.id && (cur.basis !== bd || asOf >= cur.validUntil)) { retireGenerations(ctx); cur = null; }
     const st = { ok: true, cfg, user, O, S, asOf, dd, generation: cur && cur.id ? cur : null };
-    if (!st.generation) scheduleBuild();
-    cache = { key, ok: true, st, dirty: !!st.generation === false };
+    st.prefsStale = !!(st.generation && st.generation.caps !== dd);
+    if (!st.generation || st.prefsStale) scheduleBuild();
+    cache = { key, ok: true, st, dirty: !st.generation || st.prefsStale };
     return st;
   }
   const invalidate = () => { cache = null; };
@@ -86,7 +95,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       try {
         for (let i = 0; i < 3; i++) { const r = await builder(ctx, { now: now(), clock: now, runner }); if (!r || !r.superseded) break; }
         session.lastError = null; session.buildFailedAt = 0;
-      } catch (e) { session.lastError = `The site could not be rebuilt (${e.code || 'error'}). Nothing was shown from before the change.`; session.buildFailedAt = Date.now(); logSafe(`build failed: ${e.code || 'error'}`); }
+      } catch (e) { session.lastError = `The site could not be rebuilt (${e.code || 'error'}). ${currentGeneration(ctx).id ? 'The pages shown are from before your last change; they are still permitted.' : 'Nothing was shown from before the change.'}`; session.buildFailedAt = Date.now(); logSafe(`build failed: ${e.code || 'error'}`); }
       finally { session.building = false; buildPromise = null; invalidate(); }
     })();
     return buildPromise;
@@ -112,12 +121,15 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   const deny = (res, code, why) => json(res, code, { ok: false, error: why });
 
   // ---- safe reads from the live generation (P1 path safeguards; no links; regular files only) ----
-  function safeFile(genId, urlPath) {
+  function safeFile(genId, urlPath) { let dir; try { dir = generationDir(ctx, genId); } catch { return { bad: true }; } return safeFileIn(dir, urlPath); }
+  // The stored layout files (stylesheets, scripts, fonts, icons: no page and no story). Used for an asset the live generation does not have or while there is none.
+  const safeShellFile = urlPath => { const r = safeFileIn(shellFilesDir(ctx), urlPath); return r.file && /\.html?$/i.test(r.file) ? { bad: true } : r; };
+  function safeFileIn(dirRel, urlPath) {
     let p; try { p = decodeURIComponent(urlPath); } catch { return { bad: true }; }
     if (p.includes('\0') || p.includes('\\') || p.includes(':')) return { bad: true };
     const segs = p.split('/').filter((x, i, a) => x !== '' || i === a.length - 1);
     for (const seg of segs) { if (seg === '..' || seg === '.' || (seg.startsWith('.') && seg !== '') || /[. ]$/.test(seg) || WINDOWS_DEVICE.test(seg) || seg.includes('~')) return { bad: true }; }
-    let rootDir; try { rootDir = ctx.resolveRead(generationDir(ctx, genId)); } catch { return { bad: true }; }
+    let rootDir; try { rootDir = ctx.resolveRead(dirRel); } catch { return { bad: true }; }
     const find = rel0 => {
       const target = join(rootDir, ...rel0.split('/').filter(Boolean));
       try { refuseUnsafeForm(target, ctx.platform); } catch { return { bad: true }; }
@@ -135,7 +147,6 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     if (r.missing && !p.endsWith('/') && !extname(p)) r = find(p + '.html');
     return r;
   }
-  const readShell = genId => { if (!genId) return null; const r = safeFile(genId, '/404.html'); return r.file ? readFileSync(r.file, 'utf8') : null; };
 
   function savedMeta(st) {
     const store = loadStore(ctx), maps = st.generation ? readMaps(ctx, st.generation.id) : null, out = {};
@@ -152,14 +163,18 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
 
   // Marks the Saved entry (rail, phone tab bar and menu) as the current page on the Saved page.
   const markSaved = html => html.replace(/ aria-current="page"/g, '').replace(/(<a [^>]*href="?\/saved\/"?)/g, '$1 aria-current="page"');
+  // Every page this program writes itself (the dynamic pages, the updating page, a missing story, a configuration problem) uses the stored,
+  // content-free application shell, whatever the state of the news pages: the layout does not depend on a generation being live.
+  const FIRST_RUN_CSS = ':root{color-scheme:light dark}body{margin:0;font:16px/1.6 system-ui,sans-serif;background:Canvas;color:CanvasText}main{max-width:44rem;margin:0 auto;padding:24px 18px}h1{font-size:1.9rem;line-height:1.2}a{color:LinkText}button,.btnk{font:inherit;padding:8px 14px;min-height:44px}';
   function shell(st, title, bodyHtml, extraHead = '') {
-    const page = readShell(st && st.generation && st.generation.id);
+    const page = readShellTemplate(ctx);
     const main = `<main id="main" class="wrap page-pad stack gap22 personal-page"><header class="ph"><div class="hr2"></div><div class="ph-row"><div><span class="kk c-ink3">Observable Personal</span><h1 class="h1p">${esc(title)}</h1></div></div></header><div class="prose">${bodyHtml}</div></main>`;
-    if (page && /<main[\s>][\s\S]*<\/main>/.test(page)) return injectMeta((title === 'Saved stories' ? markSaved : x => x)(page).replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)} · Observable Personal</title>${extraHead}`).replace(/<main[\s>][\s\S]*<\/main>/, () => main), st);
-    return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1">${extraHead}</head><body>${main}</body></html>`, st);
+    if (page && page.includes(MAIN_MARK)) return injectMeta((title === 'Saved stories' ? markSaved : x => x)(page).replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)} · Observable Personal</title>${extraHead}`).replace(MAIN_MARK, () => main), st);
+    // before the first site has ever been built there is no layout to reuse: a minimal page with this program's own small stylesheet
+    return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/_personal/first-run.css"><script src="/_personal/first-run.js"></script>${extraHead}</head><body>${main}</body></html>`, st);
   }
-  // The page asks the browser to try again by itself (a meta refresh needs no script, and no script can be served while there is no live site).
-  const updatingPage = st => shell(st, 'Updating', '<p class="body-s">Observable Personal is rebuilding after a change to what may be shown. This page refreshes itself.</p>', '<meta http-equiv="refresh" content="3">');
+  // The page asks the browser to try again by itself in two ways: its script watches the program (see patches.mjs) and a meta refresh covers a browser without scripts.
+  const updatingPage = st => shell(st, 'Updating', '<p class="body-s" role="status" data-rebuilding>Observable Personal is rebuilding after a change to what may be shown. Nothing from before the change is shown. This page updates by itself as soon as it is ready; there is nothing to do.</p>', '<meta http-equiv="refresh" content="4">');
 
   function sourceChips(s, O) {
     const cap = capabilities(s, O); const names = { 'read-headlines': 'Reads', 'auto-refresh': 'Refreshes', 'local-retention': 'Keeps', 'show-excerpts': 'Excerpts', categorise: 'Categorises', group: 'Groups', analyse: 'Analyses' };
@@ -193,6 +208,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       const byItem = new Map(store.items.map(i => [i.id, i]));
       const rows = user.history.slice().reverse().map(h => { const it = byItem.get(h.id); return `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${esc(S[h.source] ? S[h.source].name : h.source)} · ${when(h.at)}</span><span class="hl hD">${esc(it ? it.headline : 'Story no longer kept')}</span></div></li>`; });
       return shell(st, 'Reading history', `<p class="body-s">Only the story's identity and the time are recorded here, never the publisher's wording.</p>${rows.length ? `<p><button type="button" class="toggle" data-api="/api/history/clear" data-body="{}">Clear reading history</button></p><ul class="stack gap16">${rows.join('')}</ul>` : '<p class="body-s">Nothing read yet. Opening a story from Observable Personal records it here.</p>'}`);
+    }
+    if (path === '/preferences/') {
+      const prefs = cleanPreferences(user.preferences, topics()), anyMarked = Object.keys(prefs.topics).length > 0;
+      const label = { more: 'More', normal: 'Normal', less: 'Less' };
+      const rows = topics().map(t => { const cur = levelOf(prefs, t.id); return `<li class="saved-row" data-topic="${esc(t.id)}"><div class="stack gap2"><span class="hl hD">${esc(t.name)}</span><span class="meta-s">${t.general ? (cur === 'more' ? 'General news: shown earlier, and a minimum share is kept whatever you choose' : cur === 'less' ? 'General news: shown later, but a minimum share is kept whatever you choose' : 'General news: a minimum share is kept whatever you choose') : cur === 'more' ? (t.kind === 'tag' ? 'Shown earlier in your briefing, even if its section is marked less' : 'Shown earlier in your briefing') : cur === 'less' ? (t.kind === 'tag' ? 'Shown later in your briefing, even if its section is marked more' : 'Shown later in your briefing') : (t.kind === 'tag' ? 'Follows the section each story is in' : 'Placed by coverage and recency')}</span></div><div class="row gap8" role="group" aria-label="${esc(t.name)}">${LEVELS.map(l => `<button type="button" class="toggle tap" aria-pressed="${cur === l}" data-level="${l}" data-api="/api/preferences" data-body="${esc(JSON.stringify({ topic: t.id, level: l }))}">${label[l]}</button>`).join('')}</div></li>`; });
+      return shell(st, 'Your topics', `<p class="body-s">Mark a topic <b>More</b> to see its stories earlier in your daily briefing, or <b>Less</b> to see them later. This changes order and prominence only. Whatever you choose, the briefing keeps up to three top stories and a minimum share of general news (UK, World and Business), as far as eligible stories exist that day; when there are too few, the briefing says so rather than filling the gap. A topic you mark here decides over the broader section it sits in. Nothing here is learned from what you read. Only the topic and the level are kept, on this computer.</p><ul class="stack gap16" data-topic-list>${rows.join('')}</ul><p>${anyMarked ? '<button type="button" class="toggle tap" data-reset-topics data-api="/api/preferences" data-body="{&quot;reset&quot;:true}">Reset all topics to normal</button>' : '<span class="meta-s" data-no-marks>No topic is marked. The briefing follows coverage and recency.</span>'} <a class="hl" href="/briefing/">See the briefing</a></p>`);
     }
     if (path === '/subscriptions/') {
       const rows = cfg.sources.map(s => { const on = user.subscriptions[s.id] === true; return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span>${sourceChips(s, O)}</span></div><div class="row gap16"><button type="button" class="toggle" aria-pressed="${on}" data-api="/api/subscribe" data-body="${esc(JSON.stringify({ sourceId: s.id, on: !on }))}">${on ? 'Subscribed' : 'Subscribe'}</button><button type="button" class="toggle" data-api="/api/delete-source" data-body="${esc(JSON.stringify({ sourceId: s.id }))}">Delete kept stories</button></div></li>`; });
@@ -230,9 +251,15 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   async function api(req, res, path, body, st) {
     const { cfg, user, O, S } = st;
     switch (path) {
-      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, refreshing: session.refreshing, building: session.building, lastSuccessfulRefresh: h.lastSuccessfulRefresh, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
+      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale, lastSuccessfulRefresh: h.lastSuccessfulRefresh, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
       case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
       case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
+      case '/api/preferences': return withLock(ctx, 'state', async () => {   // P4: a topic level, or a reset; nothing else is accepted
+        let next;
+        if (body.reset === true) next = emptyPreferences();
+        else { try { next = setLevel(loadUser(ctx).preferences, topics(), body.topic, body.level); } catch (e) { return deny(res, 400, e.code || 'bad-request'); } }
+        const u = loadUser(ctx); u.preferences = next; saveUser(ctx, u); invalidate(); reconcile(); return json(res, 200, { ok: true });
+      });
       case '/api/subscribe': return withLock(ctx, 'state', async () => {
         if (!S[body.sourceId] || typeof body.on !== 'boolean') return deny(res, 400, 'bad-request');
         const u = loadUser(ctx); u.subscriptions[body.sourceId] = body.on; u.epoch = (u.epoch || 0) + 1; saveUser(ctx, u); invalidate(); reconcile(); return json(res, 200, { ok: true });
@@ -287,6 +314,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       if (!['GET', 'HEAD', 'POST'].includes(req.method)) return deny(res, 405, 'method');
       const u = new URL(req.url, `http://${host}`); const path = u.pathname;
       const st = reconcile();
+      if (!st.ok && path.startsWith('/api/')) return deny(res, 503, 'configuration-unusable');
       if (!st.ok) return send(res, 503, shell(null, 'Configuration problem', `<p class="body-s">The permission configuration cannot be used (${esc(st.error)}). Nothing is shown until it is fixed; nothing from before is shown once it is.</p>`));
       if (req.method === 'POST') {
         const t = Buffer.from(String(req.headers['x-obs-token'] || '')), tk = Buffer.from(token);
@@ -300,6 +328,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         return await api(req, res, path, body, st);
       }
       if (path.startsWith('/api/')) { if (!['/api/state', '/api/bookmarks'].includes(path)) return deny(res, 404, 'not-found'); return await api(req, res, path, {}, st); }
+      if (path === '/_personal/first-run.css') return send(res, 200, FIRST_RUN_CSS, 'text/css; charset=utf-8');
+      if (path === '/_personal/first-run.js') return send(res, 200, FIRST_RUN_JS, 'text/javascript; charset=utf-8');
       if (path === '/bookmarks/') { res.writeHead(302, { ...SECURITY, Location: '/saved/' }); return res.end(); }
       if (path.startsWith('/go/')) {
         let id; try { id = decodeURIComponent(path.slice(4)); } catch { return deny(res, 400, 'bad-path'); }
@@ -313,19 +343,23 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         // page that does not exist, say so here; the read has been recorded exactly as for a real destination.
         if (isReservedHost(new URL(target).hostname)) {
           const name = (st.S[it.source] || {}).name || 'the publisher', host = new URL(target).hostname;
-          return send(res, 200, shell(st, 'Fictional destination', `<p class="body-s" role="status">This is a fictional preview. <strong>${esc(name)}</strong> is an invented publisher, so there is no article at <span class="code">${esc(host)}</span>. With a real source this link would open the publisher's own article.</p><p class="body-s">The open was recorded in your reading history, as it would be for a real story.</p><p class="row gap16"><a class="btnk" href="/history/">Reading history</a><a class="hl" href="/saved/">Saved stories</a><a class="hl" href="/">Front page</a></p>`));
+          return send(res, 200, shell(st, 'Fictional destination', `<p class="body-s" role="status">This is a fictional preview. <strong>${esc(name)}</strong> is an invented publisher, so there is no article at <span class="code">${esc(host)}</span>. With a real source this link would open the publisher's own article.</p><p class="body-s">The open was recorded in your reading history, as it would be for a real story.</p><p class="row gap16"><a class="btnk" href="/history/">Reading history</a><a class="btnl" href="/saved/">Saved stories</a><a class="btnl" href="/">Front page</a></p>`));
         }
         res.writeHead(302, { ...SECURITY, Location: target }); return res.end();
       }
-      const dyn = ['/live/', '/saved/', '/history/', '/subscriptions/', '/sources/'].includes(path) ? dynamicPage(path, st) : null;
+      const dyn = ['/live/', '/saved/', '/history/', '/subscriptions/', '/sources/', '/preferences/'].includes(path) ? dynamicPage(path, st) : null;
       if (dyn) return send(res, 200, dyn);
+      const isAsset = /\.(?!html?$)[a-z0-9]{2,5}$/i.test(path);
+      const sendFile = (file, headOnly) => { const type = TYPES[extname(file).toLowerCase()] || 'application/octet-stream', b = readFileSync(file); res.writeHead(200, { ...SECURITY, 'Content-Type': type, 'Content-Length': b.length }); res.end(headOnly ? undefined : b); };
       if (!st.generation) {
-        // a script, style or image asked for while rebuilding must not receive a web page (the browser would report a type error)
-        if (/\.(?!html?$)[a-z0-9]{2,5}$/i.test(path)) return send(res, 503, 'Updating', 'text/plain; charset=utf-8', { 'Retry-After': '3' });
+        // The layout files (no story among them) are still served, so the updating page and the other pages keep their look. Anything else asked for
+        // while rebuilding must not receive a web page (the browser would report a type error).
+        if (isAsset) { const f = safeShellFile(path); if (f.file) return sendFile(f.file, req.method === 'HEAD'); return send(res, 503, 'Updating', 'text/plain; charset=utf-8', { 'Retry-After': '3' }); }
         return send(res, 503, updatingPage(st), 'text/html; charset=utf-8', { 'Retry-After': '3' });
       }
       const r = safeFile(st.generation.id, path);
       if (r.bad) return deny(res, 400, 'bad-path');
+      if (!r.file && isAsset) { const f = safeShellFile(path); if (f.file) return sendFile(f.file, req.method === 'HEAD'); }
       if (!r.file) { const nf = safeFile(st.generation.id, '/404.html'); return send(res, 404, nf.file ? injectMeta(readFileSync(nf.file, 'utf8'), st) : '<!doctype html><title>Not found</title><p>Not found.</p>'); }
       const type = TYPES[extname(r.file).toLowerCase()] || 'application/octet-stream';
       let body = readFileSync(r.file);

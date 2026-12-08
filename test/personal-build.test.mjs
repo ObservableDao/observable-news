@@ -51,6 +51,36 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     const all = files.map(textOf).join('\n');
     assert.ok(kept.some(h => all.includes(h)), 'kept headlines are in the generated site');
     for (const t of transientTitles) assert.ok(!all.includes(t), `reading-only wording is absent from the generated site: ${t}`);
+    // the persistent application shell, cut from THIS real Astro output, is content-free (P4 follow-up verification, not a new feature)
+    {
+      const shellRoot = join(ctx.home, rel.shell), shellAll = walk(shellRoot), shellHtml = readFileSync(join(shellRoot, 'shell.html'), 'utf8');
+      const MARK = '<!--obs-main-->', asRel = f => f.slice(shellRoot.length).replace(/\\/g, '/');
+      assert.ok(shellAll.length > 1, 'a shell was captured from the real build');
+      assert.equal(shellHtml.split(MARK).length, 2, 'the page body is one marker');
+      assert.ok(!/<main[\s>]/.test(shellHtml), 'the template holds no main element, so no page content');
+      assert.ok(!/\sdata-(?:now|build|edition)=/.test(shellHtml), 'the per-build facts are blanked');
+      const layout = /\.(css|js|woff2?|svg|png|ico|webmanifest)$/i;
+      const kept2 = loadStore(ctx).items, feedAll = Object.values(feedFix).flat();
+      const needles = [...new Set([
+        ...kept2.flatMap(i => [i.headline, i.url, i.excerpt && i.excerpt.length >= 30 ? i.excerpt.slice(0, 30) : null]),
+        ...feedAll.flatMap(x => [x.title, x.link || x.url || null]),
+        ...cfg.sources.flatMap(x => [x.name, x.feeds && x.feeds[0] && x.feeds[0].url]),
+      ].filter(x => typeof x === 'string' && x.length >= 12))];
+      assert.ok(needles.length >= 10, 'the check has real headlines, addresses and publisher names to look for');
+      const names = [];
+      for (const f of shellAll) {
+        const r = asRel(f); if (r === '/shell.html') continue; names.push(r);
+        assert.ok(r.startsWith('/files/') && layout.test(r), `only layout files: ${r}`);
+        assert.ok(!/pagefind\/(index|fragment|filter|pagefind\.pf_|pagefind-entry)|\.pf_(meta|index|fragment|filter)|snapshot|\/data\//i.test(r), `no search index, fragment or data page: ${r}`);
+        const twin = join(root, r.slice('/files/'.length)); assert.ok(existsSync(twin), `a layout file of the generation: ${r}`);
+        const body = readFileSync(f); assert.ok(body.equals(readFileSync(twin)), `byte-identical to the generated layout file: ${r}`);
+        assert.ok(body.length <= 2_000_000, `within the file cap: ${r}`);
+      }
+      assert.ok(names.length <= 120 && shellAll.reduce((n, f) => n + statSync(f).size, 0) <= 12_000_000, 'within the shell caps');
+      const shellText = shellAll.map(f => readFileSync(f).toString('latin1') + '\n' + readFileSync(f).toString('utf8')).join('\n');
+      for (const n of needles) assert.ok(!shellText.includes(n), `no story, address or publisher name in the shell: ${n.slice(0, 40)}`);
+      m.shell = { files: names.length, bytes: shellAll.reduce((n, f) => n + statSync(f).size, 0), needlesChecked: needles.length, names: names.slice(0, 40) };
+    }
     // the isolated workspace
     assert.equal(seen.marker.product, 'personal'); const snap = seen.snap; assert.equal(snap.product, 'personal'); assert.match(seen.banner, /Observable Personal/);
     m.buildStepsMs = Object.fromEntries(steps.slice(0, 3));
@@ -65,10 +95,13 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     // pages through the real server
     for (const p of ['/', '/latest/', '/search/', '/uk/', '/live/', '/sources/', '/subscriptions/', '/history/', '/explore/', '/saved/']) { const r = await get(s, p); assert.equal(r.status, 200, p); assert.match(r.headers['content-security-policy'], /default-src 'self'/); }
     const home = await get(s, '/'); assert.match(home.text, /data-personal-refresh/, 'the Personal menu is in the page'); assert.match(home.text, /Observable Personal/);
-    m.pages = { home: (await get(s, '/')).bytes, latest: (await get(s, '/latest/')).bytes, live: (await get(s, '/live/')).bytes };
+    m.pages = { home: (await get(s, '/')).bytes, latest: (await get(s, '/latest/')).bytes, live: (await get(s, '/live/')).bytes, briefing: (await get(s, '/briefing/')).bytes, preferences: (await get(s, '/preferences/')).bytes };
     // compressed sizes of the same pages, as a static host would send them (the local server itself does not compress)
     m.compressed = {};
-    for (const [k, p] of [['home', '/'], ['latest', '/latest/'], ['live', '/live/']]) { const b = Buffer.from((await get(s, p)).text); m.compressed[k] = { gzip: gzipSync(b, { level: 9 }).length, brotli: brotliCompressSync(b, { params: { [zc.BROTLI_PARAM_QUALITY]: 11 } }).length }; }
+    for (const [k, p] of [['home', '/'], ['latest', '/latest/'], ['live', '/live/'], ['briefing', '/briefing/'], ['preferences', '/preferences/'], ['saved', '/saved/'], ['history', '/history/'], ['subscriptions', '/subscriptions/'], ['sources', '/sources/']]) {
+      const b = Buffer.from((await get(s, p)).text); m.compressed[k] = { gzip: gzipSync(b, { level: 9 }).length, brotli: brotliCompressSync(b, { params: { [zc.BROTLI_PARAM_QUALITY]: 11 } }).length };
+      assert.ok(m.compressed[k].gzip <= 80_000 && m.compressed[k].brotli <= 80_000, `${p} is within the 80 kB compressed page budget (gzip ${m.compressed[k].gzip}, brotli ${m.compressed[k].brotli})`);
+    }
     m.stateBytes = statSync(join(ctx.home, rel.store)).size; m.generationBytes = walk(root).reduce((n, f) => n + statSync(f).size, 0); m.generationFiles = files.length;
     // withdrawal after generation
     const keeper = loadStore(ctx).items.find(i => i.source === 'sample-local-keeper'); assert.ok(keeper);

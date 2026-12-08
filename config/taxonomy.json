@@ -227,6 +227,18 @@
         "wages",
         "hiring"
       ]
+    },
+    {
+      "section": "science",
+      "patterns": [
+        "nuclear power station",
+        "nuclear power plant",
+        "nuclear energy",
+        "nuclear reactor",
+        "small modular reactor",
+        "fusion energy",
+        "fusion power"
+      ]
     }
   ],
   "tags": [
@@ -332,6 +344,26 @@
         "ai model",
         "language model",
         "data centre"
+      ]
+    },
+    {
+      "id": "nuclear-energy",
+      "label": "Nuclear energy",
+      "topic": true,
+      "patterns": [
+        "nuclear power",
+        "nuclear energy",
+        "nuclear reactor",
+        "nuclear generation",
+        "nuclear fuel",
+        "small modular reactor",
+        "hinkley point c",
+        "sizewell c",
+        "fusion energy",
+        "fusion power"
+      ],
+      "not": [
+        "nuclear powers"
       ]
     }
   ],

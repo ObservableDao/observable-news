@@ -17,6 +17,9 @@ import { NO_SIGNALS, isoDate, reconcileStore } from './refresh.mjs';
 import { atomicWrite, readJson, loadConfig, loadStore, loadUser, rel, pathIn, withLock } from './home.mjs';
 import { decisionDigest } from './decision.mjs';
 import { applyPatches } from './patches.mjs';
+import { captureShell } from './shell.mjs';
+import { topicsOf, cleanPreferences } from '../preferences.mjs';
+import { personalSelector } from '../briefing.mjs';
 
 // What a generation was made under (see decision.mjs). Kept under the old name for callers that import it.
 export const capsDigest = decisionDigest;
@@ -48,14 +51,15 @@ export async function personalSnapshot(ctx, { now = Date.now() } = {}) {
   const stamp = ctx.stamp();
   const r = await collect({ register, state: emptyState(stamp), fetchSource: async s => transport.get(s.feeds[0].url), now, itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp });
   const taxonomy = JSON.parse(readFileSync(taxonomyPath(ctx), 'utf8'));
+  const topics = topicsOf(taxonomy), prefs = cleanPreferences(user.preferences, topics);   // P4: the person's topic levels, read through the reviewed topic list
   const library = ctx.fictionalPreview ? JSON.parse(readFileSync(libraryPath(ctx), 'utf8')) : [];
-  const snap = buildSiteSnapshot({ register, state: r.state, taxonomy, library, imageFor: () => null, now, synthetic: ctx.fictionalPreview === true, editionDates: [asOf], itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, creditRendering: false, stamp, purposes: purposesOf(cfg, asOf) });
+  const snap = buildSiteSnapshot({ register, state: r.state, taxonomy, library, imageFor: () => null, now, synthetic: ctx.fictionalPreview === true, editionDates: [asOf], itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, creditRendering: false, stamp, purposes: purposesOf(cfg, asOf), liveEdition: true, editionSelector: personalSelector({ prefs, topics, launchNames: taxonomy.launchSections, launchOfSection: id => (taxonomy.sections.find(x => x.id === id) || {}).launch || null }) });
   snap.collection = { at: new Date(now).toISOString() };
   snap.buildId = createHash('sha256').update(JSON.stringify(snap)).digest('hex').slice(0, 12);
   const problems = validateSnapshot(snap);
   if (problems.length) throw new Error(`personal snapshot rejected: ${problems.slice(0, 3).join('; ')}`);
   const groupOf = {}, leadOf = {}; for (const g of snap.groups || []) { leadOf[g.id] = g.lead; for (const id of g.items || []) groupOf[id] = g.id; }
-  return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), validUntil: validUntil(cfg, store, asOf), itemCount: store.items.filter(i => ids.has(i.source)).length, maps: { groupOf, leadOf } };
+  return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), basis: decisionDigest(cfg, user, asOf, { withPreferences: false }), validUntil: validUntil(cfg, store, asOf), itemCount: store.items.filter(i => ids.has(i.source)).length, maps: { groupOf, leadOf } };
 }
 
 // How to run npm WITHOUT a shell. On Windows npm is a .cmd file, which current Node refuses to start without `shell: true`, and `shell: true` joins the
@@ -106,7 +110,7 @@ export function currentGeneration(ctx) {
   if (!c || typeof c !== 'object' || !isGenerationId(c.id)) return c && typeof c === 'object' ? { id: null } : null;
   const dir = pathIn(ctx, `${rel.generations}/${c.id}`);
   try { const st = lstatSync(dir); if (!st.isDirectory() || st.isSymbolicLink()) return { id: null }; } catch { return { id: null }; }
-  return { id: c.id, digest: String(c.digest || ''), caps: String(c.caps || ''), validUntil: String(c.validUntil || ''), builtAt: c.builtAt || null, itemCount: Number(c.itemCount) || 0, buildId: c.buildId || null };
+  return { id: c.id, digest: String(c.digest || ''), caps: String(c.caps || ''), basis: String(c.basis || ''), validUntil: String(c.validUntil || ''), builtAt: c.builtAt || null, itemCount: Number(c.itemCount) || 0, buildId: c.buildId || null };
 }
 export const generationDir = (ctx, id) => { if (!isGenerationId(id)) throw new Error('bad generation id'); return pathIn(ctx, `${rel.generations}/${id}`); };
 export function readMaps(ctx, id) { try { return isGenerationId(id) ? readJson(ctx, `build/maps/${id}.json`, null) : null; } catch { return null; } }
@@ -148,7 +152,7 @@ export async function buildGeneration(ctx, { now = Date.now(), clock = () => Dat
   return withLock(ctx, 'build', async () => {
     try {
       reconcileStore(ctx, now);   // current permissions first: nothing disallowed can reach the new generation
-      const { snap, digest, decision, validUntil: until, itemCount, maps } = await personalSnapshot(ctx, { now });
+      const { snap, digest, decision, basis, validUntil: until, itemCount, maps } = await personalSnapshot(ctx, { now });
       const ws = prepareBuildWorkspace(ctx, { snapshot: snap });
       const patched = applyPatches(ws.dir);
       await ensureDependencies(ws.dir, runner);
@@ -164,13 +168,14 @@ export async function buildGeneration(ctx, { now = Date.now(), clock = () => Dat
         let still = false;
         try { still = decisionDigest(loadConfig(ctx), loadUser(ctx), asOf) === decision && asOf < until; } catch { still = false; }
         if (!still) { rmSync(tmp, { recursive: true, force: true }); return { superseded: true }; }
+        let shellFiles = 0; try { shellFiles = captureShell(ctx, tmp); } catch { shellFiles = 0; }   // the layout, apart from any story (see shell.mjs); a failure leaves the stored shell as it was
         renameSync(tmp, final);
         atomicWrite(ctx, `build/maps/${id}.json`, maps);
-        atomicWrite(ctx, rel.current, { id, digest, caps: decision, validUntil: until, builtAt: new Date(now).toISOString(), buildId: snap.buildId, itemCount, treeHash: ws.treeHash });
+        atomicWrite(ctx, rel.current, { id, digest, caps: decision, basis, validUntil: until, builtAt: new Date(now).toISOString(), buildId: snap.buildId, itemCount, treeHash: ws.treeHash });
         // Only now does the old material go: an old generation is never reachable once the pointer has moved.
         for (const g of listGenerations(ctx)) if (g !== id) { rmSync(ctx.resolveWrite(join(gens, g)), { recursive: true, force: true }); rmSync(ctx.resolveWrite(pathIn(ctx, `build/maps/${g}.json`)), { force: true }); }
         for (const g of readdirSync(gens).filter(n => n.endsWith('.tmp'))) rmSync(join(gens, g), { recursive: true, force: true });
-        return { id, digest, buildId: snap.buildId, itemCount, treeHash: ws.treeHash, patched: patched.length };
+        return { id, digest, buildId: snap.buildId, itemCount, treeHash: ws.treeHash, patched: patched.length, shellFiles };
       });
     } finally {
       for (const g of existsSync(pathIn(ctx, rel.generations)) ? readdirSync(pathIn(ctx, rel.generations)).filter(n => n.endsWith('.tmp')) : []) rmSync(join(pathIn(ctx, rel.generations), g), { recursive: true, force: true });

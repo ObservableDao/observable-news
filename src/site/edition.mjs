@@ -20,8 +20,9 @@ export function editionWindow(date) {
 // groups: described groups; items: Map id -> item; sources: Map id -> source;
 // launchOf(group) -> launch section id; ledYesterday: Set of group ids that led
 // yesterday's edition with no new items since.
-export function buildEdition({ date, builtAt, groups, items, sources, launchOf, ledYesterday = new Set(), consulted }) {
-  const { from, to } = editionWindow(date);
+// The candidate groups for an edition, scored by the shared rule (Public and Personal use the same scoring; only the selection differs).
+export function editionCandidates({ date, groups, items, sources, launchOf, ledYesterday = new Set(), window = null }) {
+  const { from, to } = window || editionWindow(date);
   const inWindow = it => { const t = Date.parse(it.at); return t >= from && t <= to; };
   const src = it => sources.get(it.src);
   const candidates = [];
@@ -40,6 +41,14 @@ export function buildEdition({ date, builtAt, groups, items, sources, launchOf, 
     candidates.push({ g, its, lead, launch, owners: owners.size, independentLead: src(lead).sourceType === 'independent-news', s });
   }
   candidates.sort((a, b) => (b.s - a.s) || (stableHash(`${date}:${a.g.id}`) - stableHash(`${date}:${b.g.id}`)));
+  return { candidates, from, to, src, inWindow };
+}
+
+// groups: described groups; items: Map id -> item; sources: Map id -> source;
+// launchOf(group) -> launch section id; ledYesterday: Set of group ids that led
+// yesterday's edition with no new items since.
+export function buildEdition({ date, builtAt, groups, items, sources, launchOf, ledYesterday = new Set(), consulted }) {
+  const { candidates, from, to, src, inWindow } = editionCandidates({ date, groups, items, sources, launchOf, ledYesterday });
 
   // Greedy pick with section quotas, the publisher-lead cap and the 12-item cap.
   const picked = [], perSection = {}, perPublisher = {};

@@ -1,0 +1,930 @@
+{
+ "home|desktop|light": {
+  "h1": "Sample: Fictional frigate completes sea trials off the Northern Isles",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "44px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   292,
+   1356,
+   2324
+  ],
+  "h1Box": [
+   124,
+   359,
+   718,
+   92
+  ],
+  "over": 0,
+  "buttons": 31,
+  "links": 131
+ },
+ "briefing|desktop|light": {
+  "h1": "The Daily Briefing",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   1466
+  ],
+  "h1Box": [
+   124,
+   368,
+   434,
+   57
+  ],
+  "over": 0,
+  "buttons": 14,
+  "links": 108
+ },
+ "saved|desktop|light": {
+  "h1": "Saved stories",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   291
+  ],
+  "h1Box": [
+   124,
+   313,
+   297,
+   57
+  ],
+  "over": 0,
+  "buttons": 8,
+  "links": 89
+ },
+ "subscriptions|desktop|light": {
+  "h1": "Subscriptions",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   1952
+  ],
+  "h1Box": [
+   124,
+   313,
+   321,
+   57
+  ],
+  "over": 0,
+  "buttons": 30,
+  "links": 88
+ },
+ "topics|desktop|light": {
+  "h1": "Your topics",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   865
+  ],
+  "h1Box": [
+   124,
+   313,
+   266,
+   57
+  ],
+  "over": 0,
+  "buttons": 29,
+  "links": 89
+ },
+ "sources|desktop|light": {
+  "h1": "Sources and health",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   1279
+  ],
+  "h1Box": [
+   124,
+   313,
+   437,
+   57
+  ],
+  "over": 0,
+  "buttons": 8,
+  "links": 88
+ },
+ "history|desktop|light": {
+  "h1": "Reading history",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   452
+  ],
+  "h1Box": [
+   124,
+   313,
+   371,
+   57
+  ],
+  "over": 0,
+  "buttons": 9,
+  "links": 88
+ },
+ "reading-now|desktop|light": {
+  "h1": "Reading now",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   959
+  ],
+  "h1Box": [
+   124,
+   313,
+   307,
+   57
+  ],
+  "over": 0,
+  "buttons": 17,
+  "links": 97
+ },
+ "home|desktop|dark": {
+  "h1": "Sample: Fictional frigate completes sea trials off the Northern Isles",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "44px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   292,
+   1356,
+   2324
+  ],
+  "h1Box": [
+   124,
+   359,
+   718,
+   92
+  ],
+  "over": 0,
+  "buttons": 31,
+  "links": 131
+ },
+ "briefing|desktop|dark": {
+  "h1": "The Daily Briefing",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   1466
+  ],
+  "h1Box": [
+   124,
+   368,
+   434,
+   57
+  ],
+  "over": 0,
+  "buttons": 14,
+  "links": 108
+ },
+ "saved|desktop|dark": {
+  "h1": "Saved stories",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   291
+  ],
+  "h1Box": [
+   124,
+   313,
+   297,
+   57
+  ],
+  "over": 0,
+  "buttons": 8,
+  "links": 89
+ },
+ "subscriptions|desktop|dark": {
+  "h1": "Subscriptions",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   1952
+  ],
+  "h1Box": [
+   124,
+   313,
+   321,
+   57
+  ],
+  "over": 0,
+  "buttons": 30,
+  "links": 88
+ },
+ "topics|desktop|dark": {
+  "h1": "Your topics",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   865
+  ],
+  "h1Box": [
+   124,
+   313,
+   266,
+   57
+  ],
+  "over": 0,
+  "buttons": 29,
+  "links": 89
+ },
+ "sources|desktop|dark": {
+  "h1": "Sources and health",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   1279
+  ],
+  "h1Box": [
+   124,
+   313,
+   437,
+   57
+  ],
+  "over": 0,
+  "buttons": 8,
+  "links": 88
+ },
+ "history|desktop|dark": {
+  "h1": "Reading history",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   523
+  ],
+  "h1Box": [
+   124,
+   313,
+   371,
+   57
+  ],
+  "over": 0,
+  "buttons": 9,
+  "links": 88
+ },
+ "reading-now|desktop|dark": {
+  "h1": "Reading now",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "56px",
+  "banner": [
+   84,
+   0,
+   1356,
+   57
+  ],
+  "main": [
+   84,
+   245,
+   1356,
+   959
+  ],
+  "h1Box": [
+   124,
+   313,
+   307,
+   57
+  ],
+  "over": 0,
+  "buttons": 17,
+  "links": 97
+ },
+ "home|phone|light": {
+  "h1": "Sample: Fictional frigate completes sea trials off the Northern Isles",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "36px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   452,
+   390,
+   4219
+  ],
+  "h1Box": [
+   16,
+   487,
+   358,
+   150
+  ],
+  "over": 0,
+  "buttons": 31,
+  "links": 131
+ },
+ "briefing|phone|light": {
+  "h1": "The Daily Briefing",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   3109
+  ],
+  "h1Box": [
+   16,
+   457,
+   358,
+   39
+  ],
+  "over": 0,
+  "buttons": 14,
+  "links": 108
+ },
+ "saved|phone|light": {
+  "h1": "Saved stories",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   222
+  ],
+  "h1Box": [
+   16,
+   455,
+   201,
+   39
+  ],
+  "over": 0,
+  "buttons": 8,
+  "links": 89
+ },
+ "subscriptions|phone|light": {
+  "h1": "Subscriptions",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   2409
+  ],
+  "h1Box": [
+   16,
+   455,
+   218,
+   39
+  ],
+  "over": 0,
+  "buttons": 30,
+  "links": 88
+ },
+ "topics|phone|light": {
+  "h1": "Your topics",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   1421
+  ],
+  "h1Box": [
+   16,
+   455,
+   180,
+   39
+  ],
+  "over": 0,
+  "buttons": 29,
+  "links": 89
+ },
+ "sources|phone|light": {
+  "h1": "Sources and health",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   1683
+  ],
+  "h1Box": [
+   16,
+   455,
+   297,
+   39
+  ],
+  "over": 0,
+  "buttons": 8,
+  "links": 88
+ },
+ "history|phone|light": {
+  "h1": "Reading history",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   615
+  ],
+  "h1Box": [
+   16,
+   455,
+   252,
+   39
+  ],
+  "over": 0,
+  "buttons": 9,
+  "links": 88
+ },
+ "reading-now|phone|light": {
+  "h1": "Reading now",
+  "styled": true,
+  "bodyBg": "rgb(250, 248, 244)",
+  "bodyColor": "rgb(18, 20, 24)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   1857
+  ],
+  "h1Box": [
+   16,
+   455,
+   208,
+   39
+  ],
+  "over": 0,
+  "buttons": 17,
+  "links": 97
+ },
+ "home|phone|dark": {
+  "h1": "Sample: Fictional frigate completes sea trials off the Northern Isles",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "36px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   452,
+   390,
+   4219
+  ],
+  "h1Box": [
+   16,
+   487,
+   358,
+   150
+  ],
+  "over": 0,
+  "buttons": 31,
+  "links": 131
+ },
+ "briefing|phone|dark": {
+  "h1": "The Daily Briefing",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   3109
+  ],
+  "h1Box": [
+   16,
+   457,
+   358,
+   39
+  ],
+  "over": 0,
+  "buttons": 14,
+  "links": 108
+ },
+ "saved|phone|dark": {
+  "h1": "Saved stories",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   222
+  ],
+  "h1Box": [
+   16,
+   455,
+   201,
+   39
+  ],
+  "over": 0,
+  "buttons": 8,
+  "links": 89
+ },
+ "subscriptions|phone|dark": {
+  "h1": "Subscriptions",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   2409
+  ],
+  "h1Box": [
+   16,
+   455,
+   218,
+   39
+  ],
+  "over": 0,
+  "buttons": 30,
+  "links": 88
+ },
+ "topics|phone|dark": {
+  "h1": "Your topics",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   1421
+  ],
+  "h1Box": [
+   16,
+   455,
+   180,
+   39
+  ],
+  "over": 0,
+  "buttons": 29,
+  "links": 89
+ },
+ "sources|phone|dark": {
+  "h1": "Sources and health",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   1683
+  ],
+  "h1Box": [
+   16,
+   455,
+   297,
+   39
+  ],
+  "over": 0,
+  "buttons": 8,
+  "links": 88
+ },
+ "history|phone|dark": {
+  "h1": "Reading history",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   615
+  ],
+  "h1Box": [
+   16,
+   455,
+   252,
+   39
+  ],
+  "over": 0,
+  "buttons": 9,
+  "links": 88
+ },
+ "reading-now|phone|dark": {
+  "h1": "Reading now",
+  "styled": true,
+  "bodyBg": "rgb(17, 19, 23)",
+  "bodyColor": "rgb(238, 234, 226)",
+  "h1Font": "\"Crimson Text\"",
+  "h1Size": "38px",
+  "banner": [
+   0,
+   0,
+   390,
+   201
+  ],
+  "main": [
+   0,
+   387,
+   390,
+   1857
+  ],
+  "h1Box": [
+   16,
+   455,
+   208,
+   39
+  ],
+  "over": 0,
+  "buttons": 17,
+  "links": 97
+ }
+}
