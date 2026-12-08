@@ -353,7 +353,11 @@ test('R16 the briefing card says what each product does: Public wording stays fo
   assert.equal(home.split(PUBLIC).length - 1, 2, 'the Public page keeps its own wording in the rail card and in the briefing section');
   const patch = PATCHES.filter(p => p[0] === 'src/pages/index.astro' && p[1].includes(PUBLIC));
   assert.equal(patch.length, 2, 'Personal replaces the sentence in both places in its own copy');
-  for (const p of patch) assert.equal(home.split(p[1]).length - 1, 1, 'each anchor occurs exactly once in the page');
+  // applied in order, as applyPatches does: each anchor must occur exactly once in the page as it stands then, and no anchor may span a line (CRLF checkouts)
+  let page = home;
+  for (const p of patch) { assert.ok(!/[\r\n]/.test(p[1]), 'an anchor is one line'); assert.equal(page.split(p[1]).length - 1, 1, `anchor occurs once: ${p[1].slice(-40)}`); page = page.replace(p[1], () => p[2]); }
+  assert.ok(PATCHES.every(p => !/[\r\n]/.test(p[1])), 'no patch anchor in the whole list spans a line (a Windows checkout has CRLF line endings)');
+  assert.ok(!page.includes(PUBLIC), 'no Public wording is left in the Personal copy'); assert.equal(page.split(patch[0][2].replace('</span></div>', '')).length - 1, 2, 'the Personal wording stands in both places');
   const text = patch.map(p => p[2]).join('\n');
   assert.ok(/when you refresh/i.test(text) && /your own sources and topics/i.test(text) && /not?hing is collected in the background/i.test(text), 'the Personal wording says it is built on refresh, from the person\'s own sources and topics, with no background collection');
   assert.ok(!/each morning|every reader|automatically|scheduled/i.test(text), 'the Personal wording has no schedule, no "automatically" and no "same for every reader"');
