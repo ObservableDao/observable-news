@@ -468,7 +468,7 @@ test('P3-21 the page script keeps saved stories out of browser storage and sends
   assert.ok(JSON.parse(st.getItem('obs.saved')).g2.href.startsWith('/go/'), 'the saved link goes through this computer, not straight to the publisher');
   st.setItem('obs.saved', JSON.stringify({})); assert.deepEqual(calls.slice(1).map(c => c.body).sort((a, b) => a.key < b.key ? -1 : 1), [{ key: 'g1', remove: true }, { key: 'g2', remove: true }]);
   assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(PERSONAL_JS.replace(/\/\*[\s\S]*?\*\//, '')), 'the script touches no browser storage directly');
-  assert.match(PERSONAL_CSS, /\.g-lead2:not\(:has\(>:nth-child\(2\)\)\)/, 'the lead story uses the full width when there is no second column');
+  assert.doesNotMatch(PERSONAL_CSS, /g-lead2/, 'the lead layout belongs to the shared homepage (refined direction C), so Personal carries no lead-width patch of its own');
 });
 
 test('P3-22 the Personal copy of the site gets the Personal banner, no Public contact or removal links, and the patches are in place before site.js', async () => {
