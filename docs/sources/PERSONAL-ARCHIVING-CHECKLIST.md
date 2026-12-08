@@ -51,3 +51,8 @@ No Public archive exists for RUSI, BBC, The Guardian, EASA, ESA, NASA text, Dstl
 ## 5. After archiving (not part of this checklist)
 
 Each archive supports only the purposes its clauses cover. The next steps, each needing Dream's decision, would be: assess each purpose per source (basis, clause, scope limits such as a retention limit for `store` and a character limit for `excerpt`), write a Personal configuration, and only then consider real collection. None is started.
+
+
+## Archived so far (8 December 2026)
+
+Archived by the owner as manual captures, hashes independently verified: ONS terms and fair use policy; BBC Terms of Use; Guardian Open Licence; EASA copyright and RSS pages; RUSI RSS terms; Mongabay site terms; ESA terms (`PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md`). Originals are kept in private evidence storage only. **Still to archive:** OGL v3 text; BBC RSS page (`bbc.co.uk/news/10628494`) and metadata-licence page; EASA `robots.txt`; the page address for every capture; ESA image terms. **Do not capture again:** the Mongabay Creative Commons page (already archived 28 November 2026). Record the page address with each capture, because print-to-PDF files do not carry one.

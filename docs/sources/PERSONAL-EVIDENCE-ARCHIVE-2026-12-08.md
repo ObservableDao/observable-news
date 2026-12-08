@@ -1,0 +1,52 @@
+# Observable Personal: source evidence archive record (8 December 2026)
+
+**Status: layer B (recorded evidence) for nine publisher documents.** This is a record of what was archived, how it was checked and where the originals are kept. It is not a permission, it activates nothing, and it changes no source configuration. The readings that rest on these documents are in `PERSONAL-SOURCE-FINDINGS-2026-12-08.md`, and the proposals in `PERSONAL-P5B-SOURCE-PROPOSALS.md`.
+
+## 1. How the archive was made
+
+Each page was saved as a PDF on 8 December 2026 with a Chromium browser's print-to-PDF function (every file's producer field reads Skia/PDF, and its title field carries the page title; creation times run from 22:42:38 to 22:51:30 UTC) and sent the nine files as one zip. Nothing was requested from any publisher by this project's software, no feed was probed, no one was contacted, and no automated archiving was used. The archive is therefore a manual capture by the project owner (method M in `PERSONAL-ARCHIVING-CHECKLIST.md`).
+
+## 2. Independent verification
+
+The nine files were hashed again from the received zip with `sha256sum`, and each hash was compared with the owner's `SHA256-Manifest.csv`. All nine match. Page counts and creation times were read with `pdfinfo`, and the text was extracted with `pdftotext` for reading. The extracted text is a working aid only; the PDF is the evidence.
+
+| File | Publisher document | Pages | PDF created (UTC) | Bytes | SHA-256 |
+|---|---|---|---|---|---|
+| `ONS-Terms-and-Conditions.pdf` | ONS terms and conditions (page shows "Last updated 8 May 2026") | 7 | 8 Dec 22:42:38 | 96158 | `ba6d0205b653e9b5ab2ecee6b73bcecc59ef1f009c5a402d1359187c3cd3c4ad` |
+| `ONS-Fair-Use-Policy.pdf` | ONS fair use policy (page shows "Last updated 30 April 2026") | 3 | 8 Dec 22:43:47 | 52449 | `d447ebe4b1d8aa354a42b23e06ba112dec62a464f9a4a7a8a6fdd6339d3d7c06` |
+| `BBC-Terms-of-Use.pdf` | BBC Terms of Use (page shows "Page updated: 19 September 2022", version 1.8) | 19 | 8 Dec 22:45:54 | 311307 | `98708dd9aa757298904e23bd181cb9690400249642089b31bcd34358f62fc6af` |
+| `Guardian-Open-Licence.pdf` | Guardian "Open Licence Terms" (page dated 1 Nov 2022) | 2 | 8 Dec 22:46:37 | 42863 | `7a26736746379c099b08e47b09c40c9c0f339dd3772c43b991798c663df2d5f7` |
+| `EASA-Copyright.pdf` | EASA "Copyright, Disclaimer and Confidentiality" (page footer 2026) | 5 | 8 Dec 22:46:54 | 125361 | `b5ca9e3625362fdf75f0aefdf36348339b0c549957d294db05a7c9ef0380cb1b` |
+| `EASA-RSS.pdf` | EASA "RSS - Machine-readable format" | 6 | 8 Dec 22:47:13 | 188742 | `f4a27ce78756ff2a9095bf680717cfa6b9bbc254944b86a2bb37955afce385c7` |
+| `RUSI-RSS-Terms.pdf` | RUSI "RSS Feeds" page with its terms and conditions | 3 | 8 Dec 22:48:17 | 131267 | `6144196e7414119972657599c59905efc3da160cd844dd9a3bb3480cf168413a` |
+| `Mongabay-Site-Terms.pdf` | Mongabay.com Terms of Service | 11 | 8 Dec 22:50:02 | 304379 | `09c6567cf02318ae3b1916b044360974e53bf3a94e757efd5af255d59cddb9d8` |
+| `ESA-Terms-and-Conditions.pdf` | ESA website terms and conditions | 7 | 8 Dec 22:51:30 | 261154 | `47f31bdf56c2c3bfba6497edf6f8601c51774b0f12baf705718beda8657ae84f` |
+
+Total: 63 pages. One correction to the covering note: it gives the creation window as 22:42 to 22:52; the actual range is 22:42:38 to 22:51:30.
+
+## 3. What the capture does not show
+
+* **The PDFs carry the page title and a creation time, but no page address.** The title and the visible text identify each document; the exact address the owner captured it from is not in the file. The path-free manifest should record each address when the originals are filed (section 4).
+* **Mongabay's capture contains a browser notice reading "you're currently offline"** (a service-worker message printed with the page). It does not change the terms text, which is complete in the capture, but the page was evidently rendered from the browser's own copy. Recorded as a capture artefact, not as an error.
+* **The ONS bot guidance (`developer.ons.gov.uk/bots/`) could not be captured.** The archive set does not include it (an earlier reading recorded the page as unavailable); it remains a layer A reading only (`PERSONAL-ONS-BOTS-READING-2026-12-06.md`). Automated collection from ONS therefore stays pending. This project has not repeated the request.
+* **The manifest supplied with the zip contains the owner's personal filesystem paths.** It must not be committed. A path-free manifest (file name, size, pages, SHA-256) is kept in the private desk repository instead.
+
+## 4. Where the originals live
+
+* **Private evidence storage only.** The nine PDFs, a path-free manifest and a `SHA256SUMS` file go to the private desk repository (`ObservableDao/observable-news-desk`, under `evidence/manual-archives/2026-12-08-source-evidence/`), on a branch and pull request for the owner to merge. They are not copied into this public repository.
+* **This public repository holds only this record.** It lists file names, hashes, page counts and creation times, and paraphrases the publishers' conditions in the findings document with at most one short quotation per source. It contains no publisher document and no personal path.
+* The archiving checklist is updated so that an archive entry for each of these sources can point to the hash above.
+
+## 5. Evidence still to be archived
+
+| Item | Why it matters | State |
+|---|---|---|
+| Open Government Licence v3 text (`nationalarchives.gov.uk/doc/open-government-licence/version/3/`) | ONS content is licensed under it, and every statement about ONS scope depends on it. A partial desk reading exists in the private repository; the licence itself is not archived. | to archive |
+| ONS bot guidance (`developer.ons.gov.uk/bots/`) | The fair use policy requires adherence to it. | not in the archive; layer A reading only |
+| BBC RSS page (`bbc.co.uk/news/10628494`) and the BBC metadata-licence page | The Terms of Use send readers to both for the actual feed conditions. | to archive |
+| EASA `robots.txt` and any bot or automated-access policy | Neither supplied page mentions one. | to archive or to read at first permitted run |
+| RUSI feed addresses ("Latest publications", "Latest Commentary") | The capture shows the channel names but not their addresses. | to record from the live page links |
+| EASA feed addresses | The RSS page gives site-relative paths; the absolute form is an inference. | to confirm from the live page links |
+| ESA images and videos terms | The ESA terms send image use to a separate page. | to archive if images ever matter (V1 fetches none) |
+| Guardian feed or syndication terms | The open licence page says nothing about feeds. | to find and archive |
+| Mongabay feed or syndication terms | The terms mention an RSS link in the footer only. The existing Public archive of the Creative Commons page (28 November 2026) is a different document; do not capture it again. | to find if wanted |

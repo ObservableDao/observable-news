@@ -47,6 +47,12 @@ These are the rules the fetcher is designed to follow. They are design commitmen
 
 No email address is listed here because none has been created, and none will be invented.
 
+## Reporting a problem
+
+If the fetcher causes a problem for your site, or you want it to stop, change how it behaves or answer a question, open an issue on the project's public repository at `https://github.com/ObservableDao/observable-news/issues`. Say which site and which feed address is affected, and what you would like to happen. Nothing in your report needs to include personal information, and the project will not ask for any beyond what you choose to give. Reports are taken as requests to stop that source first and investigate afterwards.
+
+**To confirm before this page takes effect (the owner's decision, not assumed here):** that this Issues page exists and accepts reports from people who need to use it; that someone monitors it and will act promptly; and that it meets each publisher's own requirement for a contact. No email address, form or other contact route has been created, and none is invented.
+
 ## Changes
 
 This page will record the date and the content of any change to how the fetcher behaves. **To confirm:** how the project will keep it accurate.

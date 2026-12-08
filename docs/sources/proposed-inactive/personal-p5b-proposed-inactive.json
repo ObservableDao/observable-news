@@ -1,0 +1,64 @@
+{
+  "product": "personal",
+  "kind": "proposed-inactive-configuration",
+  "version": 1,
+  "fictional": false,
+  "note": "PROPOSAL ONLY. Not loaded by any code, not a permission, activates nothing. Real evidence: archived PDFs of 8 December 2026 (hashes in PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md).",
+  "publicRecords": [],
+  "sources": [
+    {
+      "id": "easa-newsroom",
+      "name": "EASA newsroom (news and press releases)",
+      "permissions": {
+        "read-display": {"status": "confirmed", "basis": "public-licence-terms", "clause": "Copyright page: reproduction authorised provided the source is acknowledged, save where otherwise stated.", "reviewedAt": "2026-12-08"},
+        "fetch": {"status": "pending", "basis": "none", "clause": "RSS page invites subscription in news-reader software; no bot policy in the archive; robots.txt not read. Proposed confirmed once Dream accepts the interpretation and robots.txt is read."},
+        "transient": {"status": "pending", "basis": "none", "clause": "Needed only for categorise, group and analyse, which are not addressed."},
+        "store": {"status": "confirmed", "basis": "public-licence-terms", "clause": "Copyright page: reproduction authorised provided the source is acknowledged, save where otherwise stated.", "reviewedAt": "2026-12-08"},
+        "excerpt": {"status": "confirmed", "basis": "public-licence-terms", "clause": "Copyright page: reproduction authorised provided the source is acknowledged, save where otherwise stated.", "reviewedAt": "2026-12-08"},
+        "categorise": {"status": "pending", "basis": "none", "clause": ""},
+        "group": {"status": "pending", "basis": "none", "clause": ""},
+        "analyse": {"status": "pending", "basis": "none", "clause": ""},
+        "images": {"status": "pending", "basis": "none", "clause": "Multimedia may need prior permission; V1 fetches no images."}
+      },
+      "scope": {
+        "feedUrls": ["https://www.easa.europa.eu/newsroom-and-events/news/feed.xml", "https://www.easa.europa.eu/newsroom-and-events/press-releases/feed.xml"],
+        "linkHosts": ["www.easa.europa.eu"],
+        "minRefreshMinutes": 60,
+        "maxRetentionDays": 14,
+        "maxExcerptChars": 240,
+        "attribution": ["Source: European Union Aviation Safety Agency (EASA)"],
+        "conditions": ["Acknowledge EASA as the source at each use.", "Honour any item that states otherwise."]
+      },
+      "evidence": {
+        "termsArchive": {"status": "pending", "note": "Archived 8 December 2026: EASA-Copyright.pdf sha256 b5ca9e36...cb1b and EASA-RSS.pdf sha256 f4a27ce7...85c7. Set status archived with the page address and date once the owner records them."},
+        "writtenPermission": {"status": "not-requested"}
+      }
+    },
+    {
+      "id": "rusi-rss",
+      "name": "RUSI (Latest publications, Latest Commentary)",
+      "permissions": {
+        "read-display": {"status": "confirmed", "basis": "published-guidelines", "clause": "RSS terms: non-commercial use, headline and link displayed immediately, attribution to RUSI.", "reviewedAt": "2026-12-08"},
+        "fetch": {"status": "pending", "basis": "none", "clause": "RSS page describes readers retrieving updates automatically as normal; no stated limit. Proposed confirmed once Dream accepts the interpretation."},
+        "transient": {"status": "pending", "basis": "none", "clause": ""},
+        "store": {"status": "pending", "basis": "none", "clause": "Not addressed; use limited to headline and link display."},
+        "excerpt": {"status": "pending", "basis": "none", "clause": "Description not granted."},
+        "categorise": {"status": "pending", "basis": "none", "clause": ""},
+        "group": {"status": "pending", "basis": "none", "clause": ""},
+        "analyse": {"status": "pending", "basis": "none", "clause": ""},
+        "images": {"status": "pending", "basis": "none", "clause": ""}
+      },
+      "scope": {
+        "feedUrls": [],
+        "linkHosts": ["www.rusi.org"],
+        "minRefreshMinutes": 60,
+        "attribution": ["Source: Royal United Services Institute (RUSI)"],
+        "conditions": ["Non-commercial use only.", "Headline and a working link to RUSI.org displayed immediately.", "Stop at once on request."]
+      },
+      "evidence": {
+        "termsArchive": {"status": "pending", "note": "Archived 8 December 2026: RUSI-RSS-Terms.pdf sha256 6144196e...413a. Feed addresses are not in the capture; record them from the live page links."},
+        "writtenPermission": {"status": "not-requested"}
+      }
+    }
+  ]
+}

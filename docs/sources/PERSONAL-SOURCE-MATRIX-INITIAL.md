@@ -61,3 +61,8 @@ These follow from the engine's rules (`PERSONAL-TERMS-RESEARCH-2026-12-06.md` se
 3. Assess `transient` and `store` (with a retention limit) per source; none is evidenced anywhere.
 4. Read the BBC and Guardian terms by hand; read the held RAF and AAIB pages once approved.
 5. Only then: a Personal configuration, written per purpose with a basis and a clause, and Dream's separate decision on any real collection.
+
+
+## Update, 8 December 2026
+
+Nine publisher documents were archived (hashes verified) and read: ONS terms and fair use policy, BBC, Guardian, EASA copyright and RSS pages, RUSI RSS terms, Mongabay site terms and ESA terms. The per-purpose readings supersede the "not read" cells above for those sources, in `PERSONAL-SOURCE-FINDINGS-2026-12-08.md` (direct evidence marked apart from interpretation); the archive record is `PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md`, and the P5B proposals are in `PERSONAL-P5B-SOURCE-PROPOSALS.md`. The earlier rows are kept as written for history.

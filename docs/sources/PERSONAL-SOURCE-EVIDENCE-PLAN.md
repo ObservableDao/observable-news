@@ -62,3 +62,5 @@ A first Personal starter set, if a real-collection approval is later given, coul
 ## 6. What this plan does not do
 
 It does not authorise any feed fetch, probe, archive, hash, correspondence, account or collection; it does not release the Global Voices hold, restore NASA text rights, enable GOV.UK profiles, or contact any publisher or the MOD; and it does not state that any source is lawful to use. Each of those stays a separate decision, and the first step of any acquisition is Dream's approval of a named source.
+
+Update, 8 December 2026: nine documents are archived and read; see `PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md` for what remains. ONS automated collection stays pending.
