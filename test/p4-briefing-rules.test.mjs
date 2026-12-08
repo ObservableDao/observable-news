@@ -344,3 +344,18 @@ test('R14 the sweep is deterministic and independent of input order; preferences
     for (const l of GENERAL_LAUNCHES) assert.equal(a.items.some(e => e.launch === l), none.items.some(e => e.launch === l), `${l}: the section guarantee does not depend on preferences`);
   }
 });
+
+// ---- PR #49: the home page's briefing card never describes Personal as a scheduled, identical-for-everyone briefing ----
+test('R16 the briefing card says what each product does: Public wording stays for Public, Personal says refresh, own topics, no background collection', async () => {
+  const { readFileSync } = await import('node:fs');
+  const home = readFileSync(new URL('../site/src/pages/index.astro', import.meta.url), 'utf8');
+  const PUBLIC = 'Selected automatically each morning, the same for every reader.';
+  assert.equal(home.split(PUBLIC).length - 1, 2, 'the Public page keeps its own wording in the rail card and in the briefing section');
+  const patch = PATCHES.filter(p => p[0] === 'src/pages/index.astro' && p[1].includes(PUBLIC));
+  assert.equal(patch.length, 2, 'Personal replaces the sentence in both places in its own copy');
+  for (const p of patch) assert.equal(home.split(p[1]).length - 1, 1, 'each anchor occurs exactly once in the page');
+  const text = patch.map(p => p[2]).join('\n');
+  assert.ok(/when you refresh/i.test(text) && /your own sources and topics/i.test(text) && /not?hing is collected in the background/i.test(text), 'the Personal wording says it is built on refresh, from the person\'s own sources and topics, with no background collection');
+  assert.ok(!/each morning|every reader|automatically|scheduled/i.test(text), 'the Personal wording has no schedule, no "automatically" and no "same for every reader"');
+  assert.equal(home.split('shortNote &&').length - 1, 1, 'the shortfall note under the card is still rendered from the edition\'s own shortfalls');
+});

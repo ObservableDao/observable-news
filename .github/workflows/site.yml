@@ -117,7 +117,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Build each homepage variant and check it
         env:
-          LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'home-default-|home-sparse-' || '' }}
+          LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'home-' || '' }}
         run: |
           rc=0
           for v in default no-imagery no-bigger-picture sparse; do
