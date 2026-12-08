@@ -35,7 +35,7 @@ export function reconcileStore(ctx, now = Date.now()) {
 }
 
 // `force` asks for an update now; it can never override a source's minimum retrieval interval (a mandatory publisher condition).
-export async function refresh(ctx, { transport, now = Date.now() } = {}) {
+export async function refresh(ctx, { transport, now = Date.now(), only = null } = {}) {   // `only`: a Set of source ids, so a run can be limited to the sources of an approved plan
   if (!transport || typeof transport.get !== 'function') throw new Error('refresh needs an injected transport (P3 allows only fictional fixtures)');
   return withLock(ctx, 'refresh', async () => {
     // Phase 1: decide from the current configuration, fetch and collect. Nothing is written. The decisions used are remembered as a digest.
@@ -43,7 +43,7 @@ export async function refresh(ctx, { transport, now = Date.now() } = {}) {
     const D0 = decisionDigest(cfg, user, asOf);
     const O = opts(cfg, asOf), S = byId(cfg);
     const result = { at: new Date(now).toISOString(), sources: {}, transient: [] };
-    const subscribed = cfg.sources.filter(s => user.subscriptions[s.id] === true);
+    const subscribed = cfg.sources.filter(s => user.subscriptions[s.id] === true && (!only || only.has(s.id)));
     const canFetch = new Set();
     for (const s of subscribed) {
       const st = featureStatus(s, 'auto-refresh', O);

@@ -11,13 +11,14 @@ import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
 import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, realRunner } from './build.mjs';
 import { decisionDigest } from './decision.mjs';
-import { readShellTemplate, shellFilesDir, MAIN_MARK } from './shell.mjs';
+import { readShellTemplate, shellFilesDir, verifyStoredShell, MAIN_MARK } from './shell.mjs';
 import { FIRST_RUN_JS } from './patches.mjs';
 import { opts } from './register.mjs';
 import { capabilities, featureStatus, viewItem } from '../permissions.mjs';
 import { bookmark, deleteSource, hostOk } from '../retention.mjs';
 import { topicsOf, cleanPreferences, setLevel, emptyPreferences, levelOf, LEVELS } from '../preferences.mjs';
 import { refuseUnsafeForm, canonicalPath, isInside, hasLinkBelow } from '../../product/paths.mjs';
+import { clearValidators } from './fetch-state.mjs';
 
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const SECURITY = {
@@ -35,6 +36,7 @@ const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
 export const isReservedHost = h => /\.(example|invalid|test)$/i.test(String(h || ''));
 
 export async function startServer(ctx, { port = 0, transport, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
+  try { verifyStoredShell(ctx, { remove: true }); } catch { /* a shell that cannot be read is simply not used */ }   // runtime safeguard: a stored shell that holds anything this program holds is removed before any page is served
   if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
   if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
   const token = randomBytes(24).toString('hex'), instance = randomBytes(8).toString('hex');
@@ -200,9 +202,10 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         const src = (S[b.source] || {}).name || b.source, title = b.headline || `Saved link (${host})`;
         return `<li class="saved-row" data-saved-entry="${esc(key)}"><div class="stack gap2"><span class="kk-s c-ink3">${esc(src)}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : '<span class="meta-s">The publisher\'s wording is no longer kept here. The link and your note are.</span>'}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}">Remove</button></li>`;
       }).filter(Boolean);
+      const SAVED_EXPLAIN = '<p class="body-s" data-explain="saved">A saved story is a link you chose to keep, with any note you wrote. It stays until you remove it. The publisher\'s wording on it stays only while its source\'s rules allow, and the entry keeps working without it. This is separate from the stories Observable Personal keeps by itself for the news pages, which are removed when their keeping time ends.</p>';
       return shell(st, 'Saved stories', rows.length
-        ? `<p class="body-s">Kept by Observable Personal on this computer, never in the browser. <span data-saved-total>${rows.length}</span> saved.</p><ul class="stack gap16" data-saved-page>${rows.join('')}</ul>`
-        : '<p class="body-s" data-saved-empty>Nothing saved yet. Use the bookmark on any story to keep its link here.</p><p class="body-s"><a class="hl" href="/">Back to the front page</a></p>');
+        ? `<p class="body-s">Kept by Observable Personal on this computer, never in the browser. <span data-saved-total>${rows.length}</span> saved.</p>${SAVED_EXPLAIN}<ul class="stack gap16" data-saved-page>${rows.join('')}</ul>`
+        : '<p class="body-s" data-saved-empty>Nothing saved yet. Use the bookmark on any story to keep its link here.</p>' + SAVED_EXPLAIN + '<p class="body-s"><a class="hl" href="/">Back to the front page</a></p>');
     }
     if (path === '/history/') {
       const byItem = new Map(store.items.map(i => [i.id, i]));
@@ -218,7 +221,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     if (path === '/subscriptions/') {
       const rows = cfg.sources.map(s => { const on = user.subscriptions[s.id] === true; return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span>${sourceChips(s, O)}</span></div><div class="row gap16"><button type="button" class="toggle" aria-pressed="${on}" data-api="/api/subscribe" data-body="${esc(JSON.stringify({ sourceId: s.id, on: !on }))}">${on ? 'Subscribed' : 'Subscribe'}</button><button type="button" class="toggle" data-api="/api/delete-source" data-body="${esc(JSON.stringify({ sourceId: s.id }))}">Delete kept stories</button></div></li>`; });
       const feeds = user.customFeeds.map(f => `<li class="body-s">${esc(f.url)}: requested ${when(f.addedAt)}, pending. Nothing is fetched from it in this version.</li>`);
-      return shell(st, 'Subscriptions', `<ul class="stack gap16">${rows.join('')}</ul><h2 class="hl hC">Add a feed address</h2><p class="body-s">An address you add is only written down, as pending. Nothing is requested, and it gains no permission until its terms have been assessed.</p><form class="row gap16" data-custom-feed><label class="gh" for="cf">Feed address</label><input id="cf" name="url" type="url" placeholder="https://" required><button class="btnk" type="submit">Add</button></form><ul class="stack gap8">${feeds.join('')}</ul><p><button type="button" class="toggle" data-api="/api/delete-retained" data-body="{}">Delete all kept stories</button></p>`);
+      return shell(st, 'Subscriptions', `<p class="body-s" data-explain="subscriptions">Subscribing lets Observable Personal fetch a source when its rules allow it. Unsubscribing stops new requests to it and takes it off the news pages. It does not delete anything: stories already kept stay on this computer, out of sight, until their keeping time ends or you delete them. Subscribing again does not bring back what you deleted, but a later refresh may fetch the source's current stories again if its rules allow.</p><ul class="stack gap16">${rows.join('')}</ul><h2 class="hl hC">Deleting kept stories</h2><p class="body-s" data-explain="deletion">The two Delete buttons remove kept stories from this computer straight away: headlines, links, excerpts, groups and search entries. They cannot be undone and do not ask again. Your saved stories stay, but one whose publisher's wording is no longer kept shows only its link and your note. Deleting is not a block: while a source stays subscribed and its rules allow, a later refresh may fetch its current stories again, including earlier ones its feed still lists. Reading history and topic choices are separate and are cleared on their own pages.</p><h2 class="hl hC">Add a feed address</h2><p class="body-s">An address you add is only written down, as pending. Nothing is requested, and it gains no permission until its terms have been assessed.</p><form class="row gap16" data-custom-feed><label class="gh" for="cf">Feed address</label><input id="cf" name="url" type="url" placeholder="https://" required><button class="btnk" type="submit">Add</button></form><ul class="stack gap8">${feeds.join('')}</ul><p><button type="button" class="toggle" data-api="/api/delete-retained" data-body="{}">Delete all kept stories</button></p>`);
     }
     if (path === '/sources/') {
       const rows = cfg.sources.map(s => {
@@ -231,7 +234,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         else state = h.lastOk ? `Working. Last read ${when(h.lastOk)}.` : 'Not read yet.';
         return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span class="meta">${state}</span><span>${sourceChips(s, O)}</span></div></li>`;
       });
-      return shell(st, 'Sources and health', `${status}<ul class="stack gap16">${rows.join('')}</ul>`);
+      return shell(st, 'Sources and health', `${status}<p class="body-s" data-explain="sources">Each line shows what a source's rules allow here. <b>Keeps: yes</b> means its headlines and links may stay on this computer for a limited time and are then removed. A source that does not say so is read while this program runs and is never stored.</p><ul class="stack gap16">${rows.join('')}</ul>`);
     }
     return null;
   }
@@ -285,12 +288,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       case '/api/history/clear': return withLock(ctx, 'state', async () => { const u = loadUser(ctx); u.history = []; saveUser(ctx, u); invalidate(); return json(res, 200, { ok: true }); });
       case '/api/delete-source': return withLock(ctx, 'state', async () => {
         if (!S[body.sourceId]) return deny(res, 400, 'bad-request');
-        const store = loadStore(ctx); deleteSource(store, body.sourceId); persistStore(ctx, store, cfg, O);
+        const store = loadStore(ctx); deleteSource(store, body.sourceId); persistStore(ctx, store, cfg, O); clearValidators(ctx, [body.sourceId]);
         const u = loadUser(ctx); u.epoch = (u.epoch || 0) + 1; saveUser(ctx, u);
         session.transient = session.transient.filter(x => x.source !== body.sourceId); retireGenerations(ctx); invalidate(); scheduleBuild({ force: true }); return json(res, 200, { ok: true });
       });
       case '/api/delete-retained': return withLock(ctx, 'state', async () => {
-        const store = loadStore(ctx); for (const s of cfg.sources) deleteSource(store, s.id); persistStore(ctx, store, cfg, O);
+        const store = loadStore(ctx); for (const s of cfg.sources) deleteSource(store, s.id); persistStore(ctx, store, cfg, O); clearValidators(ctx, cfg.sources.map(x => x.id));
         const u = loadUser(ctx); u.epoch = (u.epoch || 0) + 1; saveUser(ctx, u);
         session.transient = []; retireGenerations(ctx); invalidate(); scheduleBuild({ force: true }); return json(res, 200, { ok: true });
       });
