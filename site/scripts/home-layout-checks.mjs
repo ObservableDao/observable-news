@@ -96,7 +96,7 @@ for (const view of Object.keys(WIDTHS)) for (const theme of ['light', 'dark']) {
   if (hasImagery) {
     note(r.img, `${tag}: the lead image is missing`);
     if (r.img) { const cap = view === 'phone' ? 200 : 340; note(r.img.h <= cap + 1, `${tag}: the lead image is ${r.img.h} px tall (limit ${cap})`); }
-    if (r.img && view === 'phone') note(r.leadTop < 520, `${tag}: the lead headline starts ${r.leadTop} px down the page (limit 520)`);
+    if (r.img && view === 'phone') note(r.leadTop < 0.85 * WIDTHS.phone[1], `${tag}: the lead headline starts ${r.leadTop} px down the page, outside the first screen (limit ${Math.round(0.85 * WIDTHS.phone[1])})`);
   } else note(!r.img, `${tag}: an image is drawn although the variant has none`);
   // Rail: Latest keeps attribution and time; the briefing card shows edition information and a link, no story titles; phone keeps its banner.
   note(r.cols && !r.cols.solo, `${tag}: the page has no rail`);

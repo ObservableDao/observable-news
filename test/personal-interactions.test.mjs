@@ -380,6 +380,31 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       if (!baseline) done.push('note: no committed visual baseline yet; the fingerprints of this run are in personal-visual-baseline.candidate.json');
     });
 
+    // ---- Thin days on the homepage (refined direction C): with one source subscribed, and with nothing kept, the shared layout holds in both
+    // themes at desktop and phone widths (no empty block, no sideways scrolling, the Personal banner and navigation kept), and screenshots are kept.
+    await scenario('thin days: the homepage with one subscribed source, and with nothing kept, keeps the shared layout in both themes at desktop and phone widths', async () => {
+      const subscribed = Object.entries(loadUser(ctx).subscriptions).filter(([, v]) => v === true).map(([k]) => k);
+      for (const id of subscribed.filter(k => k !== 'sample-local-keeper')) { await post('/api/subscribe', { sourceId: id, on: false }); await s.idle(); }
+      const thin = async (label, expectStories) => {
+        for (const [view, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) for (const scheme of ['light', 'dark']) {
+          const p = await newPage(vp, scheme);
+          try {
+            await go(p, '/');
+            const r = await p.evaluate(() => { const kids = [...document.querySelectorAll('.home-main > *, .home-rail > *')].filter(e => getComputedStyle(e).display !== 'none');
+              return { cols: !!document.querySelector('.home-cols'), h1: document.querySelectorAll('h1').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth, empties: kids.filter(e => !e.textContent.trim() && !e.querySelector('img,svg')).length, stories: document.querySelectorAll('.home-main a.hl').length, banner: !!document.querySelector('.pbar'), text: document.querySelector('.home-main') ? document.querySelector('.home-main').textContent.replace(/\s+/g, ' ').trim() : '' }; });
+            const tag = `${label} ${view} ${scheme}`;
+            assert.ok(r.cols && r.banner, `${tag}: the shared homepage layout and the Personal banner are present`);
+            assert.equal(r.h1, 1, `${tag}: exactly one h1`); assert.ok(r.over <= 1, `${tag}: no sideways scrolling`); assert.equal(r.empties, 0, `${tag}: no empty block`);
+            if (expectStories) assert.ok(r.stories > 0, `${tag}: the one subscribed source still shows its stories`); else { assert.equal(r.stories, 0, `${tag}: nothing is shown`); assert.match(r.text, /No stories to show yet/, `${tag}: a plain explanation`); }
+            await snapshot(p, `vr-home-${label}-${view}-${scheme}`);
+          } finally { await p.context().close(); }
+        }
+      };
+      await thin('thin', true);
+      await post('/api/delete-retained', {}); await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: false }); await s.idle();
+      await thin('empty', false);
+    });
+
     if (page.__errors.length) failures.push('page errors: ' + [...new Set(page.__errors)].join(' ; ').slice(0, 600));
   } finally { if (browser) await browser.close(); await s.close(); writeFileSync(join(REPORT, 'personal-interactions.json'), JSON.stringify({ done, failures, external }, null, 1)); console.log(done.join('\n')); for (const f of failures) console.log('FAILED> ' + f.replace(/\n/g, ' | ')); }
   assert.deepEqual(failures, [], failures.join('\n'));

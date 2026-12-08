@@ -108,7 +108,12 @@ const ctx = L && L.attachments?.context ? library.get(L.attachments.context) : n
 </article>
 )}
 
-{!L && !anyTop && <p class="body empty-main">No stories are available to show yet.</p>}
+{!L && !anyTop && (
+<div class="stack gap8 empty-main">
+<h1 class="h1p h1s">No stories to show yet</h1>
+<p class="body">Stories appear here once they have been collected and may be shown.</p>
+</div>
+)}
 
 {anyTop && (
 <section aria-labelledby="top-h" class="stack gap22">
