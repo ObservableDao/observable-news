@@ -39,7 +39,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     // the page reloads itself after a refresh or a change; wait for that to settle and retry a navigation that it interrupted
     let r, last;
     for (let i = 0; i < 4; i++) {
-      try { await page.waitForLoadState('load'); r = await page.goto(s.url + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); return r; }
+      try { await page.waitForLoadState('load'); r = await page.goto(s.url + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); if (r === null && i < 3) { await sleep(400); continue; } return r; }   // a null response means the page's own reload replaced this navigation; ask again for a real response
       catch (e) { last = e; if (!/interrupted by another navigation|Execution context was destroyed|ERR_ABORTED/.test(String(e && e.message))) throw e; await sleep(400); }
     }
     throw last;
