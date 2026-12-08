@@ -112,7 +112,7 @@
    57
   ],
   "over": 0,
-  "buttons": 30,
+  "buttons": 52,
   "links": 88
  },
  "topics|desktop|light": {
@@ -344,7 +344,7 @@
    57
   ],
   "over": 0,
-  "buttons": 30,
+  "buttons": 52,
   "links": 88
  },
  "topics|desktop|dark": {
@@ -567,7 +567,7 @@
    0,
    387,
    390,
-   3082
+   3108
   ],
   "h1Box": [
    16,
@@ -576,7 +576,7 @@
    39
   ],
   "over": 0,
-  "buttons": 30,
+  "buttons": 52,
   "links": 88
  },
  "topics|phone|light": {
@@ -799,7 +799,7 @@
    0,
    387,
    390,
-   3082
+   3108
   ],
   "h1Box": [
    16,
@@ -808,7 +808,7 @@
    39
   ],
   "over": 0,
-  "buttons": 30,
+  "buttons": 52,
   "links": 88
  },
  "topics|phone|dark": {
