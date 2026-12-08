@@ -383,8 +383,10 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     // ---- Thin days on the homepage (refined direction C): with one source subscribed, and with nothing kept, the shared layout holds in both
     // themes at desktop and phone widths (no empty block, no sideways scrolling, the Personal banner and navigation kept), and screenshots are kept.
     await scenario('thin days: the homepage with one subscribed source, and with nothing kept, keeps the shared layout in both themes at desktop and phone widths', async () => {
+      // earlier scenarios withdraw permissions, so the one source kept subscribed is whichever still has kept stories now
       const subscribed = Object.entries(loadUser(ctx).subscriptions).filter(([, v]) => v === true).map(([k]) => k);
-      for (const id of subscribed.filter(k => k !== 'sample-local-keeper')) { await post('/api/subscribe', { sourceId: id, on: false }); await s.idle(); }
+      const keep = loadStore(ctx).items.map(i => i.source).find(id => subscribed.includes(id)); assert.ok(keep, 'a subscribed source with kept stories to keep');
+      for (const id of subscribed.filter(k => k !== keep)) { await post('/api/subscribe', { sourceId: id, on: false }); await s.idle(); }
       const thin = async (label, expectStories) => {
         for (const [view, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) for (const scheme of ['light', 'dark']) {
           const p = await newPage(vp, scheme);
@@ -401,7 +403,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
         }
       };
       await thin('thin', true);
-      await post('/api/delete-retained', {}); await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: false }); await s.idle();
+      await post('/api/delete-retained', {}); await post('/api/subscribe', { sourceId: keep, on: false }); await s.idle();
       await thin('empty', false);
     });
 
