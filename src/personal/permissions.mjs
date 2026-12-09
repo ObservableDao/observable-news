@@ -6,6 +6,7 @@
 // Nothing is inferred: a purpose that is pending, prohibited, absent, withdrawn or expired leaves its features unavailable, and a user
 // attestation grants nothing. This module has no default policy: every function takes the configuration explicitly (config.mjs), so Personal
 // can never inherit Public defaults by omission. Nothing here reads or changes the Public register, holds or evidence.
+import { needsItemPolicy } from './item-restrictions.mjs';
 import { rightEvidenced, RIGHT_STATES } from '../sources/eligibility.mjs';
 
 export const PURPOSES = Object.freeze(['read-display', 'fetch', 'transient', 'store', 'excerpt', 'categorise', 'group', 'analyse', 'images']);
@@ -53,7 +54,8 @@ export function retentionDays(source) {
   if (own !== null) return Math.min(own, DEFAULT_RETENTION_DAYS);
   return sc.defaultRetentionPermitted === true ? DEFAULT_RETENTION_DAYS : null;
 }
-export const excerptLimit = source => { const n = source.scope && source.scope.maxExcerptChars; return Number.isInteger(n) && n > 0 ? n : null; };
+export const MAX_EXCERPT_CHARS = 240;   // the project limit; a shorter source limit prevails
+export const excerptLimit = source => { const n = source.scope && source.scope.maxExcerptChars; return Number.isInteger(n) && n > 0 ? Math.min(n, MAX_EXCERPT_CHARS) : null; };
 // Which text analysis may read: the headline alone unless the evidence names the summary too.
 export const analysisTextScope = source => (source.scope && source.scope.analysisText === 'headline-summary' ? 'headline-summary' : 'headline');
 
@@ -78,7 +80,7 @@ function reuseAssessment(source, purpose, pub, asOf) {
 }
 
 // The state of one purpose for one source, on `asOf`. `effective` is the only thing a feature may rely on.
-export function purposeState(source, purpose, { asOf, publicSource = null, publicRecords = null } = {}) {
+export function purposeState(source, purpose, { asOf, publicSource = null, publicRecords = null, itemPolicyReady = null } = {}) {
   asOfOf(asOf);
   if (!publicSource && publicRecords && source.sharedWithPublic) publicSource = publicRecords[source.sharedWithPublic] || null;
   if (!PURPOSES.includes(purpose)) throw new PermissionRefused('unknown-purpose', purpose);
@@ -102,6 +104,8 @@ export function purposeState(source, purpose, { asOf, publicSource = null, publi
     if (p.withdrawnAt && p.withdrawnAt <= asOf) { effective = false; reason = 'withdrawn'; }
     else if (p.expiresAt && p.expiresAt < asOf) { effective = false; reason = 'expired'; }
   }
+  // Unknown item-level restrictions fail closed: a source whose feed may carry restricted items is unusable without a current item policy.
+  if (effective && needsItemPolicy(source) && !(typeof itemPolicyReady === 'function' && itemPolicyReady(source.id, asOf))) { effective = false; reason = 'item-level-policy-required'; }
   // Scope limits: a confirmed purpose that needs a limit is not effective without one.
   if (effective && purpose === 'store' && retentionDays(source) === null) { effective = false; reason = 'retention-limit-required'; }
   if (effective && purpose === 'excerpt' && excerptLimit(source) === null) { effective = false; reason = 'excerpt-limit-required'; }

@@ -42,6 +42,8 @@ Scope: local fictional servers and temporary test homes only. No publisher addre
 
 **A4. Redirects, DNS and private addresses.** Redirects are followed only within the plan, only to an exact approved address, and only up to a small limit. The resolved address is checked after resolution and again at connection, and loopback, link-local, private, multicast, unspecified and metadata-service ranges are refused, so a name that resolves to a private address, or a redirect to one, fails.
 
+*Updated by the corrective review (`P5A-CORRECTIVE-REVIEW.md`): the implementation follows no redirect at all (the plan must state a limit of zero); a redirect holds the source for manual review. The paragraph above is kept as the original plan.*
+
 **A5. Timeouts and response-size limits.** Connection, first-byte and total timeouts; a body-size cap enforced while streaming (not after buffering); a decompressed-size cap; a cap on header size and count.
 
 **A6. Conditional requests, retrieval intervals, rate limiting and Retry-After.** `If-None-Match` and `If-Modified-Since` from stored validators; a minimum retrieval interval per source from the plan (never invented here; tests use fictional intervals); a global request rate limit; on HTTP 429 or 503 with `Retry-After` the source is not requested again before that time, and a missing or malformed `Retry-After` falls back to a conservative project value.

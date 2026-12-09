@@ -9,15 +9,17 @@ import { join, sep, extname } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel, pathIn, withLock } from './home.mjs';
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
+import { adoptTransient } from './transient-handoff.mjs';
 import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, realRunner } from './build.mjs';
 import { decisionDigest } from './decision.mjs';
-import { readShellTemplate, shellFilesDir, MAIN_MARK } from './shell.mjs';
+import { readShellTemplate, readShellAsset, verifyStoredShell, MAIN_MARK } from './shell.mjs';
 import { FIRST_RUN_JS } from './patches.mjs';
 import { opts } from './register.mjs';
 import { capabilities, featureStatus, viewItem } from '../permissions.mjs';
 import { bookmark, deleteSource, hostOk } from '../retention.mjs';
 import { topicsOf, cleanPreferences, setLevel, emptyPreferences, levelOf, LEVELS } from '../preferences.mjs';
 import { refuseUnsafeForm, canonicalPath, isInside, hasLinkBelow } from '../../product/paths.mjs';
+import { clearValidators } from './fetch-state.mjs';
 
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const SECURITY = {
@@ -35,6 +37,7 @@ const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
 export const isReservedHost = h => /\.(example|invalid|test)$/i.test(String(h || ''));
 
 export async function startServer(ctx, { port = 0, transport, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
+  try { verifyStoredShell(ctx, { remove: true }); } catch { /* a shell that cannot be read is simply not used */ }   // runtime safeguard: a stored shell that holds anything this program holds is removed before any page is served
   if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
   if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
   const token = randomBytes(24).toString('hex'), instance = randomBytes(8).toString('hex');
@@ -62,7 +65,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     });
   }
   let cache = null;
-  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${isoDate(now())}`; };
+  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${f(rel.itemPolicy)}|${isoDate(now())}`; };
   function reconcile() {
     const t = now(), asOf = isoDate(t), key = sig();
     if (cache && cache.key === key && cache.ok && !cache.dirty) return cache.st;
@@ -86,6 +89,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     return st;
   }
   const invalidate = () => { cache = null; };
+  // `currentGeneration` is null before a first successful build; a failed first build must leave a recoverable page, not an unhandled rejection.
+  const liveGenerationId = () => { try { const g = currentGeneration(ctx); return (g && g.id) || null; } catch { return null; } };
   let buildPromise = null;
   function scheduleBuild({ force = false } = {}) {
     if (buildPromise) return buildPromise;
@@ -95,7 +100,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       try {
         for (let i = 0; i < 3; i++) { const r = await builder(ctx, { now: now(), clock: now, runner }); if (!r || !r.superseded) break; }
         session.lastError = null; session.buildFailedAt = 0;
-      } catch (e) { session.lastError = `The site could not be rebuilt (${e.code || 'error'}). ${currentGeneration(ctx).id ? 'The pages shown are from before your last change; they are still permitted.' : 'Nothing was shown from before the change.'}`; session.buildFailedAt = Date.now(); logSafe(`build failed: ${e.code || 'error'}`); }
+      } catch (e) { session.lastError = `The site could not be rebuilt (${e.code || 'error'}). ${liveGenerationId() ? 'The pages shown are from before your last change; they are still permitted.' : 'Nothing was shown from before the change.'}`; session.buildFailedAt = Date.now(); logSafe(`build failed: ${e.code || 'error'}`); }
       finally { session.building = false; buildPromise = null; invalidate(); }
     })();
     return buildPromise;
@@ -107,9 +112,9 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       const r = await refresh(ctx, { transport, now: now() });
       if (r.superseded) { session.lastError = null; invalidate(); return { status: 'superseded', sources: {} }; }
       const fetched = new Set(Object.entries(r.sources).filter(([, v]) => v.status === 'ok').map(([k]) => k));
-      session.transient = session.transient.filter(x => !fetched.has(x.source)).concat(r.transient);
+      adoptTransient(session, fetched, r.transient);
       session.refreshInfo = r.sources; session.lastRefresh = r.at; session.lastError = null; invalidate();
-      if (Object.values(r.sources).some(v => v.status === 'ok') || !currentGeneration(ctx).id) await scheduleBuild({ force: true });   // nothing was read, nothing to rebuild
+      if (Object.values(r.sources).some(v => v.status === 'ok') || !liveGenerationId()) await scheduleBuild({ force: true });   // nothing was read, nothing to rebuild
       return { status: 'ok', sources: r.sources, transient: r.transient.length };
     } catch (e) { session.lastError = `The refresh could not finish (${e.code || 'error'}).`; logSafe(`refresh failed: ${e.code || 'error'}`); return { status: 'error', error: session.lastError }; }
     finally { session.refreshing = false; }
@@ -122,8 +127,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
 
   // ---- safe reads from the live generation (P1 path safeguards; no links; regular files only) ----
   function safeFile(genId, urlPath) { let dir; try { dir = generationDir(ctx, genId); } catch { return { bad: true }; } return safeFileIn(dir, urlPath); }
-  // The stored layout files (stylesheets, scripts, fonts, icons: no page and no story). Used for an asset the live generation does not have or while there is none.
-  const safeShellFile = urlPath => { const r = safeFileIn(shellFilesDir(ctx), urlPath); return r.file && /\.html?$/i.test(r.file) ? { bad: true } : r; };
+  // The stored layout files (stylesheets, scripts, fonts, icons: no page and no story), only from a shell that verifies against its manifest at this read. Used for an asset the live generation does not have or while there is none.
+  const shellAsset = urlPath => readShellAsset(ctx, urlPath);
   function safeFileIn(dirRel, urlPath) {
     let p; try { p = decodeURIComponent(urlPath); } catch { return { bad: true }; }
     if (p.includes('\0') || p.includes('\\') || p.includes(':')) return { bad: true };
@@ -174,7 +179,10 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/_personal/first-run.css"><script src="/_personal/first-run.js"></script>${extraHead}</head><body>${main}</body></html>`, st);
   }
   // The page asks the browser to try again by itself in two ways: its script watches the program (see patches.mjs) and a meta refresh covers a browser without scripts.
-  const updatingPage = st => shell(st, 'Updating', '<p class="body-s" role="status" data-rebuilding>Observable Personal is rebuilding after a change to what may be shown. Nothing from before the change is shown. This page updates by itself as soon as it is ready; there is nothing to do.</p>', '<meta http-equiv="refresh" content="4">');
+  // While no site exists the page says so truthfully: rebuilding, or (after a failed build) that the build failed and will be tried again.
+  const updatingPage = st => session.lastError && !session.building
+    ? shell(st, 'Updating', `<p class="body-s c-red" role="alert" data-build-failed>${esc(session.lastError)} Nothing from before the change is shown. It is tried again automatically every few seconds while this page is open; if it keeps failing, close and reopen Observable Personal.</p>`, '<meta http-equiv="refresh" content="6">')
+    : shell(st, 'Updating', '<p class="body-s" role="status" data-rebuilding>Observable Personal is rebuilding after a change to what may be shown. Nothing from before the change is shown. This page updates by itself as soon as it is ready; there is nothing to do.</p>', '<meta http-equiv="refresh" content="4">');
 
   function sourceChips(s, O) {
     const cap = capabilities(s, O); const names = { 'read-headlines': 'Reads', 'auto-refresh': 'Refreshes', 'local-retention': 'Keeps', 'show-excerpts': 'Excerpts', categorise: 'Categorises', group: 'Groups', analyse: 'Analyses' };
@@ -183,6 +191,10 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   const when = iso => iso ? esc(new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC') : 'never';
   const statusLine = health => session.refreshing ? 'Refreshing now' : health.lastSuccessfulRefresh ? `Last successful refresh ${when(health.lastSuccessfulRefresh)}` : 'Not refreshed yet';
 
+  // Deleting kept stories is destructive, so each Delete control only opens a confirmation. Nothing is sent until the confirm button inside it is used;
+  // Cancel (or Escape) closes it and changes nothing. The region is hidden until opened, and the script in patches.mjs shows and hides it.
+  const confirmOpener = (id, label) => `<button type="button" class="toggle" data-confirm-open aria-expanded="false" aria-controls="${id}">${label}</button>`;
+  const confirmRegion = (id, heading, scopeText, api, body, confirmLabel) => `<div class="confirm" id="${id}" role="group" aria-labelledby="${id}-h" data-confirm hidden><p class="hl hC" id="${id}-h">${heading}</p><p class="body-s">${scopeText} The copies kept on this computer cannot be recovered once deleted. This does not unsubscribe you from any source and does not remove your saved links. It does not stop a later refresh from fetching a source's current stories again, if its rules allow and you are still subscribed.</p><div class="row gap16"><button type="button" class="btnk" data-api="${api}" data-body="${esc(JSON.stringify(body))}">${confirmLabel}</button><button type="button" class="toggle" data-confirm-cancel>Cancel</button></div></div>`;
   function dynamicPage(path, st) {
     const { cfg, user, O, S } = st; const store = loadStore(ctx), health = loadHealth(ctx);
     const status = `<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
@@ -200,9 +212,10 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         const src = (S[b.source] || {}).name || b.source, title = b.headline || `Saved link (${host})`;
         return `<li class="saved-row" data-saved-entry="${esc(key)}"><div class="stack gap2"><span class="kk-s c-ink3">${esc(src)}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : '<span class="meta-s">The publisher\'s wording is no longer kept here. The link and your note are.</span>'}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}">Remove</button></li>`;
       }).filter(Boolean);
+      const SAVED_EXPLAIN = '<p class="body-s" data-explain="saved">A saved story is a link you chose to keep, with any note you wrote. It stays until you remove it. The publisher\'s wording on it stays only while its source\'s rules allow, and the entry keeps working without it. This is separate from the stories Observable Personal keeps by itself for the news pages, which are removed when their keeping time ends.</p>';
       return shell(st, 'Saved stories', rows.length
-        ? `<p class="body-s">Kept by Observable Personal on this computer, never in the browser. <span data-saved-total>${rows.length}</span> saved.</p><ul class="stack gap16" data-saved-page>${rows.join('')}</ul>`
-        : '<p class="body-s" data-saved-empty>Nothing saved yet. Use the bookmark on any story to keep its link here.</p><p class="body-s"><a class="hl" href="/">Back to the front page</a></p>');
+        ? `<p class="body-s">Kept by Observable Personal on this computer, never in the browser. <span data-saved-total>${rows.length}</span> saved.</p>${SAVED_EXPLAIN}<ul class="stack gap16" data-saved-page>${rows.join('')}</ul>`
+        : '<p class="body-s" data-saved-empty>Nothing saved yet. Use the bookmark on any story to keep its link here.</p>' + SAVED_EXPLAIN + '<p class="body-s"><a class="hl" href="/">Back to the front page</a></p>');
     }
     if (path === '/history/') {
       const byItem = new Map(store.items.map(i => [i.id, i]));
@@ -216,9 +229,9 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       return shell(st, 'Your topics', `<p class="body-s">Mark a topic <b>More</b> to see its stories earlier in your daily briefing, or <b>Less</b> to see them later. This changes order and prominence only. Whatever you choose, the briefing keeps up to three top stories and a minimum share of general news (UK, World and Business), as far as eligible stories exist that day; when there are too few, the briefing says so rather than filling the gap. A topic you mark here decides over the broader section it sits in. Nothing here is learned from what you read. Only the topic and the level are kept, on this computer.</p><ul class="stack gap16" data-topic-list>${rows.join('')}</ul><p>${anyMarked ? '<button type="button" class="toggle tap" data-reset-topics data-api="/api/preferences" data-body="{&quot;reset&quot;:true}">Reset all topics to normal</button>' : '<span class="meta-s" data-no-marks>No topic is marked. The briefing follows coverage and recency.</span>'} <a class="hl" href="/briefing/">See the briefing</a></p>`);
     }
     if (path === '/subscriptions/') {
-      const rows = cfg.sources.map(s => { const on = user.subscriptions[s.id] === true; return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span>${sourceChips(s, O)}</span></div><div class="row gap16"><button type="button" class="toggle" aria-pressed="${on}" data-api="/api/subscribe" data-body="${esc(JSON.stringify({ sourceId: s.id, on: !on }))}">${on ? 'Subscribed' : 'Subscribe'}</button><button type="button" class="toggle" data-api="/api/delete-source" data-body="${esc(JSON.stringify({ sourceId: s.id }))}">Delete kept stories</button></div></li>`; });
+      const rows = cfg.sources.map((s, i) => { const on = user.subscriptions[s.id] === true; return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span>${sourceChips(s, O)}</span></div><div class="row gap16"><button type="button" class="toggle" aria-pressed="${on}" data-api="/api/subscribe" data-body="${esc(JSON.stringify({ sourceId: s.id, on: !on }))}">${on ? 'Subscribed' : 'Subscribe'}</button>${confirmOpener(`confirm-src-${i}`, 'Delete kept stories')}</div>${confirmRegion(`confirm-src-${i}`, `Delete the kept stories from ${esc(s.name)}?`, `This removes the headlines, links, excerpts, groups and search entries kept from ${esc(s.name)}.`, '/api/delete-source', { sourceId: s.id }, 'Yes, delete these kept stories')}</li>`; });
       const feeds = user.customFeeds.map(f => `<li class="body-s">${esc(f.url)}: requested ${when(f.addedAt)}, pending. Nothing is fetched from it in this version.</li>`);
-      return shell(st, 'Subscriptions', `<ul class="stack gap16">${rows.join('')}</ul><h2 class="hl hC">Add a feed address</h2><p class="body-s">An address you add is only written down, as pending. Nothing is requested, and it gains no permission until its terms have been assessed.</p><form class="row gap16" data-custom-feed><label class="gh" for="cf">Feed address</label><input id="cf" name="url" type="url" placeholder="https://" required><button class="btnk" type="submit">Add</button></form><ul class="stack gap8">${feeds.join('')}</ul><p><button type="button" class="toggle" data-api="/api/delete-retained" data-body="{}">Delete all kept stories</button></p>`);
+      return shell(st, 'Subscriptions', `<p class="body-s" data-explain="subscriptions">Subscribing lets Observable Personal fetch a source when its rules allow it. Unsubscribing stops new requests to it and takes it off the news pages. It does not delete anything: stories already kept stay on this computer, out of sight, until their keeping time ends or you delete them. Subscribing again does not bring back what you deleted, but a later refresh may fetch the source's current stories again if its rules allow.</p><ul class="stack gap16">${rows.join('')}</ul><h2 class="hl hC">Deleting kept stories</h2><p class="body-s" data-explain="deletion">Each Delete button first asks you to confirm, and Cancel changes nothing. Confirming removes kept stories from this computer straight away: headlines, links, excerpts, groups and search entries. That cannot be undone. Your saved stories stay, but one whose publisher's wording is no longer kept shows only its link and your note. Deleting is not a block: while a source stays subscribed and its rules allow, a later refresh may fetch its current stories again, including earlier ones its feed still lists. Reading history and topic choices are separate and are cleared on their own pages.</p><h2 class="hl hC">Add a feed address</h2><p class="body-s">An address you add is only written down, as pending. Nothing is requested, and it gains no permission until its terms have been assessed.</p><form class="row gap16" data-custom-feed><label class="gh" for="cf">Feed address</label><input id="cf" name="url" type="url" placeholder="https://" required><button class="btnk" type="submit">Add</button></form><ul class="stack gap8">${feeds.join('')}</ul><div class="stack gap8"><p>${confirmOpener('confirm-all', 'Delete all kept stories')}</p>${confirmRegion('confirm-all', 'Delete all kept stories from every source?', 'This removes every headline, link, excerpt, group and search entry kept from all your sources.', '/api/delete-retained', {}, 'Yes, delete all kept stories')}</div>`);
     }
     if (path === '/sources/') {
       const rows = cfg.sources.map(s => {
@@ -231,7 +244,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         else state = h.lastOk ? `Working. Last read ${when(h.lastOk)}.` : 'Not read yet.';
         return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span class="meta">${state}</span><span>${sourceChips(s, O)}</span></div></li>`;
       });
-      return shell(st, 'Sources and health', `${status}<ul class="stack gap16">${rows.join('')}</ul>`);
+      return shell(st, 'Sources and health', `${status}<p class="body-s" data-explain="sources">Each line shows what a source's rules allow here. <b>Keeps: yes</b> means its headlines and links may stay on this computer for a limited time and are then removed. A source that does not say so is read while this program runs and is never stored.</p><ul class="stack gap16">${rows.join('')}</ul>`);
     }
     return null;
   }
@@ -285,12 +298,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       case '/api/history/clear': return withLock(ctx, 'state', async () => { const u = loadUser(ctx); u.history = []; saveUser(ctx, u); invalidate(); return json(res, 200, { ok: true }); });
       case '/api/delete-source': return withLock(ctx, 'state', async () => {
         if (!S[body.sourceId]) return deny(res, 400, 'bad-request');
-        const store = loadStore(ctx); deleteSource(store, body.sourceId); persistStore(ctx, store, cfg, O);
+        const store = loadStore(ctx); deleteSource(store, body.sourceId); persistStore(ctx, store, cfg, O); clearValidators(ctx, [body.sourceId]);
         const u = loadUser(ctx); u.epoch = (u.epoch || 0) + 1; saveUser(ctx, u);
         session.transient = session.transient.filter(x => x.source !== body.sourceId); retireGenerations(ctx); invalidate(); scheduleBuild({ force: true }); return json(res, 200, { ok: true });
       });
       case '/api/delete-retained': return withLock(ctx, 'state', async () => {
-        const store = loadStore(ctx); for (const s of cfg.sources) deleteSource(store, s.id); persistStore(ctx, store, cfg, O);
+        const store = loadStore(ctx); for (const s of cfg.sources) deleteSource(store, s.id); persistStore(ctx, store, cfg, O); clearValidators(ctx, cfg.sources.map(x => x.id));
         const u = loadUser(ctx); u.epoch = (u.epoch || 0) + 1; saveUser(ctx, u);
         session.transient = []; retireGenerations(ctx); invalidate(); scheduleBuild({ force: true }); return json(res, 200, { ok: true });
       });
@@ -351,15 +364,16 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       if (dyn) return send(res, 200, dyn);
       const isAsset = /\.(?!html?$)[a-z0-9]{2,5}$/i.test(path);
       const sendFile = (file, headOnly) => { const type = TYPES[extname(file).toLowerCase()] || 'application/octet-stream', b = readFileSync(file); res.writeHead(200, { ...SECURITY, 'Content-Type': type, 'Content-Length': b.length }); res.end(headOnly ? undefined : b); };
+      const sendShellAsset = (a, name, headOnly) => { const type = TYPES[extname(name).toLowerCase()] || 'application/octet-stream'; res.writeHead(200, { ...SECURITY, 'Content-Type': type, 'Content-Length': a.body.length }); res.end(headOnly ? undefined : a.body); };
       if (!st.generation) {
         // The layout files (no story among them) are still served, so the updating page and the other pages keep their look. Anything else asked for
         // while rebuilding must not receive a web page (the browser would report a type error).
-        if (isAsset) { const f = safeShellFile(path); if (f.file) return sendFile(f.file, req.method === 'HEAD'); return send(res, 503, 'Updating', 'text/plain; charset=utf-8', { 'Retry-After': '3' }); }
+        if (isAsset) { const f = shellAsset(path); if (f.body) return sendShellAsset(f, path, req.method === 'HEAD'); return send(res, 503, 'Updating', 'text/plain; charset=utf-8', { 'Retry-After': '3' }); }
         return send(res, 503, updatingPage(st), 'text/html; charset=utf-8', { 'Retry-After': '3' });
       }
       const r = safeFile(st.generation.id, path);
       if (r.bad) return deny(res, 400, 'bad-path');
-      if (!r.file && isAsset) { const f = safeShellFile(path); if (f.file) return sendFile(f.file, req.method === 'HEAD'); }
+      if (!r.file && isAsset) { const f = shellAsset(path); if (f.body) return sendShellAsset(f, path, req.method === 'HEAD'); }
       if (!r.file) { const nf = safeFile(st.generation.id, '/404.html'); return send(res, 404, nf.file ? injectMeta(readFileSync(nf.file, 'utf8'), st) : '<!doctype html><title>Not found</title><p>Not found.</p>'); }
       const type = TYPES[extname(r.file).toLowerCase()] || 'application/octet-stream';
       let body = readFileSync(r.file);
@@ -372,6 +386,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   if (autoStart) (async () => { await doRefresh(); })();
   return {
     port: boundPort, url: `http://127.0.0.1:${boundPort}`, token, instance, session,
+    // Inert until P5C: nothing in the program calls it. It takes the stories a run handed over (transient-handoff.mjs) and keeps them in memory only.
+    adoptTransient: (fetchedIds, items) => { const n = adoptTransient(session, fetchedIds, items); invalidate(); return n; },
     refresh: doRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
     idle: async () => { while (session.refreshing || buildPromise) await (buildPromise || new Promise(r => setTimeout(r, 10))); },
     close: () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()); }),

@@ -3,7 +3,7 @@
 import { featureStatus, excerptLimit, capabilities } from '../permissions.mjs';
 
 const R = (on, extra = {}) => ({ status: on ? 'confirmed' : 'not-permitted', basis: on ? 'public-licence-terms' : 'none', clause: on ? 'Personal reading (effective purposes)' : '', ...extra });
-export function opts(cfg, asOf) { return { asOf, publicRecords: Object.fromEntries((cfg.publicRecords || []).map(r => [r.id, r])) }; }
+export function opts(cfg, asOf) { return { asOf, publicRecords: Object.fromEntries((cfg.publicRecords || []).map(r => [r.id, r])), itemPolicyReady: cfg.itemPolicyReady || null }; }
 
 export function derivedSource(s, o) {
   const f = n => featureStatus(s, n, o).available;

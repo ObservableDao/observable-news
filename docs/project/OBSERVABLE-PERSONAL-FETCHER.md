@@ -33,7 +33,7 @@ These are the rules the fetcher is designed to follow. They are design commitmen
 - It respects `Retry-After` and rate-limit responses, stops on HTTP 429 for the period given, and never retries sooner.
 - It keeps requests infrequent. **To confirm:** the minimum interval between requests to one publisher; this is a project policy that has not been set, and no figure is stated here.
 - It honours a publisher's robots directives and any stated bot or automated-access policy.
-- It uses time limits and a size limit on every response, and refuses redirects to anywhere not approved.
+- It uses time limits and a size limit on every response, and follows no redirects: if a feed address redirects, the fetcher stops for that source and the redirect is left for a person to review.
 - It sends nothing about the person using it.
 - It is stopped at once, and the source removed, if a publisher asks.
 
