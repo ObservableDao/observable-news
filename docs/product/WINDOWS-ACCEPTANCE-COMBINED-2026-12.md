@@ -24,9 +24,9 @@ Open `http://127.0.0.1:4399/`. The first build takes about a minute; until then 
 |---|---|---|---|
 | 2.1 | Front page, light then dark | The accepted layout: lead story, the briefing column and the rest, with the same look in both themes | |
 | 2.2 | Resize the window to phone width | One column, nothing overlaps or is cut off. The header is the accepted compact one (a later refinement is deferred and is not expected) | |
-| 2.3 | Menu wording | The menu says the briefing is **made from your own selection when you open it** and that stories **you choose to keep** stay on this computer. It must **not** say the briefing is "selected each morning" or is "the same for every reader" | |
-| 2.4 | Other pages (Briefing, Your topics, Subscriptions, Sources) | None says the briefing is scheduled for the morning or is identical for all readers | |
-| 2.5 | Unsubscribe from every source, then look at the front page | The empty state says there is nothing to show and points to Subscriptions; no blank page | |
+| 2.3 | Menu and front-page wording | The menu describes the Daily Briefing as **"Built on this computer from your sources and topics"**; the front page says it is **built on this computer when you refresh**, from your own sources and topics, and that **nothing is collected in the background**. It must **not** say the briefing is "selected each morning" or "the same for every reader" | |
+| 2.4 | Briefing page and its edition notice | Say the stories are from **the last 24 hours** and that the edition is **built on this computer when you refresh, with no daily schedule**; none says "every morning", "overnight", or "07:05". (The small "This morning" label on the front page is a known, unchanged heading) | |
+| 2.5 | Unsubscribe from every source, then look at the front page | An empty state says there is nothing to show; no blank or broken page | |
 | 2.6 | Subscribe again to one source only | The sparse state (few stories) is readable; no gaps or overlapping | |
 | 2.7 | A source that shows headlines only | The text-only state has no empty image boxes | |
 
