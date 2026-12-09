@@ -12,6 +12,7 @@ These are Dream's decisions on the first version of this document. They activate
 * **Permissions marked I** are not automatically prohibitions, but I alone is not enough for unrestricted runtime eligibility. Each is recorded with its precise interpretation, and any material expansion is submitted for Dream's review.
 * **Pilot priority:** EASA and RUSI are the first limited pilot candidates. ONS waits on its access conditions. BBC: a narrowly scoped pass-through proposal only. Guardian and Mongabay wait on their outstanding evidence questions. ESA is secondary.
 * **Operator contact:** the repository Issues page remains the preferred route in principle, but it has **not** been confirmed as monitored or as satisfying every publisher's requirement. The identifier stays inactive; no infrastructure is created and no contact URL is assumed to satisfy ONS.
+* **Second pass, 9 December 2026 (preparation, nothing activated):** item-level modes prepared (EASA `policy-required` with no policy built; RUSI `none-declared` as a candidate), source classifications prepared for the four proposals, the structure-only EASA inspection proposed but not approved, and the BBC pass-through lane written up as a design proposal. See `PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md` and `PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md`.
 * **Feed addresses** (section 3, and the archive record section 6): the four newsroom and RUSI feed addresses are the hyperlink destinations embedded in the archived PDFs. Their current availability is untested; no request was made.
 
 ## 1. Four records, kept apart
@@ -46,8 +47,9 @@ The detailed proposals are in `docs/sources/proposed-inactive/personal-p5b-propo
 
 * **Feeds proposed:** news and press releases only. The document-library feeds (regulations, certification specifications and similar) are left out because the "save where otherwise stated" reservation is more likely to bite there. Events, calls for tender and suspected unapproved parts feeds could follow after review.
 * **Permissions as proposed:** read-display, store and excerpt as `confirmed` on the general reproduction authorisation with acknowledgement (D). Fetch is left `pending` until Dream accepts the interpretation (feeds offered for news readers) and `robots.txt` has been read (I). Transient, categorise, group and analyse stay `pending` (N). Images stay `pending`.
+* **Classification (prepared, source-level only):** `institution`, section `aerospace`, homepage `https://www.easa.europa.eu/`, shared ownerGroup `easa` kept for both sources; never the derived independent-news / World defaults.
 * **Scope:** one feed address per source, taken from the hyperlink destinations embedded in the archived `EASA-RSS.pdf` (page 2; archive record section 6; current availability untested), link host `www.easa.europa.eu`, 60 minutes, 14 days, 240 characters, attribution line.
-* **Item-level restrictions:** the copyright page authorises reproduction "save where otherwise stated", so the permission cannot automatically cover every item. Before activation one of two findings must be recorded (pull request 50, item B): `none-declared`, with the reviewer's reason that a news or press-release feed item is EASA's own text and that no image, attachment or body is ever retrieved; or `policy-required`, with an organisation field observed in the real feed. Unknown restrictions fail closed, and the proposal leaves the mode `to-be-decided`.
+* **Item-level restrictions:** `policy-required` (prepared 9 December 2026). The copyright page authorises reproduction "save where otherwise stated", an item-by-item reservation, so `none-declared` is not proposed merely because the feeds belong to EASA. No item policy can be built from existing evidence, because the feed's item structure has never been observed; until one exists the source is unusable, which is the intended fail-closed state. A narrowly bounded structure-only inspection is proposed, **not approved and not executed**, in `PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md` (sections 1 and 2, which also record how item-level narrowing holds end to end and two limits that do not affect this configuration).
 * **Evidence status is left `pending` deliberately.** The configuration's rule is that a confirmed purpose counts only with archived evidence that includes a hash, a page address and a date. The page addresses are not in the PDFs, so the owner must record them first. Until then **no feature is effective**.
 
 ### 3.2 RUSI: narrow reading-only
@@ -56,6 +58,8 @@ The detailed proposals are in `docs/sources/proposed-inactive/personal-p5b-propo
 * **Two feed-level sources** from the archived hyperlink destinations on page 2 of `RUSI-RSS-Terms.pdf` (current availability untested), sharing the organisation `rusi`.
 * **Narrow by decision (section 0):** headline, functional link, attribution and ordinary retrieval with only the necessary rendering operations. The only retained-state purpose touched is none: the headlines are shown from memory and never kept.
 * Scope carries the three conditions (non-commercial, immediate headline and working link, attribution) and the right to ask for cessation.
+* **Item-level restrictions:** `none-declared` is prepared as a candidate for Dream's review, resting only on RUSI's express, narrow, feed-wide reading permission, with the archived terms reviewed for exclusions (none found) and the mode to become `policy-required` first if any feed item is ever seen to state one. It grants no storage, excerpt, grouping or analytical right (preparation document, section 3).
+* **Classification (prepared, source-level only):** `institution` (the supported vocabulary has no think-tank type, and `independent-news` would misdescribe it), section `defence`, homepage `https://www.rusi.org/`, shared ownerGroup `rusi` kept.
 
 ### 3.3 Other sources (no configuration proposed yet)
 
@@ -97,9 +101,10 @@ This is a calculation, not a state. Nothing was written to any configuration.
 **Decisions for Dream.** Resolved on 9 December 2026 (section 0): the fetch interpretation for EASA and RUSI, RUSI's individual-user fit, the per-origin batch, the project policy, the pilot priority. **Still open:**
 1. Whether the project's Issues page exists, is monitored and meets each publisher's contact requirement (ONS wants a contact in the user-agent). The identifier stays inactive.
 2. Confirmation of the capture addresses (archive record, section 7).
-3. For EASA and RUSI, the item-level mode (`none-declared` with a recorded reason, or `policy-required`), required before P5C.
+3. Item-level mode. EASA: `policy-required` is prepared; whether to approve the structure-only inspection that a policy needs (preparation document, section 1.3) is Dream's decision, and it cannot start while the contact route is open. RUSI: whether to accept `none-declared` on the recorded basis. Both are required before P5C.
 4. Whether any I-marked purpose beyond the interpretations above should be promoted, and who reviews it (no lawyer has).
-5. Whether the BBC pass-through proposal is worth preparing in detail (a narrow proposal only; nothing is enabled).
+5. The BBC pass-through proposal is now prepared (`PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md`, design only). Dream reviews the BBC terms pages by hand; whether the lane is wanted at all is open, and it is not on the route to the first collection.
+6. Whether to fix the two Personal item-narrowing limits (preparation document, section 2.1) in a separate small pull request. Until then: no source-level categorise, group or analyse for a `policy-required` source.
 
 ## 7. Not covered here
 

@@ -3,12 +3,17 @@
   "kind": "proposed-inactive-configuration",
   "version": 1,
   "fictional": false,
-  "note": "PROPOSAL ONLY. Not loaded by any code, not a permission, activates nothing, authorises no request. Real evidence: archived PDFs of 8 December 2026 (hashes in PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md). Updated 9 December 2026: one source per feed (the shared pipeline fetches a source's first feed only), feed addresses taken from the hyperlink annotations embedded in the archived PDFs. Whether those addresses currently answer has NOT been tested.",
+  "note": "PROPOSAL ONLY. Not loaded by any code, not a permission, activates nothing, authorises no request. Real evidence: archived PDFs of 8 December 2026 (hashes in PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md). Updated 9 December 2026: one source per feed (the shared pipeline fetches a source's first feed only), feed addresses taken from the hyperlink annotations embedded in the archived PDFs. Whether those addresses currently answer has NOT been tested. Second pass, 9 December 2026: each source now carries a reviewed sourceType, section and homepage (never the derived independent-news / world defaults), and the item-restrictions mode is prepared (EASA policy-required, no policy built; RUSI none-declared as a candidate for Dream's review). All four sources remain inactive; no permission is activated, no request is authorised.",
   "publicRecords": [],
   "sources": [
     {
       "id": "easa-news",
       "name": "EASA newsroom: news",
+      "sourceType": "institution",
+      "sections": [
+        "aerospace"
+      ],
+      "homepage": "https://www.easa.europa.eu/",
       "permissions": {
         "read-display": {
           "status": "confirmed",
@@ -77,8 +82,8 @@
           "Honour any item that states otherwise."
         ],
         "itemRestrictions": {
-          "mode": "to-be-decided",
-          "basis": "P5B requirement, resolved before P5C: either a reviewer-recorded none-declared (with the reason the publisher's own feed items are all within the permission) or policy-required with an organisation field observed in the real feed. See P5A-CORRECTIVE-REVIEW.md, item B."
+          "mode": "policy-required",
+          "basis": "Decision prepared 9 December 2026: policy-required. The copyright page authorises reproduction 'save where otherwise stated', an item-by-item reservation, so none-declared is not proposed merely because the feeds belong to EASA. No item policy is built: the feed's item structure (an organisation-like field and its values) has never been observed, and existing evidence does not show it. Until an item policy exists the source is unusable (item-level-policy-required). A bounded structure-only inspection is described in PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 1.3; it is a proposal, not approved and not executed."
         }
       },
       "evidence": {
@@ -95,6 +100,11 @@
     {
       "id": "easa-press-releases",
       "name": "EASA newsroom: press releases",
+      "sourceType": "institution",
+      "sections": [
+        "aerospace"
+      ],
+      "homepage": "https://www.easa.europa.eu/",
       "permissions": {
         "read-display": {
           "status": "confirmed",
@@ -163,8 +173,8 @@
           "Honour any item that states otherwise."
         ],
         "itemRestrictions": {
-          "mode": "to-be-decided",
-          "basis": "P5B requirement, resolved before P5C: either a reviewer-recorded none-declared (with the reason the publisher's own feed items are all within the permission) or policy-required with an organisation field observed in the real feed. See P5A-CORRECTIVE-REVIEW.md, item B."
+          "mode": "policy-required",
+          "basis": "Decision prepared 9 December 2026: policy-required. The copyright page authorises reproduction 'save where otherwise stated', an item-by-item reservation, so none-declared is not proposed merely because the feeds belong to EASA. No item policy is built: the feed's item structure (an organisation-like field and its values) has never been observed, and existing evidence does not show it. Until an item policy exists the source is unusable (item-level-policy-required). A bounded structure-only inspection is described in PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 1.3; it is a proposal, not approved and not executed."
         }
       },
       "evidence": {
@@ -181,6 +191,11 @@
     {
       "id": "rusi-latest-publications",
       "name": "RUSI: latest publications",
+      "sourceType": "institution",
+      "sections": [
+        "defence"
+      ],
+      "homepage": "https://www.rusi.org/",
       "permissions": {
         "read-display": {
           "status": "confirmed",
@@ -246,8 +261,8 @@
           "Stop at once on request."
         ],
         "itemRestrictions": {
-          "mode": "to-be-decided",
-          "basis": "P5B requirement, resolved before P5C: either a reviewer-recorded none-declared (with the reason the publisher's own feed items are all within the permission) or policy-required with an organisation field observed in the real feed. See P5A-CORRECTIVE-REVIEW.md, item B."
+          "mode": "none-declared",
+          "basis": "Candidate prepared 9 December 2026, pending Dream's review: none-declared, only for RUSI's express, narrow, feed-wide permission (any individual user or non-profit; headlines and links back to RUSI.org; non-commercial, immediate working link, attribution to RUSI). The archived terms were reviewed for exclusions and contain no item-level carve-out, third-party-content reservation or per-item licence statement; RUSI's right to discontinue or to ask for a use to stop is carried as the cessation condition. This declares no item outside the narrow permission; it does not say RUSI items are free of rights and grants no storage, excerpt, grouping or analytical right. If any feed item is ever seen to state an exclusion, the mode must become policy-required first. See PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 3."
         },
         "narrowUse": "headline display, a functional link to RUSI.org, attribution and ordinary retrieval with the necessary rendering operations only. No storage, excerpt, grouping or analytical right is inferred."
       },
@@ -265,6 +280,11 @@
     {
       "id": "rusi-latest-commentary",
       "name": "RUSI: latest commentary",
+      "sourceType": "institution",
+      "sections": [
+        "defence"
+      ],
+      "homepage": "https://www.rusi.org/",
       "permissions": {
         "read-display": {
           "status": "confirmed",
@@ -330,8 +350,8 @@
           "Stop at once on request."
         ],
         "itemRestrictions": {
-          "mode": "to-be-decided",
-          "basis": "P5B requirement, resolved before P5C: either a reviewer-recorded none-declared (with the reason the publisher's own feed items are all within the permission) or policy-required with an organisation field observed in the real feed. See P5A-CORRECTIVE-REVIEW.md, item B."
+          "mode": "none-declared",
+          "basis": "Candidate prepared 9 December 2026, pending Dream's review: none-declared, only for RUSI's express, narrow, feed-wide permission (any individual user or non-profit; headlines and links back to RUSI.org; non-commercial, immediate working link, attribution to RUSI). The archived terms were reviewed for exclusions and contain no item-level carve-out, third-party-content reservation or per-item licence statement; RUSI's right to discontinue or to ask for a use to stop is carried as the cessation condition. This declares no item outside the narrow permission; it does not say RUSI items are free of rights and grants no storage, excerpt, grouping or analytical right. If any feed item is ever seen to state an exclusion, the mode must become policy-required first. See PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 3."
         },
         "narrowUse": "headline display, a functional link to RUSI.org, attribution and ordinary retrieval with the necessary rendering operations only. No storage, excerpt, grouping or analytical right is inferred."
       },

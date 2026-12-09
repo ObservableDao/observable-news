@@ -70,18 +70,25 @@ Other feed-like destinations present in the archive, **not proposed**: EASA's pa
 
 ## 7. Capture provenance, for the owner's confirmation
 
-The PDFs do not contain the page address they were printed from (Chromium's header and footer were not printed), only the page title and a creation time. The original terms-page addresses were supplied during the manual archiving instructions and are recorded in `PERSONAL-ARCHIVING-CHECKLIST.md`; they are listed here for each file so that the owner can confirm or correct them in one pass, instead of re-archiving. **Nothing below is confirmed until the owner says so.**
+The PDFs do not contain the page address they were printed from (Chromium's header and footer were not printed), only the page title and a creation time. Two kinds of address are kept apart below:
 
-| File | Embedded title | PDF created (UTC) | Address expected from the archiving checklist | Owner confirms |
-|---|---|---|---|---|
-| `ONS-Terms-and-Conditions.pdf` | Terms and conditions - Office for National Statistics | 8 Dec 22:42:38 | `https://www.ons.gov.uk/help/terms-conditions` | to confirm |
-| `ONS-Fair-Use-Policy.pdf` | Fair use policy - Office for National Statistics | 8 Dec 22:43:47 | `https://www.ons.gov.uk/help/fair-use-policy` | to confirm |
-| `BBC-Terms-of-Use.pdf` | Terms of Use for the BBC's digital services | 8 Dec 22:45:54 | not listed in the checklist; the BBC Terms of Use page | to confirm |
-| `Guardian-Open-Licence.pdf` | Open Licence Terms \| Information \| The Guardian | 8 Dec 22:46:37 | `https://www.theguardian.com/info/2022/nov/01/open-licence-terms` | to confirm |
-| `EASA-Copyright.pdf` | Copyright, Disclaimer and Confidentiality \| EASA | 8 Dec 22:46:54 | `https://www.easa.europa.eu/en/copyright-disclaimer` (or `.../en/node/16456`); the footer links inside `EASA-RSS.pdf` point to `https://www.easa.europa.eu/copyright-disclaimer` | to confirm which |
-| `EASA-RSS.pdf` | RSS - Machine-readable format - Really Simple Syndication \| EASA | 8 Dec 22:47:13 | `https://www.easa.europa.eu/en/rss` (the capture's own links also point to `https://www.easa.europa.eu/rss`) | to confirm which |
-| `RUSI-RSS-Terms.pdf` | RUSI RSS Feeds \| Royal United Services Institute | 8 Dec 22:48:17 | `https://rusi.org/rusi-rss-feeds` | to confirm |
-| `Mongabay-Site-Terms.pdf` | Terms of Service | 8 Dec 22:50:02 | `https://news.mongabay.com/terms/` | to confirm |
-| `ESA-Terms-and-Conditions.pdf` | Terms and conditions | 8 Dec 22:51:30 | `https://www.esa.int/Services/Terms_and_conditions` | to confirm |
+* **Supplied address:** the address in the owner's original manual archiving instructions (restated in the owner's 9 December 2026 message). These are what was asked for.
+* **Final address, hint only:** where the capture itself contains a link that points at its own page, or at a differently written address for the same page, that is shown as a hint that a redirect may have happened. It is read from the links stored inside the PDF, not from the browser, and it proves nothing about the address bar at the time. The owner states the real final address, or says there was no redirect.
 
-Reply with "confirmed" for the whole table, or list the rows that differ. After that, each source's `termsArchive` can be recorded as archived with its hash, address and date.
+No request was made to produce this table. **Nothing below is confirmed until the owner says so.**
+
+| File | Embedded title | PDF created (UTC) | Supplied address | Final address: hint inside the capture | Owner confirms |
+|---|---|---|---|---|---|
+| `ONS-Terms-and-Conditions.pdf` | Terms and conditions - Office for National Statistics | 8 Dec 22:42:38 | `https://www.ons.gov.uk/help/terms-conditions` | none needed: the fair-use capture links back to this exact address | to confirm |
+| `ONS-Fair-Use-Policy.pdf` | Fair use policy - Office for National Statistics | 8 Dec 22:43:47 | `https://www.ons.gov.uk/help/fair-use-policy` | none needed: the terms capture links to this exact address | to confirm |
+| `BBC-Terms-of-Use.pdf` | Terms of Use for the BBC's digital services | 8 Dec 22:45:54 | `https://www.bbc.co.uk/usingthebbc/terms/` (restated 9 Dec; it was missing from the earlier table) | `https://www.bbc.co.uk/usingthebbc/terms-of-use/`: the page's own sign-in link carries it as its return address, so the supplied address probably redirected here | to confirm both |
+| `Guardian-Open-Licence.pdf` | Open Licence Terms \| Information \| The Guardian | 8 Dec 22:46:37 | `https://www.theguardian.com/info/2022/nov/01/open-licence-terms` | none in the capture (it holds three links, none to itself) | to confirm |
+| `EASA-Copyright.pdf` | Copyright, Disclaimer and Confidentiality \| EASA | 8 Dec 22:46:54 | `https://www.easa.europa.eu/en/copyright-disclaimer` | the captures link to `https://www.easa.europa.eu/copyright-disclaimer` (no `/en`), so one form may redirect to the other | to confirm which |
+| `EASA-RSS.pdf` | RSS - Machine-readable format - Really Simple Syndication \| EASA | 8 Dec 22:47:13 | `https://www.easa.europa.eu/en/rss` | the captures link to `https://www.easa.europa.eu/rss` (no `/en`) | to confirm which |
+| `RUSI-RSS-Terms.pdf` | RUSI RSS Feeds \| Royal United Services Institute | 8 Dec 22:48:17 | `https://rusi.org/rusi-rss-feeds` | the feed links inside use `https://www.rusi.org/rss/...`, so the site may add `www`; the page address itself is not in the capture | to confirm |
+| `Mongabay-Site-Terms.pdf` | Terms of Service | 8 Dec 22:50:02 | `https://news.mongabay.com/terms/` | the capture links to `https://news.mongabay.com/terms` and to one `.../terms/` address carrying a tracking parameter (`utm_source=...`); neither is the capture address | to confirm |
+| `ESA-Terms-and-Conditions.pdf` | Terms and conditions | 8 Dec 22:51:30 | `https://www.esa.int/Services/Terms_and_conditions` | the capture links to `https://www.esa.int/terms-and-conditions`, so the supplied address may redirect | to confirm which |
+
+Reply with "confirmed" for the whole table (and the final addresses you want recorded), or list the rows that differ. Nothing needs to be captured again. After that, each source's `termsArchive` can be recorded as archived with its hash, supplied address, final address and date.
+
+**A related, separate fact.** The BBC capture contains a link to the BBC's "Can I use BBC content?" page with an anchor for metadata and RSS feeds. That page is not archived and is the minimum further evidence for the BBC proposal (`PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md`). It is a link seen inside an archive, not a page that was read.
