@@ -2,6 +2,7 @@
 // machine's loopback and temporary Personal homes. No test makes, or is able to make, a request to a real publisher: the connection used by the
 // transport tests is a function that rewrites an https fictional address to 127.0.0.1, and the production binding is exercised only with the
 // https client replaced by a spy that records the attempt and refuses.
+import { holdTransient } from '../src/personal/app/transient-handoff.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -440,7 +441,7 @@ test('P5A-27 no route in the program reaches the real run with a test transport,
   assert.deepEqual(importers('real-run'), [], 'nothing in src imports the real run: the command line, the server and the builder cannot start one');
   assert.deepEqual(importers('real-transport').sort(), ['src/personal/app/real-run.mjs'], 'only the real run imports the transport');
   assert.deepEqual(importers('run-plan').sort(), ['src/personal/app/project-policy.mjs', 'src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs'], 'the project policy imports only the plan error type');
-  assert.deepEqual(importers('operator-id').sort(), ['src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs']);
+  assert.deepEqual(importers('operator-id').sort(), ['src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs', 'src/personal/inspect/easa-structure.mjs'], 'the identifier is read by the real run, its transport and the EASA structure inspection (which refuses unless it is active), nothing else');
   const run = read(join(ROOT, 'src/personal/app/real-run.mjs')), tr = read(join(ROOT, 'src/personal/app/real-transport.mjs'));
   assert.ok(!/FixtureTransport|previewTransport|feeds\.mjs/.test(run + tr), 'no fixture transport is imported');
   assert.equal((run.match(/__executeWithTransportFactory/g) || []).length, 1, 'the test seam is declared once and used nowhere in the program');
@@ -1137,4 +1138,37 @@ test('P5A-83 (E) shell verification, stated exactly: a same-size, same-time chan
     const after = await get('/saved/'); assert.match(after.text, /first-run\.css/, 'the changed template was not used'); assert.ok(!existsSync(shellDir(ctx)));
   });
   const src = readFileSync(join(ROOT, 'src/personal/app/shell.mjs'), 'utf8'); assert.match(src, /FULL verification/); assert.match(src, /CACHED/); assert.doesNotMatch(src, /never served on\s*\n?\/\/ the strength of having once been checked/);
+});
+
+// ================= hand-over wiring (9 December, 20:58): an approved run's result adopted by the session, once (fictional, local servers only) =================
+test('P5A-90 an approved run over a local fictional publisher is adopted by the running session through its one-shot hand-over: shown, re-decided per request, never written', async () => {
+  installNetworkGuard(); const s = await setup(), res = await s.run();
+  const srv = await boot(s.ctx);
+  try {
+    assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO), 'nothing before adoption');
+    const n = srv.adoptRun(res); assert.equal(typeof n, 'number'); assert.ok(n >= 1, 'a count is returned, not the stories');
+    const live = await getFrom(srv.port, '/live/'); assert.ok(live.text.includes(RO), 'the reading-only story is shown on Reading now');
+    assert.throws(() => srv.adoptRun(res), e => e.code === 'hand-over-already-taken', 'the same result cannot be adopted twice');
+    assert.ok((await getFrom(srv.port, '/live/')).text.includes(RO), 'and the refused second adoption clears nothing');
+    assert.throws(() => srv.adoptRun(JSON.parse(JSON.stringify(res))), e => e.code === 'not-a-run-result', 'a serialised copy carries no hand-over');
+    await srv.rebuild(); await srv.idle(); assert.deepEqual(wordingIn(s.ctx.home, RO), [], 'nothing of it is in any file of the home');
+    const c = JSON.parse(readFileSync(join(s.ctx.home, rel.config), 'utf8')); c.sources.find(x => x.id === 'sample-reading-only').permissions['read-display'].status = 'withdrawn'; atomicWrite(s.ctx, rel.config, c);
+    assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO), 'a withdrawal ends it on the next request');
+  } finally { await srv.close(); }
+  const again = await boot(s.ctx); try { assert.ok(!(await getFrom(again.port, '/live/')).text.includes(RO), 'shutting down ends it'); } finally { await again.close(); }
+});
+test('P5A-91 a superseded run adopts nothing, and a run adopts only stories of sources it actually read', async () => {
+  installNetworkGuard(); const ctx = newCtx(), srv = await boot(ctx);
+  try {
+    const story = { id: 'x1', source: 'sample-reading-only', title: RO, excerpt: null, url: 'https://sample-reading-only.example/1', publishedAt: new Date(NOW).toISOString() };
+    const sup = { superseded: true, sources: {}, takeTransient: holdTransient([story]) };
+    assert.equal(srv.adoptRun(sup), 0); assert.equal(sup.takeTransient.taken, true, 'its hand-over is spent'); assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO));
+    const failed = { superseded: false, sources: { 'sample-reading-only': { status: 'error', reason: 'timeout' } }, takeTransient: holdTransient([story]) };
+    srv.adoptRun(failed); assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO), 'a source the run did not read hands nothing over');
+  } finally { await srv.close(); }
+});
+test('P5A-92 the session adopts runs only through the hand-over, and the server and the command line still do not reach the real run entry', () => {
+  const server = readFileSync(join(ROOT, 'src/personal/app/server.mjs'), 'utf8'), cli = readFileSync(join(ROOT, 'src/personal/app/cli.mjs'), 'utf8');
+  assert.ok(!/runApprovedRefresh|real-run/.test(server + cli), 'the real entry stays inactive');
+  assert.ok(/adoptRun: result =>/.test(server), 'the session method exists');
 });

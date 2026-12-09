@@ -1,0 +1,5 @@
+{
+  "_comment": "Approval for the EASA structure-only inspection (docs/sources/PERSONAL-EASA-STRUCTURE-INSPECTION-PLAN.md). Null: nothing is approved. An approval is recorded only by a separately reviewed change naming the id, the window (at most 3 days), the tool, the plan hash and the three addresses. A used approval is moved to `retired` and can never be used again.",
+  "approval": null,
+  "retired": []
+}

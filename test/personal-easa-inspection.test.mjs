@@ -1,0 +1,113 @@
+// The EASA structure-only inspection tool, against FICTIONAL local responses only. No test can reach EASA: every request goes to a function defined
+// here, and the network guard refuses anything else. Nothing here records an approval or activates an identifier outside a temporary folder.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { objectSha256 } from '../src/bundle/signature.mjs';
+import { PLAN, PLAN_HASH, URLS, TOOL, loadApproval, preflight, runInspection, validateResult, InspectionRefused } from '../src/personal/inspect/easa-structure.mjs';
+import { main } from '../scripts/inspect-easa-structure-personal.mjs';
+import { installNetworkGuard } from '../src/personal/app/guard.mjs';
+
+installNetworkGuard();
+const NOW = new Date(Date.UTC(2026, 11, 10, 9, 0, 0));
+const ID = { contactUrl: 'https://contact.example/observable', routeExists: true, routeMonitored: true, meetsArchivedRequirements: true, activatedAt: '2026-12-01T00:00:00Z' };   // fictional, for tests only
+const APPROVAL = (over = {}) => ({ approval: { id: 'easa-structure-fictional-1', by: 'test', tool: TOOL, at: '2026-12-10', validFrom: '2026-12-10', validUntil: '2026-12-11', planHash: PLAN_HASH, urls: [...URLS], ...over }, retired: [] });
+const rss = items => `<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>Fictional</title>${items.map(i => `<item><title>Fictional title ${i}</title><link>https://fictional.example/${i}</link><dc:creator>Fictional Directorate ${i}</dc:creator><category>Fictional topic</category></item>`).join('')}</channel></rss>`;
+const ROBOTS_OK = 'User-agent: *\nDisallow: /private/\n';
+const body = s => ({ async *[Symbol.asyncIterator]() { yield Buffer.from(s); } });
+// A fictional responder: answers by URL, and records every request made to it.
+function responder(map) {
+  const calls = [];
+  const fetchImpl = async (url, opts) => { calls.push({ url, ua: opts.headers['User-Agent'] }); const r = map[url]; if (!r) throw Object.assign(new Error('no such fictional address'), { code: 'ENOTFOUND' }); if (r.throw) throw r.throw; return { status: r.status, body: r.body !== undefined ? body(r.body) : null }; };
+  return { fetchImpl, calls };
+}
+const OK = () => ({ [URLS[0]]: { status: 200, body: ROBOTS_OK }, [URLS[1]]: { status: 200, body: rss([1, 2]) }, [URLS[2]]: { status: 200, body: rss([3]) } });
+const simClock = () => { let t = 0; const sleeps = []; return { clock: () => t, sleep: async ms => { sleeps.push(ms); t += ms; }, sleeps }; };
+const run = (map, o = {}) => { const r = responder(map), c = simClock(); return { ...r, ...c, p: runInspection({ approval: loadApproval(APPROVAL()).approval, identifierRecord: ID, version: '1.0.0', fetchImpl: r.fetchImpl, now: () => NOW, sleep: c.sleep, clock: c.clock, ...o }) }; };
+
+test('E1 the plan is the reviewed plan: pinned hash, three exact addresses on the EASA host, the reviewed limits', () => {
+  assert.equal(objectSha256(PLAN), PLAN_HASH); assert.equal(PLAN_HASH, 'e23713ebe25de57b0daa2c6d6ea478d23c023a6175baa768a7a4fefab171a91c');
+  assert.deepEqual(URLS, ['https://www.easa.europa.eu/robots.txt', 'https://www.easa.europa.eu/newsroom-and-events/news/feed.xml', 'https://www.easa.europa.eu/newsroom-and-events/press-releases/feed.xml']);
+  assert.deepEqual(PLAN.limits, { maxRequests: 3, minSpacingMs: 2000, timeoutMs: 20000, robotsMaxBytes: 65536, feedMaxBytes: 2097152, retries: 0, runs: 1 });
+  assert.equal(PLAN.valueSelection, null); assert.equal(PLAN.redirects, 'none'); assert.ok(Object.isFrozen(PLAN) && Object.isFrozen(PLAN.requests) && PLAN.requests.every(Object.isFrozen));
+});
+
+test('E2 the repository approves nothing: the approval file is null, and the command plans without any request', async () => {
+  const raw = JSON.parse(readFileSync(new URL('../config/personal-easa-inspection-approval.json', import.meta.url), 'utf8')); assert.equal(raw.approval, null);
+  const r = responder(OK()); let printed = ''; const res = await main([], { fetchImpl: r.fetchImpl, out: s => { printed += s; }, now: () => NOW });
+  assert.equal(res.mode, 'plan-only'); assert.equal(res.requestsMade, 0); assert.equal(res.wouldRunNow, false); assert.equal(r.calls.length, 0);
+  assert.ok(res.whyNot.includes('no approval is recorded')); assert.ok(res.whyNot.some(w => /operator identifier is not active/.test(w)));
+  await assert.rejects(main(['--run', '--out-dir', mkdtempSync(join(tmpdir(), 'easa-'))], { fetchImpl: r.fetchImpl, out: () => {}, now: () => NOW }), InspectionRefused); assert.equal(r.calls.length, 0, '--run without an approval makes no request');
+});
+
+test('E3 every refusal comes before the first request: no, expired, too long, wrong hash, wrong or reordered addresses, wrong tool, retired, inactive identifier', async () => {
+  const cases = [
+    ['no approval', { approval: null }, ID], ['expired', APPROVAL({ validFrom: '2026-12-01', validUntil: '2026-12-03' }), ID], ['not yet valid', APPROVAL({ validFrom: '2026-12-12', validUntil: '2026-12-12' }), ID],
+    ['longer than 3 days', APPROVAL({ validFrom: '2026-12-09', validUntil: '2026-12-12' }), ID], ['wrong hash', APPROVAL({ planHash: 'a'.repeat(64) }), ID],
+    ['reordered', APPROVAL({ urls: [URLS[0], URLS[2], URLS[1]] }), ID], ['extra address', APPROVAL({ urls: [...URLS, 'https://www.easa.europa.eu/x'] }), ID], ['wrong tool', APPROVAL({ tool: 'inspect-feed-structure/1' }), ID],
+    ['retired', { ...APPROVAL(), retired: [{ id: 'easa-structure-fictional-1' }] }, ID],
+    ['identifier inactive', APPROVAL(), null], ['identifier not monitored', APPROVAL(), { ...ID, routeMonitored: false }],
+  ];
+  for (const [label, raw, idr] of cases) {
+    const { approval, errors } = loadApproval(raw); const why = preflight({ approval, approvalErrors: errors, identifierRecord: idr, version: '1.0.0', now: NOW });
+    assert.ok(why.length > 0, `${label}: refused`);
+    const r = responder(OK());
+    await assert.rejects(runInspection({ approval, identifierRecord: idr, version: '1.0.0', fetchImpl: r.fetchImpl, now: () => NOW, sleep: async () => {} }), InspectionRefused, label);
+    assert.equal(r.calls.length, 0, `${label}: no request`);
+  }
+});
+
+test('E4 a complete fictional run: robots first, two feeds, at least two seconds apart, structure only, a closed-shape result that holds no value', async () => {
+  const x = run(OK()), res = await x.p;
+  assert.deepEqual(x.calls.map(c => c.url), URLS, 'exactly the three addresses, in order, each once');
+  assert.ok(x.calls.every(c => c.ua.startsWith('ObservablePersonal/')), 'the Personal identifier, never the Public one');
+  assert.deepEqual(x.sleeps, [2000, 2000], 'two seconds between requests');
+  assert.equal(res.requestsMade, 3); assert.equal(res.stopped, null); assert.deepEqual(res.robots, { httpStatus: 200, allows: { 'easa-news': true, 'easa-press-releases': true } });
+  assert.deepEqual(res.feeds.map(f => [f.id, f.outcome]), [['easa-news', 'inspected'], ['easa-press-releases', 'inspected']]);
+  assert.deepEqual(validateResult(res), []);
+  const text = JSON.stringify(res); for (const v of ['Fictional title', 'Fictional Directorate', 'Fictional topic', 'fictional.example']) assert.ok(!text.includes(v), `no value (${v}) in the result`);
+  assert.ok(/not evidence that its articles are unrestricted/.test(res.notice));
+  assert.ok(res.feeds[0].report.candidateOrganisationFields.creator.present, 'the structure shows where a carrier is, by name only');
+});
+
+test('E5 stop conditions end the run at once with no further request and no retry', async () => {
+  const big = 'x'.repeat(2097153);
+  const cases = [
+    ['robots disallows a feed', { [URLS[0]]: { status: 200, body: 'User-agent: *\nDisallow: /newsroom-and-events/news/\n' } }, 1, 'robots-disallows-a-feed'],
+    ['robots disallows for the product', { [URLS[0]]: { status: 200, body: 'User-agent: ObservablePersonal\nDisallow: /\n' } }, 1, 'robots-disallows-a-feed'],
+    ['robots redirects', { [URLS[0]]: { status: 302 } }, 1, 'robots-redirect'], ['robots server error', { [URLS[0]]: { status: 503, body: '' } }, 1, 'robots-server-error'],
+    ['robots missing', { [URLS[0]]: { status: 404, body: '' } }, 1, 'robots-not-200'], ['robots too large', { [URLS[0]]: { status: 200, body: 'x'.repeat(65537) } }, 1, 'robots-over-size-limit'],
+    ['robots timeout', { [URLS[0]]: { throw: Object.assign(new Error('aborted'), { name: 'AbortError' }) } }, 1, 'robots-timeout'],
+    ['feed redirects', { [URLS[1]]: { status: 301 } }, 2, 'redirect'], ['feed not 200', { [URLS[1]]: { status: 403, body: '' } }, 2, 'not-200'],
+    ['feed too large', { [URLS[1]]: { status: 200, body: big } }, 2, 'over-size-limit'], ['feed has a DTD', { [URLS[1]]: { status: 200, body: '<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY a "b">]><rss/>' } }, 2, 'dtd'],
+    ['feed not well-formed', { [URLS[1]]: { status: 200, body: '<rss><channel><item></rss' } }, 2, 'not-well-formed'],
+    ['unsafe destination', { [URLS[2]]: { throw: Object.assign(new Error('unsafe'), { code: 'EUNSAFEDEST' }) } }, 3, 'unsafe-destination'],
+  ];
+  for (const [label, over, made, code] of cases) {
+    const x = run({ ...OK(), ...over }), res = await x.p;
+    assert.equal(res.requestsMade, made, `${label}: ${made} request(s)`); assert.equal(x.calls.length, made, `${label}: nothing further was requested`);
+    assert.equal(new Set(x.calls.map(c => c.url)).size, x.calls.length, `${label}: no retry`); assert.deepEqual(res.stopped, { seq: made, code }, label);
+    assert.deepEqual(validateResult(res), [], `${label}: the stopped result is still closed-shape`);
+  }
+});
+
+test('E6 the command writes one file into a new, empty folder outside the repository, and refuses a second use of the same approval there', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'easa-cmd-')), approval = join(dir, 'approval.json'), idf = join(dir, 'identifier.json');
+  writeFileSync(approval, JSON.stringify(APPROVAL())); writeFileSync(idf, JSON.stringify(ID));
+  const r = responder(OK()), c = simClock(), opts = { fetchImpl: r.fetchImpl, out: () => {}, now: () => NOW, sleep: c.sleep, clock: c.clock };
+  await assert.rejects(main(['--run', '--approval', approval, '--identifier', idf, '--out-dir', join(process.cwd(), 'easa-out-in-repo')], opts), /outside the repository/);
+  const full = join(dir, 'full'); mkdirSync(full); writeFileSync(join(full, 'other.txt'), 'x');
+  await assert.rejects(main(['--run', '--approval', approval, '--identifier', idf, '--out-dir', full], opts), /new and empty/);
+  assert.equal(r.calls.length, 0, 'refused folders make no request');
+  const outDir = join(dir, 'scratch'); const res = await main(['--run', '--approval', approval, '--identifier', idf, '--out-dir', outDir], opts);
+  assert.equal(res.requestsMade, 3); assert.deepEqual(readdirSync(outDir), ['easa-structure-easa-structure-fictional-1.json']);
+  await assert.rejects(main(['--run', '--approval', approval, '--identifier', idf, '--out-dir', outDir], opts), /new and empty/); assert.equal(r.calls.length, 3, 'the second attempt made no request');
+});
+
+test('E7 nothing in the repository starts the tool', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(!JSON.stringify(pkg.scripts || {}).includes('inspect-easa'), 'no npm script runs it');
+  for (const f of readdirSync(new URL('../.github/workflows/', import.meta.url))) assert.ok(!readFileSync(new URL(`../.github/workflows/${f}`, import.meta.url), 'utf8').includes('inspect-easa-structure-personal'), `${f} does not run it`);
+});

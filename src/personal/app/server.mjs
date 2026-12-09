@@ -9,7 +9,7 @@ import { join, sep, extname } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel, pathIn, withLock } from './home.mjs';
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
-import { adoptTransient } from './transient-handoff.mjs';
+import { adoptTransient, adoptRun } from './transient-handoff.mjs';
 import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, readTaxonomy, realRunner } from './build.mjs';
 import { categoryFor, kickerHtml, sectionIndex } from './category.mjs';
 import { decisionDigest } from './decision.mjs';
@@ -401,6 +401,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     port: boundPort, url: `http://127.0.0.1:${boundPort}`, token, instance, session,
     // Inert until P5C: nothing in the program calls it. It takes the stories a run handed over (transient-handoff.mjs) and keeps them in memory only.
     adoptTransient: (fetchedIds, items) => { const n = adoptTransient(session, fetchedIds, items); invalidate(); return n; },
+    // An approved run's result (P5C, not started): the one-shot hand-over, adopted once, re-decided per request, never written. Returns a count.
+    adoptRun: result => { const n = adoptRun(session, result); invalidate(); return n; },
     refresh: doRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
     idle: async () => { while (session.refreshing || buildPromise) await (buildPromise || new Promise(r => setTimeout(r, 10))); },
     close: () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()); }),
