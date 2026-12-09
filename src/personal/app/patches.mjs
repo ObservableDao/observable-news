@@ -32,8 +32,6 @@ html.obs-applying main{opacity:.6;transition:opacity .2s}
 .pnote{pointer-events:none;position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:70;max-width:560px;margin:0 auto;padding:12px 16px;background:var(--ink);color:var(--bg);border-left:4px solid var(--ver);font-size:15px;line-height:1.4;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 .pnote[data-bad]{border-left-color:#ff6448;font-weight:600}
 @media (min-width:641px){.pnote{bottom:24px}}
-.g-lead2:not(:has(>:nth-child(2))){grid-template-columns:1fr}
-.g-lead2:not(:has(>:nth-child(2))) .lead-text{max-width:70ch}
 `;
 // Loaded in the head, BEFORE site.js. The Public site keeps saved stories in the browser's own storage (key obs.saved). Personal must not keep
 // publisher wording there, so this shim answers that one key from the server (a meta tag at load, in-memory afterwards), turns every change into a
@@ -175,6 +173,23 @@ export const PATCHES = [
   ['src/components/Edition.astro', 'This demonstration has no feed and no daily schedule. The editions shown are fictional examples, not a news service.', 'This preview has no daily schedule. The editions shown are fictional examples, not a news service.'],
   // P4: the briefing says which rule placed each story, and that it is shaped by the person's topics.
   ['src/components/Edition.astro', ' selected by fixed rules from permitted sources. The same for every reader.</p>', " selected by fixed rules from permitted sources.{ed.personal ? ' Shaped by the topics you set. Top stories and general news keep their place where eligible stories exist; the briefing says when they do not.' : ' The same for every reader.'} <a class=\"hl\" href=\"/preferences/\">Your topics</a></p>"],
+  // PR #49: the home page's briefing card and the briefing section (the same sentence appears in both). The Public wording (selected each morning, the same for every reader) is wrong for Personal: its briefing is
+  // personalised, is built on this computer when the person refreshes, and nothing is collected in the background. The card's shortfall note is untouched.
+  // Patches are applied in order and each anchor must occur exactly once in the file AS IT STANDS: the second occurrence (the briefing section, which ends with
+  // </span></div>) is replaced first, which leaves the card's as the only one. (No anchor spans a line: a checkout with Windows line endings would not match it.)
+  ['src/pages/index.astro', 'Selected automatically each morning, the same for every reader.</span></div>', 'Built on this computer when you refresh, from your own sources and topics. Nothing is collected in the background.</span></div>'],
+  ['src/pages/index.astro', 'Selected automatically each morning, the same for every reader.', 'Built on this computer when you refresh, from your own sources and topics. Nothing is collected in the background.'],
+  // PR #49 (second review): every other Personal surface that carried the Public claim of a scheduled morning selection, or of one briefing for every reader.
+  // Personal builds its briefing on this computer when the person refreshes, from a rolling 24-hour window, shaped by their topics. (Public wording is not touched.)
+  ['src/components/Menu.astro', "d: 'Selected each morning, the same for every reader'", "d: 'Built on this computer from your sources and topics'"],
+  ['src/components/Edition.astro', ' stories from overnight,', ' stories from the last 24 hours,'],
+  ['src/components/Edition.astro', 'It is on this page every morning, normally by 07:05 UK time. You can also follow it in a feed reader.', 'It is built on this computer when you refresh. There is no daily schedule.'],
+  ['src/components/Edition.astro', 'fewer than six stories met the rules this morning.', 'fewer than six stories met the rules in this edition.'],
+  ['src/pages/index.astro', 'fewer than six stories met the rules this morning.', 'fewer than six stories met the rules in this edition.'],
+  ['src/components/Edition.astro', 'Chosen because its topics match this morning’s top stories.', 'Chosen because its topics match the top stories in this edition.'],
+  ['src/pages/briefing/index.astro', 'description="The morning edition: overnight stories selected by fixed rules from permitted sources, in the publishers’ own words."', 'description="Your briefing: recent stories selected by fixed rules from your permitted sources and shaped by your topics, in the publishers’ own words."'],
+  ['src/pages/about/index.astro', 'Grouping, ranking and the morning briefing are fixed rules on metadata (who reported, when, how many publishers), the same for every reader.', 'Grouping and ranking are fixed rules on metadata (who reported, when, how many publishers). The briefing uses the same rules and is then shaped by the topics you set, which change order and prominence only.'],
+  ['src/pages/about/sources/index.astro', 'Each morning the briefing takes stories published from 06:00 the previous day to 05:45, UK time. It scores them the same way,', 'The briefing is built on this computer when you refresh, from stories published in the previous 24 hours. It scores them the same way,'],
   ['src/components/Edition.astro', '{isLatest && <div class="notice ink" role="status" data-delay-notice hidden>', '{ed.shortfalls && ed.shortfalls.length > 0 && <div class="notice ink" role="status" data-shortfalls><span class="msg"><Icon name="unclear" size={16} />{ed.shortfalls.map(x => x.text).join(\' \')}</span></div>}\n{isLatest && <div class="notice ink" role="status" data-delay-notice hidden>'],
   ['src/components/Edition.astro', '<Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />', '<Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />\n{e.why && <p class="meta-s why" data-why={e.why.rule}>{e.why.text}</p>}'],
   ['src/components/Menu.astro', '<section aria-labelledby="mg-you">', `<section aria-labelledby="mg-personal"><h3 id="mg-personal" class="gh">Observable Personal</h3>

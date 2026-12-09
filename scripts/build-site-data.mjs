@@ -67,8 +67,25 @@ export async function fixtureSnapshot({ scale = !!process.env.OBS_SCALE } = {}) 
   return snap;
 }
 
+// Fictional-fixture layout variants, used only to build and photograph the homepage on thin days (the browser checks for the
+// homepage layout). They remove material from the FICTIONAL snapshot before it is validated and sealed; they add nothing, relax no
+// rule and read no real data. With OBS_HOME_VARIANT unset the build is exactly the default one.
+export const HOME_VARIANTS = ['no-imagery', 'no-bigger-picture', 'sparse'];
+export function applyHomeVariant(snap, variant) {
+  if (!variant) return snap;
+  if (!HOME_VARIANTS.includes(variant)) throw new Error(`unknown OBS_HOME_VARIANT "${variant}" (known: ${HOME_VARIANTS.join(', ')})`);
+  if (variant === 'no-imagery' || variant === 'sparse') for (const i of snap.items) delete i.img;
+  if (variant === 'no-bigger-picture' || variant === 'sparse') for (const g of snap.groups) delete g.biggerPicture;
+  if (variant === 'sparse') {
+    snap.home = { lead: null, top: snap.home.top.slice(0, 2), justIn: null };   // no lead, two ranked stories, no "just in"
+    snap.editions = [];                                                        // no briefing edition
+  }
+  snap.notice = `${snap.notice || ''} Layout variant: ${variant}.`.trim();
+  return snap;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const snap = await fixtureSnapshot();
+  const snap = applyHomeVariant(await fixtureSnapshot(), process.env.OBS_HOME_VARIANT || '');
   const errs = validateSnapshot(snap);
   if (errs.length) { console.error(`snapshot rejected:\n  ${errs.join('\n  ')}`); process.exit(1); }
   sealSnapshot(snap, 'observable-public-build');   // the site refuses a snapshot that is not sealed by the build for its product (site/src/lib/boundary.mjs)
