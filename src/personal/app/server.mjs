@@ -1,12 +1,12 @@
 // P3 local server. Binds only to 127.0.0.1; validates Host, Origin and Sec-Fetch-Site; needs a per-launch token for every state change;
 // serves only the live generation through the P1 path safeguards; sets a strict CSP and no-store caching; no analytics, fonts or third-party requests.
-// Permissions are re-checked on every request: when they changed since the live generation was made (or the configuration is unusable) the
+// Permissions are re-checked whenever the state is recomputed (every request whose inputs changed, compared by content for the small control files): when they changed since the live generation was made (or the configuration is unusable) the
 // generation and every content-bearing workspace path are removed at once, retained material is swept, and content routes answer "updating"
 // until a generation made under the decisions now in force replaces it.
 import http from 'node:http';
 import { readFileSync, existsSync, lstatSync, statSync } from 'node:fs';
 import { join, sep, extname } from 'node:path';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel, pathIn, withLock } from './home.mjs';
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
 import { adoptTransient, adoptRun } from './transient-handoff.mjs';
@@ -39,10 +39,27 @@ const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
 // Names reserved so that they never resolve (RFC 2606 and 6761): the fictional preview's publishers use them. A real publisher host is never one of these.
 export const isReservedHost = h => /\.(example|invalid|test)$/i.test(String(h || ''));
 
-export async function startServer(ctx, { port = 0, transport, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
+// The fictional preview (unchanged): a preview home, an injected fixture transport, nothing collected from the internet.
+export async function startServer(ctx, opts = {}) { return serve(ctx, { ...opts, mode: 'preview' }); }
+
+// The real Personal session's server. Called ONLY by real-session.mjs (startRealSession), which supplies `runOnce`: one call of the guarded approved
+// run entry, at most once per approval. A real session takes no transport, never serves a fictional preview home, and adopts only run
+// results it produced itself, for this home. This module does not import the run entry, so the preview and the command line cannot reach it.
+export async function __serveRealSession(ctx, opts = {}) { return serve(ctx, { ...opts, mode: 'real' }); }
+
+async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
   try { verifyStoredShell(ctx, { remove: true }); } catch { /* a shell that cannot be read is simply not used */ }   // runtime safeguard: a stored shell that holds anything this program holds is removed before any page is served
-  if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
-  if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
+  const real = mode === 'real';
+  if (real) {
+    if (transport) throw new Error('a real session takes no transport: requests go only through the approved run entry');
+    if (ctx.fictionalPreview) throw new Error('a real session never serves a fictional preview home');
+    if (typeof runOnce !== 'function') throw new Error('a real session needs its approved run entry');
+  } else {
+    if (mode !== 'preview') throw new Error('unknown server mode');
+    if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
+    if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
+  }
+  const startedAt = now(), ownRuns = new WeakSet();   // real session: the run results this session itself produced
   const token = randomBytes(24).toString('hex'), instance = randomBytes(8).toString('hex');
   const session = { transient: [], refreshing: false, building: false, lastError: null, lastRefresh: null, refreshInfo: {}, sweptKey: null, failedClosed: false, buildFailedAt: 0 };
   let boundPort = 0;
@@ -56,7 +73,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   const labels = st => { const taxonomy = taxCache || (taxCache = readTaxonomy(ctx)), maps = st.generation ? readMaps(ctx, st.generation.id) : null, index = sectionIndex(taxonomy); return (sourceId, ...keys) => categoryFor({ keys: keys.flatMap(k => [k, maps && maps.groupOf && maps.groupOf[k]]), source: st.S[sourceId], maps, taxonomy, index, categorise: !!st.S[sourceId] && featureStatus(st.S[sourceId], 'categorise', st.O).available }); };
   const logSafe = m => log(String(m).slice(0, 200));   // generic messages only: never publisher wording
 
-  // ---- permissions, re-checked on every request ----
+  // ---- permissions, re-checked whenever the inputs change (reconcile caches its result only while they are unchanged) ----
   function failClosed(why) {
     if (!session.failedClosed) { try { retireGenerations(ctx); } catch { /* nothing more to remove */ } session.failedClosed = true; logSafe(`failing closed: ${why}`); }
     session.transient = []; session.sweptKey = null;
@@ -76,7 +93,14 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     });
   }
   let cache = null;
-  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${f(rel.itemPolicy)}|${f(FETCH_STATE_FILE)}|${isoDate(now())}`; };
+  // What decides whether the cached interface state is still current. The small control files (configuration, user choices, item policy, fetch state:
+  // where permissions, withdrawals, subscriptions, policies and suspensions live) are compared by CONTENT, so a change that keeps the same size and
+  // modification time still invalidates at once; the larger store and generation pointer by size and time.
+  const sig = () => {
+    const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } };
+    const h = n => { try { return createHash('sha256').update(readFileSync(pathIn(ctx, n))).digest('hex').slice(0, 16); } catch { return 'x'; } };
+    return `${h(rel.config)}|${h(rel.user)}|${f(rel.current)}|${f(rel.store)}|${h(rel.itemPolicy)}|${h(FETCH_STATE_FILE)}|${isoDate(now())}`;
+  };
   function reconcile() {
     const t = now(), asOf = isoDate(t), key = sig();
     if (cache && cache.key === key && cache.ok && !cache.dirty) return cache.st;
@@ -116,7 +140,33 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     })();
     return buildPromise;
   }
+  // Real session: Refresh runs the approved run entry once (the controlled trial). Its reading-only stories are adopted through the one-shot hand-over,
+  // and only the content-free part (statuses and counts) is kept for the status line.
+  async function doRealRefresh() {
+    if (session.refreshing) return { status: 'already-refreshing' };
+    session.refreshing = true;
+    try {
+      const res = await runOnce();
+      if (!res) { session.lastError = 'No approved run is available. A real refresh needs a new, separately approved run.'; invalidate(); return { status: 'no-approved-run' }; }
+      ownRuns.add(res);
+      const n = adoptOwnRun(res);
+      session.refreshInfo = Object.fromEntries(Object.entries(res.sources || {}).map(([id, v]) => [id, { status: v.status === 'ok' ? 'ok' : 'error', ...(v.code ? { reason: String(v.code).slice(0, 60) } : {}) }]));
+      session.lastRefresh = new Date(now()).toISOString(); session.lastError = null; invalidate();
+      if (Object.values(res.sources || {}).some(v => v.status === 'ok') || !liveGenerationId()) await scheduleBuild({ force: true });
+      return { status: res.superseded ? 'superseded' : 'ok', transient: n };
+    } catch (e) { session.lastError = `The approved run did not start or did not finish (${e.code || 'error'}).`; logSafe(`approved run refused: ${e.code || 'error'}`); invalidate(); return { status: 'error', error: session.lastError }; }
+    finally { session.refreshing = false; }
+  }
+  // A run result is adopted only if THIS session produced it, for THIS home, after the session started: a result from another session or home, or a
+  // stale one, is refused. (The preview keeps the plain adoption its tests use.)
+  function adoptOwnRun(res) {
+    if (!ownRuns.has(res)) throw Object.assign(new Error('result-not-from-this-session'), { code: 'result-not-from-this-session' });
+    if (res.homeId !== ctx.homeId) throw Object.assign(new Error('result-from-another-home'), { code: 'result-from-another-home' });
+    if (!(Date.parse(res.at) >= startedAt)) throw Object.assign(new Error('result-older-than-this-session'), { code: 'result-older-than-this-session' });
+    return adoptRun(session, res);
+  }
   async function doRefresh() {
+    if (real) return doRealRefresh();
     if (session.refreshing) return { status: 'already-refreshing' };
     session.refreshing = true;
     try {
@@ -370,7 +420,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         if (deliberate) await withLock(ctx, 'state', async () => recordRead({ ...st, user: loadUser(ctx) }, it));
         // A fictional preview's publishers use reserved names (.example and similar) that can never resolve. Rather than send the browser to a
         // page that does not exist, say so here; the read has been recorded exactly as for a real destination.
-        if (isReservedHost(new URL(target).hostname)) {
+        if (!real && isReservedHost(new URL(target).hostname)) {
           const name = (st.S[it.source] || {}).name || 'the publisher', host = new URL(target).hostname;
           return send(res, 200, shell(st, 'Fictional destination', `<p class="body-s" role="status">This is a fictional preview. <strong>${esc(name)}</strong> is an invented publisher, so there is no article at <span class="code">${esc(host)}</span>. With a real source this link would open the publisher's own article.</p><p class="body-s">The open was recorded in your reading history, as it would be for a real story.</p><p class="row gap16"><a class="btnk" href="/history/">Reading history</a><a class="btnl" href="/saved/">Saved stories</a><a class="btnl" href="/">Front page</a></p>`));
         }
@@ -404,10 +454,10 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     port: boundPort, url: `http://127.0.0.1:${boundPort}`, token, instance, session,
     // Inert until P5C: nothing in the program calls it. It takes the stories a run handed over (transient-handoff.mjs) and keeps them in memory only.
     adoptTransient: (fetchedIds, items) => { const n = adoptTransient(session, fetchedIds, items); invalidate(); return n; },
-    // An approved run's result (P5C, not started): the one-shot hand-over, adopted once, re-decided per request, never written. Returns a count.
-    adoptRun: result => { const n = adoptRun(session, result); invalidate(); return n; },
+    // An approved run's result (P5C, not started): the one-shot hand-over, adopted once, re-decided whenever the state is recomputed, never written. Returns a count.
+    adoptRun: result => { const n = real ? adoptOwnRun(result) : adoptRun(session, result); invalidate(); return n; },
     refresh: doRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
     idle: async () => { while (session.refreshing || buildPromise) await (buildPromise || new Promise(r => setTimeout(r, 10))); },
-    close: () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()); }),
+    close: () => new Promise(r => { session.transient = []; server.closeAllConnections?.(); server.close(() => r()); }),   // closing ends every reading-only story
   };
 }

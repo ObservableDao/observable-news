@@ -441,7 +441,8 @@ const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*
 test('P5A-27 no route in the program reaches the real run with a test transport, a fetch function or a mode switch', () => {
   const srcFiles = walk(join(ROOT, 'src')).filter(f => f.endsWith('.mjs')), read = f => strip(readFileSync(f, 'utf8'));
   const importers = name => srcFiles.filter(f => new RegExp(`from\\s+['"][^'"]*${name}(\\.mjs)?['"]`).test(read(f))).map(f => f.slice(ROOT.length + 1));
-  assert.deepEqual(importers('real-run'), [], 'nothing in src imports the real run: the command line, the server and the builder cannot start one');
+  assert.deepEqual(importers('real-run'), ['src/personal/app/real-session.mjs'], 'only the real session imports the real run: the command line, the server and the builder cannot start one');
+  assert.deepEqual(importers('real-session'), [], 'and nothing in src imports the real session: the command line cannot start it');
   assert.deepEqual(importers('real-transport').sort(), ['src/personal/app/real-run.mjs'], 'only the real run imports the transport');
   assert.deepEqual(importers('run-plan').sort(), ['src/personal/app/project-policy.mjs', 'src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs'], 'the project policy imports only the plan error type');
   assert.deepEqual(importers('operator-id').sort(), ['src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs']);
