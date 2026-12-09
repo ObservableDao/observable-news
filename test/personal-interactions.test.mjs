@@ -39,7 +39,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     // the page reloads itself after a refresh or a change; wait for that to settle and retry a navigation that it interrupted
     let r, last;
     for (let i = 0; i < 4; i++) {
-      try { await page.waitForLoadState('load'); r = await page.goto(s.url + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); return r; }
+      try { await page.waitForLoadState('load'); r = await page.goto(s.url + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); if (r === null && i < 3) { await sleep(400); continue; } return r; }   // a null response means the page's own reload replaced this navigation; ask again for a real response
       catch (e) { last = e; if (!/interrupted by another navigation|Execution context was destroyed|ERR_ABORTED/.test(String(e && e.message))) throw e; await sleep(400); }
     }
     throw last;
@@ -396,6 +396,33 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       writeFileSync(join(REPORT, 'personal-visual-baseline.candidate.json'), JSON.stringify(fps, null, 1) + '\n'); for (const [k, v] of Object.entries(fps)) console.log(`VRFP ${k} ${JSON.stringify(v)}`);
       assert.deepEqual(lows, [], `links or buttons below 4.5:1 contrast: ${lows.slice(0, 8).join('; ')}`); assert.deepEqual(problems, [], problems.slice(0, 8).join('; '));
       if (!baseline) done.push('note: no committed visual baseline yet; the fingerprints of this run are in personal-visual-baseline.candidate.json');
+    });
+
+    // ---- Thin days on the homepage (refined direction C): with one source subscribed, and with nothing kept, the shared layout holds in both
+    // themes at desktop and phone widths (no empty block, no sideways scrolling, the Personal banner and navigation kept), and screenshots are kept.
+    await scenario('thin days: the homepage with one subscribed source, and with nothing kept, keeps the shared layout in both themes at desktop and phone widths', async () => {
+      // earlier scenarios withdraw permissions, so the one source kept subscribed is whichever still has kept stories now
+      const subscribed = Object.entries(loadUser(ctx).subscriptions).filter(([, v]) => v === true).map(([k]) => k);
+      const keep = loadStore(ctx).items.map(i => i.source).find(id => subscribed.includes(id)); assert.ok(keep, 'a subscribed source with kept stories to keep');
+      for (const id of subscribed.filter(k => k !== keep)) { await post('/api/subscribe', { sourceId: id, on: false }); await s.idle(); }
+      const thin = async (label, expectStories) => {
+        for (const [view, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) for (const scheme of ['light', 'dark']) {
+          const p = await newPage(vp, scheme);
+          try {
+            await go(p, '/');
+            const r = await p.evaluate(() => { const kids = [...document.querySelectorAll('.home-main > *, .home-rail > *')].filter(e => getComputedStyle(e).display !== 'none');
+              return { cols: !!document.querySelector('.home-cols'), h1: document.querySelectorAll('h1').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth, empties: kids.filter(e => !e.textContent.trim() && !e.querySelector('img,svg')).length, stories: document.querySelectorAll('.home-main a.hl').length, banner: !!document.querySelector('.pbar'), text: document.querySelector('.home-main') ? document.querySelector('.home-main').textContent.replace(/\s+/g, ' ').trim() : '' }; });
+            const tag = `${label} ${view} ${scheme}`;
+            assert.ok(r.cols && r.banner, `${tag}: the shared homepage layout and the Personal banner are present`);
+            assert.equal(r.h1, 1, `${tag}: exactly one h1`); assert.ok(r.over <= 1, `${tag}: no sideways scrolling`); assert.equal(r.empties, 0, `${tag}: no empty block`);
+            if (expectStories) assert.ok(r.stories > 0, `${tag}: the one subscribed source still shows its stories`); else { assert.equal(r.stories, 0, `${tag}: nothing is shown`); assert.match(r.text, /No stories to show yet/, `${tag}: a plain explanation`); }
+            await snapshot(p, `vr-home-${label}-${view}-${scheme}`);
+          } finally { await p.context().close(); }
+        }
+      };
+      await thin('thin', true);
+      await post('/api/delete-retained', {}); await post('/api/subscribe', { sourceId: keep, on: false }); await s.idle();
+      await thin('empty', false);
     });
 
     if (page.__errors.length) failures.push('page errors: ' + [...new Set(page.__errors)].join(' ; ').slice(0, 600));
