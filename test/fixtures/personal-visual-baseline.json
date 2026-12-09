@@ -16,17 +16,17 @@
    84,
    292,
    1356,
-   2324
+   2058
   ],
   "h1Box": [
    124,
    359,
-   718,
+   737,
    92
   ],
   "over": 0,
   "buttons": 31,
-  "links": 131
+  "links": 132
  },
  "briefing|desktop|light": {
   "h1": "The Daily Briefing",
@@ -248,17 +248,17 @@
    84,
    292,
    1356,
-   2324
+   2058
   ],
   "h1Box": [
    124,
    359,
-   718,
+   737,
    92
   ],
   "over": 0,
   "buttons": 31,
-  "links": 131
+  "links": 132
  },
  "briefing|desktop|dark": {
   "h1": "The Daily Briefing",
@@ -480,7 +480,7 @@
    0,
    452,
    390,
-   4219
+   4187
   ],
   "h1Box": [
    16,
@@ -490,7 +490,7 @@
   ],
   "over": 0,
   "buttons": 31,
-  "links": 131
+  "links": 132
  },
  "briefing|phone|light": {
   "h1": "The Daily Briefing",
@@ -712,7 +712,7 @@
    0,
    452,
    390,
-   4219
+   4187
   ],
   "h1Box": [
    16,
@@ -722,7 +722,7 @@
   ],
   "over": 0,
   "buttons": 31,
-  "links": 131
+  "links": 132
  },
  "briefing|phone|dark": {
   "h1": "The Daily Briefing",
