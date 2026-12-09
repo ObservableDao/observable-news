@@ -7,6 +7,7 @@
 // Nothing in this repository calls runApprovedRefresh with a real plan: the command-line tool does not import this file, no approval exists, and
 // no identifier is active. A test-only transport cannot be selected here by any option, environment variable or file (tests/p5a pin this).
 import { checkProjectPolicy } from './project-policy.mjs';
+import { holdTransient } from './transient-handoff.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../product/context.mjs';
@@ -100,7 +101,7 @@ async function execute(ctx, { plan, nonce, now }, makeTransport) {
   const transport = makeTransport({ plan, userAgent, now: clock, load: () => readJson(ctx, FETCH_STATE_FILE, emptyFetchState()), save: s => atomicWrite(ctx, FETCH_STATE_FILE, s), isPermitted: permitNow(ctx, plan, nonce, clock), mayUseValidators: validatorsAllowed(ctx, clock) });
   const result = await refresh(ctx, { transport, now: t0, only });
   const record = writeRunRecord(ctx, { at: new Date(t0).toISOString(), plan, nonce, userAgent, result, stats: transport.stats() });
-  return { record, excluded: excludedOf(result), sources: result.sources, superseded: !!result.superseded, retainedCount: Object.values(result.sources).reduce((n, r) => n + (r.stored || 0), 0) };
+  return { record, excluded: excludedOf(result), takeTransient: holdTransient(result.transient), sources: result.sources, superseded: !!result.superseded, retainedCount: Object.values(result.sources).reduce((n, r) => n + (r.stored || 0), 0) };
 }
 
 // The real entry. Exactly these options; any other key is refused, so a transport, a fetch function, a mode or a CLOCK cannot be passed in:

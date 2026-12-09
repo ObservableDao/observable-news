@@ -9,6 +9,7 @@ import { join, sep, extname } from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel, pathIn, withLock } from './home.mjs';
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
+import { adoptTransient } from './transient-handoff.mjs';
 import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, realRunner } from './build.mjs';
 import { decisionDigest } from './decision.mjs';
 import { readShellTemplate, readShellAsset, verifyStoredShell, MAIN_MARK } from './shell.mjs';
@@ -64,7 +65,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     });
   }
   let cache = null;
-  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${isoDate(now())}`; };
+  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${f(rel.itemPolicy)}|${isoDate(now())}`; };
   function reconcile() {
     const t = now(), asOf = isoDate(t), key = sig();
     if (cache && cache.key === key && cache.ok && !cache.dirty) return cache.st;
@@ -111,7 +112,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       const r = await refresh(ctx, { transport, now: now() });
       if (r.superseded) { session.lastError = null; invalidate(); return { status: 'superseded', sources: {} }; }
       const fetched = new Set(Object.entries(r.sources).filter(([, v]) => v.status === 'ok').map(([k]) => k));
-      session.transient = session.transient.filter(x => !fetched.has(x.source)).concat(r.transient);
+      adoptTransient(session, fetched, r.transient);
       session.refreshInfo = r.sources; session.lastRefresh = r.at; session.lastError = null; invalidate();
       if (Object.values(r.sources).some(v => v.status === 'ok') || !liveGenerationId()) await scheduleBuild({ force: true });   // nothing was read, nothing to rebuild
       return { status: 'ok', sources: r.sources, transient: r.transient.length };
@@ -385,6 +386,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   if (autoStart) (async () => { await doRefresh(); })();
   return {
     port: boundPort, url: `http://127.0.0.1:${boundPort}`, token, instance, session,
+    // Inert until P5C: nothing in the program calls it. It takes the stories a run handed over (transient-handoff.mjs) and keeps them in memory only.
+    adoptTransient: (fetchedIds, items) => { const n = adoptTransient(session, fetchedIds, items); invalidate(); return n; },
     refresh: doRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
     idle: async () => { while (session.refreshing || buildPromise) await (buildPromise || new Promise(r => setTimeout(r, 10))); },
     close: () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()); }),

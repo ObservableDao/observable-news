@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import https from 'node:https';
 import zlib from 'node:zlib';
+import util from 'node:util';
 import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -1047,4 +1048,37 @@ test('P5A-76 (B) a live configuration must declare, with a basis, whether items 
   refuses(() => validatePersonalConfig(live(), { today: '2026-12-05' }), PermissionRefused, 'item-restrictions-undeclared');
   for (const [v, code] of [[{ mode: 'unknown', basis: 'x' }, 'bad-item-restrictions-mode'], [{ mode: 'none-declared' }, 'item-restrictions-need-a-basis'], [{ mode: 'none-declared', basis: '  ' }, 'item-restrictions-need-a-basis'], ['none-declared', 'bad-item-restrictions']]) { const c = live(); c.sources[0].scope.itemRestrictions = v; refuses(() => validatePersonalConfig(c, { today: '2026-12-05' }), PermissionRefused, code); }
   const ok = live(); ok.sources[0].scope.itemRestrictions = { mode: 'none-declared', basis: 'fictional review note' }; validatePersonalConfig(ok, { today: '2026-12-05' });
+});
+
+// ================= item C (second review): the contract for delivering reading-only stories without keeping them =================
+const RO = 'Sample: story 1 from sample-reading-only';
+const homeFiles = dir => { const out = []; const walk = d => { for (const n of readdirSync(d)) { const p = join(d, n); const st = statSync(p); if (st.isDirectory()) { if (n === 'node_modules') continue; walk(p); } else out.push(p); } }; walk(dir); return out; };
+const wordingIn = (dir, w) => homeFiles(dir).filter(f => { try { return readFileSync(f, 'utf8').includes(w); } catch { return false; } });
+test('P5A-77 (C) a real run hands reading-only stories over once and in memory: the result, the run record and a serialised copy carry none of their wording', async () => {
+  const s = await setup(), res = await s.run();
+  assert.equal(typeof res.takeTransient, 'function'); assert.ok(!JSON.stringify(res).includes('Sample: story'), 'a serialised result holds no wording'); assert.ok(!require_util_inspect(res).includes('Sample: story'), 'nor does a logged one');
+  assert.equal(res.sources['sample-reading-only'].transient, 2, 'the count says how many were shown');
+  const first = res.takeTransient(); assert.ok(first.some(t => t.title === RO && t.source === 'sample-reading-only' && t.url), 'the stories are handed over once'); assert.deepEqual(res.takeTransient(), [], 'and only once');
+  assert.deepEqual(first.map(t => t.source).filter(x => x !== 'sample-reading-only'), [], 'only a source that may be read but not kept is in the hand-over');
+  assert.deepEqual(wordingIn(s.ctx.home, RO), [], 'the wording is in no file of the home');
+});
+const require_util_inspect = v => util.inspect(v, { depth: 6 });
+test('P5A-78 (C) lifecycle: shown in the running interface, re-decided per request, gone on withdrawal and on restart, and never written, logged, built or indexed', async () => {
+  installNetworkGuard(); const logs = [], s = await setup(), res = await s.run(); const stories = res.takeTransient();
+  const srv = await boot(s.ctx, { log: l => logs.push(String(l)) });
+  try {
+    srv.adoptTransient(['sample-reading-only'], stories); const live = await getFrom(srv.port, '/live/'); assert.equal(live.status, 200); assert.ok(live.text.includes(RO), 'shown for reading');
+    assert.equal(srv.adoptTransient(['sample-reading-only'], stories), stories.length, 'a second hand-over replaces that source\'s earlier stories, it does not add to them');
+    await srv.rebuild(); await srv.idle(); assert.deepEqual(wordingIn(s.ctx.home, RO), [], 'a rebuild (snapshot, generated pages, search index) holds none of it');
+    assert.ok(!(await getFrom(srv.port, '/api/state')).text.includes(RO), 'the state endpoint holds none of it'); assert.ok(!logs.join('\n').includes(RO), 'no log line holds it');
+    const c = JSON.parse(readFileSync(join(s.ctx.home, rel.config), 'utf8')); c.sources.find(x => x.id === 'sample-reading-only').permissions['read-display'].status = 'withdrawn'; atomicWrite(s.ctx, rel.config, c);
+    assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO), 'withdrawal removes it from the very next request');
+  } finally { await srv.close(); }
+  const again = await boot(s.ctx); try { assert.ok(!(await getFrom(again.port, '/live/')).text.includes(RO), 'a restart ends it'); } finally { await again.close(); }
+  assert.deepEqual(wordingIn(s.ctx.home, RO), [], 'at the end, in no file of the home');
+});
+test('P5A-79 (C) the client scripts and the server keep nothing of a story in the browser, and the hand-over is the only way the real run reaches the interface', () => {
+  for (const f of homeFiles(join(ROOT, 'src/personal')).filter(p => p.endsWith('.mjs'))) assert.ok(!/\b(localStorage|sessionStorage|indexedDB|serviceWorker|caches\.open)\b/.test(readFileSync(f, 'utf8').replace(/\/\/.*$/gm, '')), `${f} uses no browser storage`);
+  const server = readFileSync(join(ROOT, 'src/personal/app/server.mjs'), 'utf8'), cli = readFileSync(join(ROOT, 'src/personal/app/cli.mjs'), 'utf8');
+  assert.ok(!/runApprovedRefresh|real-run/.test(server + cli), 'the server and the command line do not reach the real run: it stays inactive until P5C is approved');
 });
