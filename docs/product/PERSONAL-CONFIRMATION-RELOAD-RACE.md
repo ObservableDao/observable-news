@@ -20,3 +20,7 @@ A reproduction was added first, against the unchanged application code: it chang
 ## What is not done
 
 No timeout was increased, no assertion weakened and no retry added. The new scenario is the regression test: it repeats five times, holds an update and an open confirmation together, and asserts that the same document and the open region stay in place until Cancel, after which the page updates once with every confirmation closed.
+
+## The hold is in the browser only
+
+Holding the reload changes only when the person's open page is replaced. Deletion, permission withdrawal and generation retirement are done by the server when the request or configuration change arrives, and are not waiting on the page. `test/personal-confirm-hold.test.mjs` (P3-B5, CI only) holds an update with a confirmation open and, while it is held, withdraws a source's permission and deletes every kept story: the server removes the withdrawn stories, refuses to open them, retires the generation that showed them and replaces it, and the deletion is complete when its request returns, while the held page is still the same document with the confirmation open. After Cancel the page updates once, without the withdrawn wording. A page already on screen cannot be recalled by the server, with or without this hold; that was true before this change.
