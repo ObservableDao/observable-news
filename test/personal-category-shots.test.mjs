@@ -30,16 +30,20 @@ test('P6-B1 Saved, Search, Reading history and Reading now name the publisher an
   const mapsOf = () => JSON.parse(readFileSync(join(ctx.home, `build/maps/${currentGeneration(ctx).id}.json`), 'utf8'));
   const settle = async () => { await s.idle(); await s.idle(); await sleep(300); };
   try {
-    // one source whose only reviewed section is a subject (its unclassified stories carry it as the source's own), and a reading-only source with a subject section
-    editConfig(get => { get('sample-excerpt-friendly').sections = ['space']; get('sample-reading-only').sections = ['defence']; });
+    // sources whose only reviewed section is a subject (their unclassified stories carry it as the source's own), and a reading-only source with a subject section
+    editConfig(get => { get('sample-excerpt-friendly').sections = ['space']; get('sample-categorise-only').sections = ['technology']; get('sample-aero-desk').sections = ['aerospace']; get('sample-lapsed').sections = ['economy']; get('sample-reading-only').sections = ['defence']; });
     await s.refresh(); await settle();
     const store = loadStore(ctx), basis = mapsOf().sectionBasis, sec = mapsOf().sectionOf;
     const mine = id => store.items.filter(i => i.source === id);
     const storyLevel = mine('sample-grouping-ok').find(i => /frigate/i.test(i.headline));
-    const sourceLevel = mine('sample-excerpt-friendly').find(i => basis[i.id] === 'source' && sec[i.id] === 'space');
+    const TAX = JSON.parse(readFileSync(new URL('../config/taxonomy.json', import.meta.url), 'utf8')), nameOf = id => (TAX.sections.find(x => x.id === id) || {}).name;
+    const cfgNow = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')), pubName = id => cfgNow.sources.find(x => x.id === id).name;
+    const sourceLevel = store.items.find(i => basis[i.id] === 'source' && sec[i.id] && !['uk', 'world'].includes(sec[i.id]) && nameOf(sec[i.id]));
+    const diag = JSON.stringify(store.items.map(i => [i.source, i.headline.slice(0, 40), sec[i.id], basis[i.id]]));
     const noLabel = mine('sample-local-keeper').find(i => /Treasury/.test(i.headline));
     assert.ok(storyLevel && basis[storyLevel.id] === 'story' && sec[storyLevel.id] === 'defence', 'a story the build classified itself as Defence');
-    assert.ok(sourceLevel, 'a story that carries Space only as its source\'s subject');
+    assert.ok(sourceLevel, `a story that carries a subject only as its source's own (${diag})`);
+    const srcLabel = `${nameOf(sec[sourceLevel.id])} source`, srcPub = pubName(sourceLevel.source);
     const word = sourceLevel && (sourceLevel.headline.match(/[A-Za-z]{7,}/g) || []).find(w => !/^(Invented|Fictional|Imaginary|Sample)$/i.test(w)); assert.ok(word, 'a distinctive word to search for');
     assert.ok(noLabel && basis[noLabel.id] === 'source' && sec[noLabel.id] === 'uk', 'a story whose only label would be the publisher\'s location (UK)');
     assert.ok(mapsOf().sectionOf[storyLevel.id], 'the map is read from the live generation');
@@ -69,16 +73,16 @@ test('P6-B1 Saved, Search, Reading history and Reading now name the publisher an
         const over = async () => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         await check(tag, 'saved', async () => {
           await go(p, '/saved/'); const t = await text(p);
-          assert.match(t, /Sample Grouping Ok/); assert.match(t, /Sample Excerpt Friendly/); assert.match(t, /Sample Local Keeper/);
+          assert.ok(t.includes('Sample Grouping Ok') && t.includes(srcPub) && t.includes('Sample Local Keeper'), 'all three publishers are named');
           const kick = await p.evaluate(() => [...document.querySelectorAll('.kk-s')].map(e => e.innerText.replace(/\s+/g, ' ').trim()));
           assert.ok(kick.some(k => /^Defence · Sample Grouping Ok/i.test(k)), `story-level: "Defence" with no suffix (${JSON.stringify(kick)})`);
-          assert.ok(kick.some(k => /^Space source · Sample Excerpt Friendly/i.test(k)), `source-level: "Space source" (${JSON.stringify(kick)})`);
+          assert.ok(kick.some(k => k.startsWith(`${srcLabel} · ${srcPub}`)), `source-level: "${srcLabel}" (${JSON.stringify(kick)})`);
           assert.ok(kick.some(k => /^Sample Local Keeper/i.test(k)), `publisher only, no UK from where the publisher is (${JSON.stringify(kick)})`);
           assert.ok(await over() <= 1, 'no sideways scrolling'); await shot('saved');
         });
         await check(tag, 'history', async () => {
           await go(p, '/history/'); const t = await text(p);
-          assert.match(t, /Sample Grouping Ok/); assert.match(t, /Space source/, 'the source-level label on history'); assert.ok(!/UK · Sample Local Keeper/.test(t));
+          assert.ok(t.includes('Sample Grouping Ok') && t.includes(srcLabel), 'the source-level label on history'); assert.ok(!/UK · Sample Local Keeper/.test(t));
           assert.ok(await over() <= 1, 'no sideways scrolling'); await shot('history');
         });
         await check(tag, 'reading-now', async () => {
@@ -86,7 +90,7 @@ test('P6-B1 Saved, Search, Reading history and Reading now name the publisher an
           assert.match(t, /Defence source/, 'a reading-only story carries only the source\'s subject'); assert.match(t, /Sample Reading Only/); assert.match(t, /reading only/i);
           assert.ok(await over() <= 1, 'no sideways scrolling'); await shot('reading-now');
         });
-        for (const [name, q, expectKick, expectBy] of [['search-story', 'frigate', /Defence · Story/, /Sources?: .*Sample Grouping Ok/], ['search-source', word.toLowerCase(), /Space source · Story/, /Sources?: .*Sample Excerpt Friendly/]]) await check(tag, name, async () => {
+        for (const [name, q, expectKick, expectBy] of [['search-story', 'frigate', /Defence · Story/, /Sources?: .*Sample Grouping Ok/], ['search-source', word.toLowerCase(), new RegExp(`^${srcLabel} · Story`), new RegExp(`Sources?: .*${srcPub}`)]]) await check(tag, name, async () => {
           await go(p, `/search/?q=${q}`); await p.waitForSelector('[data-search-results] li', { timeout: 20000 });
           const rows = await p.evaluate(() => [...document.querySelectorAll('[data-search-results] li')].map(li => ({ kick: (li.querySelector('.kk-s') || {}).innerText || '', by: (li.querySelector('[data-by]') || {}).innerText || '', hl: (li.querySelector('a.hl') || {}).innerText || '' })));
           assert.ok(rows.some(r => expectKick.test(r.kick.replace(/\s+/g, ' ')) && expectBy.test(r.by)), `a "${q}" result with ${expectKick} and ${expectBy} (${JSON.stringify(rows)})`);
