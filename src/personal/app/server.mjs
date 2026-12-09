@@ -22,7 +22,7 @@ import { capabilities, featureStatus, viewItem } from '../permissions.mjs';
 import { bookmark, deleteSource, hostOk } from '../retention.mjs';
 import { topicsOf, cleanPreferences, setLevel, emptyPreferences, levelOf, LEVELS } from '../preferences.mjs';
 import { refuseUnsafeForm, canonicalPath, isInside, hasLinkBelow } from '../../product/paths.mjs';
-import { clearValidators } from './fetch-state.mjs';
+import { clearValidators, holdsFor, FETCH_STATE_FILE } from './fetch-state.mjs';
 
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const SECURITY = {
@@ -66,8 +66,9 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   // an excluded organisation's story goes at once even though the source stays readable, a narrowed one loses its excerpt, and one with no provenance goes.
   function reassessTransient(S, user, O, cfg) {
     const policy = cfg.itemPolicy || NO_ITEM_POLICY, t = now();
+    const held = holdsFor(ctx, cfg.sources);   // a source suspended by the publisher's answer, or whose origin is under review, shows nothing it was given earlier
     session.transient = session.transient.flatMap(x => {
-      const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true) return [];
+      const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true || held[x.source]) return [];
       const v = viewItem({ id: x.id, title: x.title, summary: x.excerpt || '', url: x.url, publishedAt: x.publishedAt }, s, O);
       if (!v.headline || !v.url || v.retainable || !hostOk(s, v.url)) return [];
       const d = decideTransient({ ...x, title: v.headline, excerpt: v.excerpt, url: v.url }, s, derivedSource(s, O), policy, t);
@@ -75,7 +76,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     });
   }
   let cache = null;
-  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${f(rel.itemPolicy)}|${isoDate(now())}`; };
+  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${f(rel.itemPolicy)}|${f(FETCH_STATE_FILE)}|${isoDate(now())}`; };
   function reconcile() {
     const t = now(), asOf = isoDate(t), key = sig();
     if (cache && cache.key === key && cache.ok && !cache.dirty) return cache.st;
@@ -247,10 +248,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       return shell(st, 'Subscriptions', `<p class="body-s" data-explain="subscriptions">Subscribing lets Observable Personal fetch a source when its rules allow it. Unsubscribing stops new requests to it and takes it off the news pages. It does not delete anything: stories already kept stay on this computer, out of sight, until their keeping time ends or you delete them. Subscribing again does not bring back what you deleted, but a later refresh may fetch the source's current stories again if its rules allow.</p><ul class="stack gap16">${rows.join('')}</ul><h2 class="hl hC">Deleting kept stories</h2><p class="body-s" data-explain="deletion">Each Delete button first asks you to confirm, and Cancel changes nothing. Confirming removes kept stories from this computer straight away: headlines, links, excerpts, groups and search entries. That cannot be undone. Your saved stories stay, but one whose publisher's wording is no longer kept shows only its link and your note. Deleting is not a block: while a source stays subscribed and its rules allow, a later refresh may fetch its current stories again, including earlier ones its feed still lists. Reading history and topic choices are separate and are cleared on their own pages.</p><h2 class="hl hC">Add a feed address</h2><p class="body-s">An address you add is only written down, as pending. Nothing is requested, and it gains no permission until its terms have been assessed.</p><form class="row gap16" data-custom-feed><label class="gh" for="cf">Feed address</label><input id="cf" name="url" type="url" placeholder="https://" required><button class="btnk" type="submit">Add</button></form><ul class="stack gap8">${feeds.join('')}</ul><div class="stack gap8"><p>${confirmOpener('confirm-all', 'Delete all kept stories')}</p>${confirmRegion('confirm-all', 'Delete all kept stories from every source?', 'This removes every headline, link, excerpt, group and search entry kept from all your sources.', '/api/delete-retained', {}, 'Yes, delete all kept stories')}</div>`);
     }
     if (path === '/sources/') {
+      const held = holdsFor(ctx, cfg.sources);
       const rows = cfg.sources.map(s => {
         const h = health.sources[s.id] || {}, sub = user.subscriptions[s.id] === true, ri = session.refreshInfo[s.id] || {};
-        let state;
-        if (!sub) state = 'Not subscribed.';
+        let state; const hold = held[s.id];
+        if (hold) state = `<b>Suspended</b> since ${when(hold.at)}: ${hold.httpStatus ? `the publisher answered HTTP ${hold.httpStatus}` : `held for review (${esc(hold.code)})`}${hold.scope === 'origin' ? ', for every reviewed feed at this address' : ''}. Not requested again until you review it; a refresh does not change this.`;
+        else if (!sub) state = 'Not subscribed.';
         else if (h.error) state = `Could not be read at the last attempt (${esc(h.error)}). Your kept stories are unchanged; it is tried again at the next refresh${h.lastAttemptMs ? '' : ''}.`;
         else if (ri.status === 'skipped') state = `Skipped: ${esc(ri.reason)}. Next allowed ${when(ri.nextAllowedAt)}.`;
         else if (ri.status === 'unavailable') state = `Not refreshed: ${esc(ri.reason)}.`;

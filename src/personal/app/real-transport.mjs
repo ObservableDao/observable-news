@@ -60,6 +60,7 @@ export const retryAfterMs = (header, now, defaultBackoffMinutes) => parseRetryAf
 // `isPermitted(sourceId, { url, kind })` is asked immediately before EVERY request that reaches the wire (kind 'robots' or 'feed'), after any
 // spacing wait, and answers true, false or { ok: false, code }. `mayUseValidators(sourceId)` says whether a conditional request may be made for a
 // source now (default: never). Both are called with nothing the network supplied.
+const SUSPEND = new Set([401, 403, 410, 451]);
 export function createTransportCore({ plan, userAgent, fetchImpl, load, save, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), isPermitted = () => true, mayUseValidators = () => false }) {
   validatePlan(plan);
   if (typeof userAgent !== 'string' || !userAgent.startsWith(`${PRODUCT_TOKEN}/`)) throw new RealTransportRefused('no-identifier');
@@ -128,6 +129,15 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     else if (r.status === 'error') out = { status: 'error', code: r.code || 'network' };
     else if (r.status === 429 || r.status === 503) { const p = pending429.find(x => x.origin === origin); out = { status: 'error', code: `http-${r.status}`, until: p ? new Date(p.until).toISOString() : undefined }; }
     else if (typeof r.status === 'number' && r.status >= 300 && r.status < 400) { out = { status: 'error', code: 'redirect-requires-review', httpStatus: r.status }; hold = { code: 'redirect', httpStatus: r.status, at: new Date(after).toISOString() }; }
+    else if (SUSPEND.has(r.status)) {
+      // Automatic cessation (9 December 2026, 21:43). The publisher's answer refuses this program: the source is SUSPENDED, persistently, and is not
+      // requested again until the owner clears it on a recorded, reviewed basis (fetch-state.mjs, clearHold). 401, 403 and 451 also put the ORIGIN under
+      // review, because they usually refuse the requester rather than one address, so the other reviewed feeds of that origin stop too. 410 (gone)
+      // suspends only this source. A refresh never clears a suspension.
+      out = { status: 'error', code: 'suspended-by-publisher-answer', httpStatus: r.status };
+      hold = { code: `suspended-http-${r.status}`, httpStatus: r.status, at: new Date(after).toISOString() };
+      if (r.status !== 410) review = { origin, code: `suspended-http-${r.status}` };
+    }
     else out = { status: 'error', code: `http-${r.status}` };
     // Written onto the CURRENT state (not the copy read at the start), so a deletion made while the request was in flight is not undone.
     const fresh = load() || emptyFetchState(); fresh.sources ||= {}; fresh.origins ||= {};
