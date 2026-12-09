@@ -363,3 +363,19 @@ test('R16 the briefing card says what each product does: Public wording stays fo
   assert.ok(!/each morning|every reader|automatically|scheduled/i.test(text), 'the Personal wording has no schedule, no "automatically" and no "same for every reader"');
   assert.equal(home.split('shortNote &&').length - 1, 1, 'the shortfall note under the card is still rendered from the edition\'s own shortfalls');
 });
+
+test('R17 no Personal surface keeps the Public claim of a scheduled morning selection or of one briefing for every reader; Public keeps its own wording', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = f => readFileSync(new URL(`../site/src/${f}`, import.meta.url), 'utf8');
+  const files = ['components/Menu.astro', 'components/Edition.astro', 'pages/index.astro', 'pages/briefing/index.astro', 'pages/about/index.astro', 'pages/about/sources/index.astro'];
+  const OBSOLETE = [/Selected each morning/, /Selected automatically each morning/, /every morning, normally by/, /Each morning the briefing/, /The morning edition/, /the morning briefing/, /rules this morning/, /this morning’s top stories/, /stories from overnight/];
+  // Public still says each of these somewhere, so the patches are doing real work
+  for (const re of OBSOLETE) assert.ok(files.some(f => re.test(read(f))), `Public keeps: ${re}`);
+  const pages = Object.fromEntries(files.map(f => [f, read(f)]));
+  for (const p of PATCHES) { if (!(p[0].replace('src/', '') in pages)) continue; const k = p[0].replace('src/', ''); assert.ok(!/[\r\n]/.test(p[1]), 'an anchor is one line'); assert.equal(pages[k].split(p[1]).length - 1, 1, `anchor occurs once in ${k}: ${p[1].slice(0, 50)}`); pages[k] = pages[k].replace(p[1], () => p[2]); }
+  for (const f of files) for (const re of OBSOLETE) assert.ok(!re.test(pages[f]), `${f} (Personal copy) no longer says ${re}`);
+  // the one place "the same for every reader" may remain is the Public branch of the conditional the P4 patch added
+  const sames = pages['components/Edition.astro'].split('same for every reader').length - 1; assert.equal(sames, 1, 'one remaining mention');
+  assert.ok(/ed\.personal \? [^]*?: ' The same for every reader\.'\}/.test(pages['components/Edition.astro']), 'and it is only the non-personal branch');
+  assert.ok(!/every reader/i.test(pages['components/Menu.astro'] + pages['pages/about/index.astro'] + pages['pages/briefing/index.astro'] + pages['pages/index.astro'].replace(/<!--[^]*?-->/g, '')), 'no "every reader" elsewhere in the Personal copy of these pages');
+});
