@@ -43,7 +43,7 @@ Total: 63 pages. One correction to the covering note: it gives the creation wind
 |---|---|---|
 | Open Government Licence v3 text (`nationalarchives.gov.uk/doc/open-government-licence/version/3/`) | ONS content is licensed under it, and every statement about ONS scope depends on it. A partial desk reading exists in the private repository; the licence itself is not archived. | to archive |
 | ONS bot guidance (`developer.ons.gov.uk/bots/`) | The fair use policy requires adherence to it. | not in the archive; layer A reading only |
-| BBC RSS page (`bbc.co.uk/news/10628494`) and the BBC metadata-licence page | The Terms of Use send readers to both for the actual feed conditions. | to archive |
+| BBC RSS page (`bbc.co.uk/news/10628494`) and the BBC metadata-licence page | The Terms of Use send readers to both for the actual feed conditions. | archived 9 December 2026 (`PERSONAL-BBC-EVIDENCE-2026-12-09.md`) |
 | EASA `robots.txt` and any bot or automated-access policy | Neither supplied page mentions one. | to archive or to read at first permitted run |
 | RUSI feed addresses ("Latest publications", "Latest Commentary") | The capture shows the channel names; the addresses are in the PDF's embedded hyperlinks (section 6). | **recorded 9 December 2026** from the archived hyperlink destinations; whether they currently answer is untested |
 | EASA feed addresses | The RSS page text gives site-relative paths; the absolute form is in the PDF's embedded hyperlinks (section 6). | **recorded 9 December 2026** from the archived hyperlink destinations; whether they currently answer is untested |

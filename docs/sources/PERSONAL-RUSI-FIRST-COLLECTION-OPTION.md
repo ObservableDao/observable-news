@@ -1,5 +1,7 @@
 # RUSI-only first collection: an independent option (preparation, 9 December 2026)
 
+> **Updated 9 December 2026 (21:43 review):** the final proposed real configuration and single-use run plan are in `PERSONAL-RUSI-FIRST-RUN-PROPOSAL.md`; identification is `product-only` (#58); the real-session wiring is #59. That document's condition list supersedes section 5 below.
+
 **Status: a preparation document. It activates no permission and authorises no collection** (P5C needs its own explicit approval). It sets out the shortest route to a first usable Personal collection that does **not** wait for the EASA inspection, because RUSI is reading-only and retains nothing.
 
 ## 1. Why RUSI can go first and independently

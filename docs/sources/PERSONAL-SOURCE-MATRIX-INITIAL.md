@@ -16,7 +16,7 @@ Key (layer A, as in the batch-2 record): **toward** = the page appears to suppor
 | NASA | silent | limited | silent | silent | silent | silent | silent | silent | limited |
 | Dstl | limited (cleared items only) | silent | limited | limited | limited | limited | limited | limited | silent |
 | World Nuclear Association (WNN not named) | silent | silent | silent | silent | limited (word limit) | silent | silent | silent | limited |
-| BBC News | not read | not read | not read | not read | not read | not read | not read | not read | not read |
+| BBC News | not read at the time (archived and read on 9 December 2026: `PERSONAL-BBC-EVIDENCE-2026-12-09.md`) | | | | | | | | |
 | The Guardian | not read | not read | not read | not read | not read | not read | not read | not read | not read |
 | RAF, AAIB | not read (held) | | | | | | | | |
 

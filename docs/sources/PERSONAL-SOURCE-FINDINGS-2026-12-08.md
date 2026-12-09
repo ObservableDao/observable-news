@@ -105,11 +105,11 @@ The four records stay separate, as in `P5-READINESS-PLAN.md`: **(A/B)** what the
 * Permission is needed for metadata, bbc.co.uk content, and anything taken from BBC services to develop or train artificial intelligence or to do computer analysis.
 * Section 15 for individuals: no plucking of metadata from content or from RSS feeds. A person may add the BBC News RSS feed to their own website or social media account, provided the feed is not changed, branding is not removed, and the BBC is credited (BBC News with a link) in a prominent place nearby.
 * Section 15 for business: a metadata licence is needed, and business use of RSS needs permission and may carry a fee.
-* The terms prohibit making money from BBC content and sharing it, other than "shareables". The BBC RSS and metadata-licence pages the terms point to are not archived.
+* The terms prohibit making money from BBC content and sharing it, other than "shareables". The BBC RSS and metadata-licence pages the terms point to were not archived when this was written. (Superseded 9 December 2026: the BBC RSS guidance and the BBC content-use guidance, which covers metadata and RSS, were archived by the owner on 9 December; see `PERSONAL-BBC-EVIDENCE-2026-12-09.md`.)
 
 **Interpretation.**
 * The BBC is not rejected outright: one use, displaying the unchanged BBC News feed with credit, is described as allowed. That text speaks of a website or social account, not a private reader, so applying it to Observable Personal is a judgment call.
-* The two instructions in section 15 look inconsistent (no plucking of metadata from RSS, yet the feed may be added to a site). The BBC's own RSS page is the place to settle it and it is not archived.
+* The two instructions in section 15 look inconsistent (no plucking of metadata from RSS, yet the feed may be added to a site). The BBC's own RSS page is the place to settle it; it was not archived when this was written. (Superseded 9 December 2026: the BBC RSS guidance and the BBC content-use guidance, which covers metadata and RSS, were archived by the owner on 9 December; see `PERSONAL-BBC-EVIDENCE-2026-12-09.md`.)
 * The "do not change the feed" condition rules out clipping an excerpt. A pass-through lane would show items as supplied, credited, in a clearly separate place.
 * Categorising, grouping or otherwise analysing BBC items counts as computer analysis and needs permission. No unrestricted intelligence processing is proposed.
 
@@ -190,7 +190,7 @@ None of the nine documents asks for a postal address or a named person. ONS asks
 ## 9. What these nine documents settle, and what they do not
 
 * They settle that **EASA** is the only source whose archived wording contains a general reproduction grant, and that **RUSI** states clear, narrow feed terms.
-* They do **not** settle ONS (the OGL text and bot guidance are missing), BBC (the RSS and metadata pages are missing), Guardian (no feed terms), Mongabay (item-level licences) or ESA (compilation ban, separate image terms).
+* They do **not** settle ONS (the OGL text and bot guidance are missing), BBC (the RSS and metadata pages were missing then; archived on 9 December), Guardian (no feed terms), Mongabay (item-level licences) or ESA (compilation ban, separate image terms).
 * They contain no robots rules and no rate limits. They do contain link destinations that the printed text does not show: the EASA newsroom and press-release feed addresses and RUSI's two feed addresses (archive record, section 6). Those are archived hyperlink destinations; whether they currently answer is untested. Robots rules and limits remain evidence gaps (archive record, section 5).
 
 ## 10. Project limits proposed (project policy, not publisher conditions)

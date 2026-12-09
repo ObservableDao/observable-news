@@ -24,20 +24,20 @@ This note sorts each requirement Observable currently applies into three kinds, 
 
 ## 3. Cessation without monitoring
 
-A cessation condition (RUSI) is a condition to **stop when asked**. It does not, on its text, require a monitored mailbox. Observable can honour the signals a publisher can send without anyone watching a channel:
+A cessation condition (RUSI) is a condition to **stop when asked**. It does not, on its text, require a monitored mailbox. Some of the signals a publisher can send are acted on without anyone watching a channel; **these automatic signals do not satisfy every possible removal request** (a request made only by email, letter or a message elsewhere is not detected automatically):
 
 * robots.txt checked before every run; a disallow for the product or for all agents stops the source (**automatic today**, in the shared fetcher's verification mode);
-* an HTTP 401, 403, 410 or 451 answer on the feed, or a removed feed: today the source is reported as failing and tried again at the next refresh. **Proposed** (with section 4): such an answer stops the source until Dream reviews it, and the source shows "stopped" with the reason;
+* an HTTP 401, 403, 410 or 451 answer on the feed, or a removed feed: today the source is reported as failing and tried again at the next refresh. **Implemented in draft #58:** 401, 403 and 451 suspend the source and put its origin under review; 410 suspends the source; the suspension persists, is shown, and is cleared only on a recorded reviewed basis;
 * a change of the publisher's terms is acted on when Dream reads it; the source's switch turns it off and clears what is held at once;
 * the Issues page stays available, recorded as **available but not routinely monitored**, so a request sent there is seen when Dream next looks, not promptly.
 
-The residual risk is stated plainly: a publisher that asks only by writing to the Issues page may wait until Dream next looks. For hourly, private headline-and-link reading this is Dream's decision to accept or not, per source.
+The residual limitation is stated plainly: a publisher that asks only by writing to the Issues page, or by any channel other than its own server's answers, may wait until Dream next looks; detection of such a request is not guaranteed. A known request is acted on immediately. For hourly, private headline-and-link reading this is Dream's decision to accept or not, per source.
 
-## 4. The one code consequence (proposal only)
+## 4. The one code consequence (approved 9 December; draft #58)
 
-The Personal operator identifier (`src/personal/app/operator-id.mjs`) is active only if a record states `routeExists`, `routeMonitored` and `meetsArchivedRequirements` all true. With the Issues page recorded honestly as not routinely monitored, **no real run of any source can start**. That is correct under the current rule, and it is a project-imposed rule, not a publisher's.
+Before #58, the Personal operator identifier (`src/personal/app/operator-id.mjs`) was active only if a record stated `routeExists`, `routeMonitored` and `meetsArchivedRequirements` all true. With the Issues page recorded honestly as not routinely monitored, **no real run of any source could start** under that rule, which was project-imposed, not a publisher's.
 
-Proposed for a separate reviewed change (not made): the identifier record states the route and whether it is monitored, truthfully; each source declares the identification it needs (`product-only`, `contact-url`, or `monitored-contact`), from its own evidence; a run refuses any source whose need is not met. Under that model:
+Approved on 9 December 2026 (21:43) and implemented in draft pull request 58 (the identifier stays inactive): the identifier record states the route and whether it is monitored, truthfully; each source declares the identification it needs (`product-only`, `contact-url`, or `monitored-contact`), from its own evidence; a run refuses any source whose need is not met. Under that model:
 
 | Source | Need, from its evidence | Met by "available, not monitored"? |
 |---|---|---|

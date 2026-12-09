@@ -28,25 +28,54 @@ So BBC is a **reading lane**, not a source in Observable's analytical pipeline.
 | Refresh | Only when the person presses Refresh, at most hourly (project policy); see `docs/product/PERSONAL-ORDINARY-REFRESH-DESIGN-NOTE.md` for refreshes after V1 |
 | Stop | One switch turns the lane off and clears it. A 403, 410 or 451 answer, a robots.txt disallow, or a changed BBC condition closes the lane rather than relaxing a rule |
 
-## 3. Where feed preservation and Observable's privacy rules meet
+## 3. Feed preservation, embedded branding and safe presentation (revised after the 21:43 review)
 
-These are genuine tensions, stated for Dream's decision rather than resolved by assumption.
+Dream's decisions (9 December, 21:43): UK edition first; a conventional pass-through lane as in section 2; **no automatic remote image requests initially**; nothing activated. Two questions are assessed here rather than assumed.
 
-1. **Embedded images.** BBC News items normally carry a thumbnail address on BBC image servers, and the channel may carry a BBC image. Showing them means the person's browser requests BBC servers on every view (an unapproved remote asset by Observable's rule), and copying them locally would be storing BBC content. **Proposed default:** images are not loaded, and the block says so in one line ("Images in this feed are not shown here"). Not loading remote images is an ordinary reader setting; nothing is removed from the feed itself, and no BBC branding is replaced by Observable's. **Alternative for Dream:** load the thumbnails from the BBC directly, with no referrer, which is closer to "as supplied" but breaks the no-remote-assets rule for this block.
-2. **Markup in descriptions.** Executing markup is unsafe and stripping it changes it. **Proposed:** a plain-text description is shown as supplied; an item whose description contains markup is shown with its title and link and the line "Description not shown". No item is rewritten.
-3. **A title-only view is not assumed to satisfy the terms.** The design shows the description as supplied. A title-only view would be a separate, explicit decision.
+**3.1 Embedded branding.** The content-use guidance asks that the feed is not changed and that branding or logos are not removed, and that no BBC branding is added "except for any branding that's already embedded" in the feed. Read together, this protects BBC branding the feed carries; it does not require a reader to add any. What a BBC News feed embeds is not in the archive (no feed was ever read), so it is **not known** whether the feed carries a channel image or logo, item images, or text branding. Assessment:
 
-## 4. HTTP feed address: a blocker, not a substitution
+* If the only embedded branding is **text** (the channel title, such as "BBC News"), the lane shows it unchanged in the block's heading, and the requirement is met without any remote request.
+* If the feed embeds a **channel image or logo**, not showing it may count as removing embedded branding. That is **not assumed to be permitted**. The lane would then either show it (one request to the BBC's image host per session, no referrer, no cookies: a deliberate exception to Observable's no-remote-assets rule and to the page's Content-Security-Policy, which allows images only from Observable itself, needing Dream's decision), or stay unavailable. Copying the image locally is ruled out (it would store BBC content).
+* **Item images** (thumbnails) are not branding in the guidance's sense, but omitting them still changes what the feed supplies. Not loading them is the initial decision; whether the guidance tolerates it for individual reading is **unresolved**, and the lane is not activated on the assumption that it does.
 
-The archived feed addresses are **HTTP**. Observable's run plan refuses any feed address that is not HTTPS (`feed-address-not-https`), for good reason. Changing `http` to `https` would be an unevidenced substitution, so it is not done, and no request was made to test either form. **Options for Dream:** (a) archive a current BBC page that gives an HTTPS feed address, and the configuration records that address with its evidence; or (b) keep BBC unavailable. An exception for plain HTTP is not proposed: it would expose the request and the feed in transit and weaken a network safeguard.
+So the embedded-branding question cannot be closed from the archive. It is settled by seeing the feed's structure, which needs either an official BBC statement or a separately approved structure-only look at the feed (section 4.2).
+
+**3.2 Descriptions that contain markup.** A description is shown so that **no script, style, frame, form, image or link inside it can run or load**, and **no word of it is changed or dropped**:
+
+* the description's text is rendered as text (the page never interprets it as HTML), under the existing Content-Security-Policy that already forbids inline script and remote loads;
+* where the feed supplies markup, the text between tags is shown exactly as supplied, and the markup itself is not acted on; nothing is summarised, trimmed or reworded;
+* where a description holds markup that cannot be rendered as text without losing what it says (for example an image whose only content is the image), the lane shows the title and link and the line "Part of this description cannot be shown safely here; read it at BBC News", linked to the item. That line is Observable's, visibly separate, and changes no BBC wording.
+
+Whether showing markup-bearing descriptions as text counts as "changing the feed" is **not assumed**; if the feed's structure shows markup in descriptions, this is a decision for Dream before activation.
+
+## 4. HTTPS: the shortest evidence route to the official endpoint
+
+The archived feed addresses are **HTTP** (`http://feeds.bbci.co.uk/news/rss.xml?edition=uk`). Observable refuses non-HTTPS feed addresses (`feed-address-not-https`), and that safeguard stays. The scheme is not substituted, and no request is made to test either form.
+
+**4.1 Preferred: an official BBC reference, archived by Dream by hand.** Any current official BBC page that names the HTTPS address of the UK Top Stories feed. Candidates, in order of directness (to open and save as PDF from the original address, as before):
+
+1. `https://www.bbc.co.uk/news` (the BBC News home page): its page source usually declares its feed in a `<link rel="alternate" type="application/rss+xml">` element; the saved page's link annotations would show the scheme the BBC itself publishes. Question: what exact address does the BBC News page give for its RSS feed?
+2. `https://www.bbc.co.uk/news/10628494` re-saved today, if its links now point to HTTPS (the archived copy points to HTTP). Question: does the current RSS guidance give HTTPS addresses?
+3. Any BBC help or developer page that lists the feed addresses. Question: is `https://feeds.bbci.co.uk/news/rss.xml?edition=uk` stated by the BBC?
+
+If one of these names the HTTPS address, the configuration records it with that page's hash and address. If none does, go to 4.2.
+
+**4.2 Fallback: one narrowly bounded, separately authorised HTTPS verification (not authorised; plan only).** One `GET` of `https://feeds.bbci.co.uk/news/rss.xml?edition=uk`, preceded by its `robots.txt`: at most two requests, one run, two seconds apart, no redirect followed, no retry, 20 s and 2 MiB limits, product-only identification, the safe XML reader, and a closed-shape structure-only report (status, content type, whether the TLS connection succeeded for that host, and element and attribute names and counts; no headline, description, link or other value). It would also answer section 3.1 (what the feed embeds). It needs its own plan hash, an exact approval and the same single-use ledger as the EASA inspection, and is not run without Dream's separate approval.
 
 ## 5. Inactive configuration proposal
 
 `proposed-inactive/personal-p5b-proposed-inactive.json` now carries `bbc-news-uk` (inactive, every purpose `pending`): the archived HTTP feed address recorded as archived (not as an address to fetch), `lane: pass-through`, attribution "BBC News" with `https://www.bbc.co.uk/news`, the three evidence documents with their hashes and owner-confirmed addresses, and the purposes the lane would need (read-display and fetch) with their bases; store, excerpt, categorise, group, analyse and images explicitly not requested.
 
-## 6. What it would take to build (not started)
+## 6. Minimum implementation requirements (not started; BBC not activated)
 
-A pass-through renderer in Reading now (as supplied, no shortening); the switch; a build rule and tests that exclude the lane from snapshot, search index, briefing and counts; tests that no file or log holds BBC wording; and an HTTPS address with evidence. A separate pull request after Dream decides sections 3 and 4. It reuses the reading-only hand-over (#55) and needs no item-level policy (the BBC feed is one publisher).
+1. An HTTPS feed address recorded with official evidence (section 4).
+2. A decision on embedded branding once the feed's structure is known (section 3.1).
+3. A pass-through renderer in Reading now: the feed's order; title, description and link as supplied; descriptions as text with the section 3.2 rule; "BBC News" linked to `https://www.bbc.co.uk/news` directly above the items; no BBC logo added; no remote image request unless Dream decides otherwise.
+4. The reading-only hand-over only (memory, one-shot, re-decided when the state is recomputed, ended at shutdown), with a build rule and tests that keep BBC items out of the store, snapshot, search index, briefing, grouping, categorisation, counts and history wording.
+5. A source switch, and suspension on 401, 403, 410 and 451 (#58).
+6. Identification `product-only` in the reviewed configuration (#58).
+7. Tests that no file, log, state endpoint or browser storage holds BBC wording, and that no request goes anywhere but the approved feed address and its `robots.txt`.
+8. A real configuration and an approved first run, as for RUSI, and P5C approval.
 
 ## 7. Identification
 
