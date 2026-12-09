@@ -77,8 +77,16 @@ export function assertShellContentFree({ template, files = [], needles = [] }) {
 // ---- the stored shell, read back and verified every time it is used ----
 // A shell is written together with a manifest of exactly what it holds (name, size and SHA-256 of the template and of every layout file). It is used
 // only if what is on disk is exactly that, is of layout types only, and still holds nothing the program holds now. A file that was changed, removed,
-// added, or cannot be read makes the whole shell invalid: it is removed, no page uses it and no asset is served from it. A shell is never served on
-// the strength of having once been checked, and never from a fallback.
+// added, or cannot be read makes the whole shell invalid: it is removed, no page uses it and no asset is served from it.
+// What is verified, and how (stated exactly, because "verified" can mean two different things):
+//   - FULL verification (every file's SHA-256 against the manifest, the structural rules, the search for held content) runs when the shell is first used
+//     and again whenever the files' sizes or modification times, or the content now held, differ from the last full verification. Its result is CACHED
+//     under that signature, so between changes it is not repeated for the layout files as a whole.
+//   - Every use re-hashes the page template, and every asset served is re-read and re-hashed against the manifest at the moment it is served, so a change
+//     that kept a file's size and modification time is still caught for the two things a visitor actually receives.
+//   - The manifest is a record kept beside the files. It protects against damage, stale or substituted layout files and held wording reaching a page;
+//     it is not a defence against someone who can already write to the home folder (who could change the program too).
+// A shell is never served from a fallback.
 const shellRoot = ctx => ctx.resolveWrite(pathIn(ctx, rel.shell));
 function walkFiles(root) {
   const out = [], base = join(root, 'files');
@@ -120,6 +128,12 @@ export function loadVerifiedShell(ctx, { remove = false } = {}) {
   try {
     const key = signature(ctx); let v = cache && cache.key === key ? cache.value : null;
     if (!v) { v = verifyFull(ctx); cache = { key, value: v }; }
+    else {
+      // A cached result is trusted only for the expensive, structural part (every layout file scanned, the held content searched for). The template that
+      // pages are built from is re-hashed against the manifest at every use, so a change that kept its size and modification time is still caught.
+      const t = readFileSync(join(shellRoot(ctx), 'shell.html')); checkBody(readManifest(shellRoot(ctx)).template, t, 'shell.html');
+      if (t.toString('utf8') !== v.template) throw new ShellNotContentFree('shell-changed-since-capture', 'shell.html');
+    }
     return { ok: true, present: true, template: v.template, files: v.files };
   } catch (e) {
     cache = null;

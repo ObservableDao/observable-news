@@ -32,7 +32,7 @@ import { opts as regOpts } from '../src/personal/app/register.mjs';
 import { previewTransport } from '../src/personal/app/feeds.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
 import { excerptLimit, MAX_EXCERPT_CHARS } from '../src/personal/permissions.mjs';
-import { mkdirSync, writeFileSync, cpSync } from 'node:fs';
+import { mkdirSync, writeFileSync, cpSync, utimesSync } from 'node:fs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -1120,4 +1120,21 @@ test('P5A-82 (E) retained copies that expire or are deleted while a conditional 
     assert.equal(loadStore(ctx).items.filter(i => i.source === KEEP).length, 0, `${mode}: nothing is left to fall back on`); assert.equal(readJson(ctx, FETCH_STATE_FILE, null).sources[KEEP].etag, undefined, `${mode}: the validator is gone`);
     hook = null; ref.t = Math.max(ref.t, RUN_AT) + 3 * 3600_000; await runClocked(f, ctx, longPlan(ctx), ref.t, ref); assert.equal(seen[seen.length - 1], null, `${mode}: the third request was unconditional`); if (mode === 'delete') assert.ok(loadStore(ctx).items.some(i => i.source === KEEP), 'and refilled the store');
   }
+});
+
+test('P5A-83 (E) shell verification, stated exactly: a same-size, same-time change to the template or to a layout file is caught at use; what is cached is the structural scan', async () => {
+  const roundTimes = ctx => { const T = new Date('2026-12-01T10:00:00Z'); for (const f of [join(shellDir(ctx), 'shell.json'), join(shellDir(ctx), 'shell.html'), join(shellDir(ctx), 'files', '_astro/a.js'), join(shellDir(ctx), 'files', '_astro/a.css')]) if (existsSync(f)) utimesSync(f, T, T); };   // whole-millisecond times, so a restored time is exactly equal
+  await withShell(async ({ ctx, get }) => {
+    roundTimes(ctx); assert.equal((await get('/saved/')).status, 200); assert.equal((await get(JS)).status, 200);   // verified once, now cached
+    const keepTime = (f, edit) => { const st = statSync(f), body = readFileSync(f); const next = Buffer.from(edit(body.toString('utf8'))); assert.equal(next.length, body.length, 'same size'); writeFileSync(f, next); utimesSync(f, st.atime, st.mtime); };
+    const asset = join(shellDir(ctx), 'files', '_astro/a.js'); keepTime(asset, t => t.replace('console.log(1)', 'console.log(2)'));
+    const a = await get(JS); assert.notEqual(a.status, 200, 'the changed layout file was not served'); assert.ok(!/console\.log\(2\)/.test(a.text)); assert.ok(!existsSync(shellDir(ctx)), 'and the shell was removed');
+  });
+  await withShell(async ({ ctx, get }) => {
+    roundTimes(ctx); assert.equal((await get('/saved/')).status, 200);
+    const f = join(shellDir(ctx), 'shell.html'), st = statSync(f), body = readFileSync(f, 'utf8'), i = body.indexOf('<title>'); const tampered = body.slice(0, i + 7) + 'X' + body.slice(i + 8);
+    assert.equal(tampered.length, body.length); writeFileSync(f, tampered); utimesSync(f, st.atime, st.mtime);
+    const after = await get('/saved/'); assert.match(after.text, /first-run\.css/, 'the changed template was not used'); assert.ok(!existsSync(shellDir(ctx)));
+  });
+  const src = readFileSync(join(ROOT, 'src/personal/app/shell.mjs'), 'utf8'); assert.match(src, /FULL verification/); assert.match(src, /CACHED/); assert.doesNotMatch(src, /never served on\s*\n?\/\/ the strength of having once been checked/);
 });
