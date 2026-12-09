@@ -8,11 +8,16 @@
 // exact approval for this plan hash and these three addresses that is in date (at most three days) and not retired, and a new, empty output folder.
 // The absence of a restriction field in a feed is NOT evidence that the articles are unrestricted; the report says so.
 //
+// Single use: the approval is spent in the Personal home's approval ledger (run-plan.mjs, consumeNamedApproval) before the first request, whatever
+// output folder is used. Before EVERY request, after any spacing wait, the approval's validity and the identifier are checked again.
+// Identification (decided 9 December 2026, 21:43): EASA's archived pages state no identification or contact requirement, so the reviewed requirement
+// is product-only. It is fixed here, outside the hashed plan, and is not taken from any option.
+//
 // Nothing in this repository runs it against EASA: the approval file holds no approval, and no identifier is active.
 import { objectSha256 } from '../../bundle/signature.mjs';
 import { robotsAllows } from '../../ingest/fetcher.mjs';
 import { inspectStructure, validateReport } from '../../sources/feed-structure.mjs';
-import { activeUserAgent, PRODUCT_TOKEN } from '../app/operator-id.mjs';
+import { userAgentFor, PRODUCT_TOKEN } from '../app/operator-id.mjs';
 
 export const TOOL = 'inspect-feed-structure-personal/1';
 export const HOST = 'www.easa.europa.eu';
@@ -27,6 +32,8 @@ export const PLAN = Object.freeze({
 });
 export const PLAN_HASH = 'e23713ebe25de57b0daa2c6d6ea478d23c023a6175baa768a7a4fefab171a91c';
 export const URLS = PLAN.requests.map(r => r.url);
+export const IDENTIFICATION = Object.freeze({ requirement: 'product-only', basis: 'EASA copyright and RSS pages (archived 8 December 2026) state no user-agent or contact requirement; decided by Dream on 9 December 2026', reviewedAt: '2026-12-09' });
+export const APPROVAL_KIND = 'easa-structure';
 
 export class InspectionRefused extends Error { constructor(reasons) { super(`refused: ${reasons.join('; ')}`); this.name = 'InspectionRefused'; this.reasons = reasons; } }
 
@@ -52,7 +59,7 @@ export function loadApproval(raw) {
 }
 
 // Everything that must be true before the first request. Returns reasons; empty means it may start.
-export function preflight({ approval, approvalErrors = [], identifierRecord, version, now }) {
+export function preflight({ approval, approvalErrors = [], identifierRecord, version, now, used = false }) {
   const why = [...approvalErrors];
   try { checkPlan(); } catch (e) { why.push(...e.reasons); }
   if (!approval) why.push('no approval is recorded');
@@ -61,7 +68,8 @@ export function preflight({ approval, approvalErrors = [], identifierRecord, ver
     if (today < approval.validFrom) why.push(`the approval is not valid until ${approval.validFrom}`);
     if (today > approval.validUntil) why.push(`the approval expired on ${approval.validUntil}`);
   }
-  try { activeUserAgent(identifierRecord, version); } catch (e) { why.push(`the operator identifier is not active (${e.code || 'inactive'}${e.detail ? `: ${e.detail}` : ''})`); }
+  try { userAgentFor(identifierRecord, version, IDENTIFICATION.requirement); } catch (e) { why.push(`the operator identifier is not active (${e.code || 'inactive'}${e.detail ? `: ${e.detail}` : ''})`); }
+  if (approval && used) why.push(`approval ${approval.id} has already been used`);
   return why;
 }
 
@@ -82,10 +90,22 @@ async function one(fetchImpl, url, { userAgent, accept, timeoutMs, maxBytes }) {
 
 // The run. `fetchImpl` is the guarded transport in production (scripts/inspect-easa-structure-personal.mjs) and a local fictional responder in tests.
 // Returns the closed-shape report; any stop condition ends the run at once with no further request, and stopping early is a valid result.
-export async function runInspection({ approval, identifierRecord, version, fetchImpl, now = () => new Date(), sleep = ms => new Promise(r => setTimeout(r, ms)), clock = () => Date.now() }) {
+// `consume` spends the approval (it must throw if it was already spent) and is called once, before the first request. `readIdentifier` reads the
+// CURRENT identifier record, so a record withdrawn during the run stops it.
+export async function runInspection({ approval, identifierRecord, readIdentifier = () => identifierRecord, consume, version, fetchImpl, now = () => new Date(), sleep = ms => new Promise(r => setTimeout(r, ms)), clock = () => Date.now() }) {
   const why = preflight({ approval, identifierRecord, version, now: now() });
   if (why.length) throw new InspectionRefused(why);
-  const userAgent = activeUserAgent(identifierRecord, version), L = PLAN.limits;
+  if (typeof consume !== 'function') throw new InspectionRefused(['no single-use ledger was given']);
+  const userAgent = userAgentFor(identifierRecord, version, IDENTIFICATION.requirement), L = PLAN.limits;
+  try { await consume(); } catch (e) { throw new InspectionRefused([`the approval could not be spent (${e.code || 'refused'})`]); }
+  // Checked immediately before each request, after any wait.
+  const stillValid = () => {
+    const today = now().toISOString().slice(0, 10);
+    if (today > approval.validUntil) return 'approval-expired';
+    if (today < approval.validFrom) return 'approval-not-yet-valid';
+    let ua; try { ua = userAgentFor(readIdentifier(), version, IDENTIFICATION.requirement); } catch { return 'identifier-inactive'; }
+    return ua === userAgent ? null : 'identifier-changed';
+  };
   const out = { tool: TOOL, schema: PLAN.schema, planHash: PLAN_HASH, approvalId: approval.id, checkedAt: now().toISOString().slice(0, 10), requestsMade: 0, robots: null, feeds: [], stopped: null,
     notice: 'Structure only: element names, attribute names and counts. No value was read into this record. A feed without a restriction field is not evidence that its articles are unrestricted. It changes no permission; a person reviews it.' };
   let last = null;
@@ -93,7 +113,9 @@ export async function runInspection({ approval, identifierRecord, version, fetch
   const stop = (seq, code) => { out.stopped = { seq, code }; return out; };
   for (const r of PLAN.requests) {
     if (out.requestsMade >= L.maxRequests) return stop(r.seq, 'request-limit');
-    await wait(); last = clock(); out.requestsMade++;
+    await wait();
+    const invalid = stillValid(); if (invalid) return stop(r.seq, invalid);
+    last = clock(); out.requestsMade++;
     const isRobots = r.kind === 'robots';
     const res = await one(fetchImpl, r.url, { userAgent, accept: isRobots ? 'text/plain' : 'application/rss+xml, application/xml;q=0.9, text/xml;q=0.8', timeoutMs: L.timeoutMs, maxBytes: isRobots ? L.robotsMaxBytes : L.feedMaxBytes });
     const status = typeof res.status === 'number' ? res.status : null;
