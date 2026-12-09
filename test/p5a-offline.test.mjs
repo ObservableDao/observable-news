@@ -1082,3 +1082,42 @@ test('P5A-79 (C) the client scripts and the server keep nothing of a story in th
   const server = readFileSync(join(ROOT, 'src/personal/app/server.mjs'), 'utf8'), cli = readFileSync(join(ROOT, 'src/personal/app/cli.mjs'), 'utf8');
   assert.ok(!/runApprovedRefresh|real-run/.test(server + cli), 'the server and the command line do not reach the real run: it stays inactive until P5C is approved');
 });
+
+// ================= item E (second review): transport and retention boundaries =================
+test('P5A-80 (E) a valid Retry-After too large to represent is held for review at the longest wait, never given the shorter default; no crash', async () => {
+  const huge = ['1' + '0'.repeat(400), '99999999999999999999999', 'Fri, 01 Jan 275761 00:00:00 GMT', 'Fri, 01 Jan 300000 00:00:00 GMT'];
+  for (const h of huge) { const r = parseRetryAfter(h, NOW, 15); assert.equal(r.valid, true, h.slice(0, 20)); assert.equal(r.beyondBound, true); assert.ok(NOW + r.ms >= 8.64e15 - 1, 'the longest representable wait, not the 15-minute default'); }
+  assert.equal(parseRetryAfter('abc', NOW, 15).ms, 15 * 60_000, 'a value that is not well formed still takes the plan\'s default'); assert.equal(parseRetryAfter('120', NOW, 15).beyondBound, false);
+  for (const [status, h] of [[429, huge[0]], [503, huge[1]], [429, huge[2]]]) {
+    let n = 0, clock = NOW; const f = await fiction(publisher({ feed: (req, res) => { n++; res.writeHead(status, { 'retry-after': h }); res.end('no'); } }));
+    const ctx = newCtx(), t = core(mkPlan(ctx, { sources: [{ sourceId: 'sample-reading-only', feedUrl: A, minIntervalMinutes: 1 }, { sourceId: 'sample-local-keeper', feedUrl: B, minIntervalMinutes: 1 }] }), f, { now: () => clock });
+    const r = await t.get(A); assert.equal(r.code, `http-${status}`); assert.ok(Number.isFinite(Date.parse(r.until)), 'a real timestamp, not an exception');
+    const st = t.state().origins['https://sample-reading-only.example']; assert.equal(st.blockedUntil, 8.64e15); assert.equal(st.review.code, 'retry-after-beyond-supported-bound');
+    clock = NOW + 400 * 86_400_000; assert.equal((await t.get(A)).code, 'manual-review-required', 'held for review'); assert.equal(n, 1, 'still nothing sent after more than a year');
+  }
+});
+const keeperRetention = (ctx, { days = 1, storeExpires } = {}) => { const c = readJson(ctx, rel.config, null), s = c.sources.find(x => x.id === KEEP); s.scope.maxRetentionDays = days; if (storeExpires) s.permissions.store.expiresAt = storeExpires; atomicWrite(ctx, rel.config, c); };
+async function runClocked(f, ctx, plan, startMs, clockRef) {
+  const nonce = recordApproval(ctx, plan, { typedHash: planHash(plan), now: startMs - 60_000, validForMinutes: 600 });
+  return __executeWithTransportFactory(ctx, { plan, nonce, now: () => clockRef.t }, a => createTransportCore({ ...a, fetchImpl: f.connect, sleep: async () => {} }));
+}
+const longPlan = ctx => mkPlan(ctx, { expiresAt: '2026-12-09T11:00:00Z', sources: [{ sourceId: KEEP, feedUrl: B, minIntervalMinutes: 30 }] });
+test('P5A-81 (E) permission that ends between collection and commit: the commit is decided as of the commit time, so nothing is kept under a permission that has ended', async () => {
+  for (const [label, moves, kept] of [['still in date at commit', Date.UTC(2026, 11, 5, 23, 55), true], ['ended during collection', Date.UTC(2026, 11, 6, 0, 30), false]]) {
+    const ctx = newCtx(); atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE); keeperRetention(ctx, { days: 7, storeExpires: '2026-12-05' }); const ref = { t: Date.UTC(2026, 11, 5, 23, 50) };
+    const f = await fiction(publisher({ feed: (req, res, host) => { ref.t = moves; res.writeHead(200, { ...XML }); res.end(feedXml(host)); } }));
+    const res = await runClocked(f, ctx, longPlan(ctx), ref.t, ref); const n = loadStore(ctx).items.filter(i => i.source === KEEP).length;
+    assert.equal(n > 0, kept, label); if (!kept) assert.equal(res.superseded, true, 'the run reports that it wrote nothing');
+  }
+});
+test('P5A-82 (E) retained copies that expire or are deleted while a conditional request is in flight: the validators are dropped and the next request is unconditional', async () => {
+  for (const mode of ['expire', 'delete']) {
+    const ctx = newCtx(); atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE); keeperRetention(ctx, { days: 1 }); const ref = { t: RUN_AT }; let hook = null; const seen = [];
+    const f = await fiction(publisher({ feed: (req, res, host) => { seen.push(req.headers['if-none-match'] || null); if (hook) hook(); if (req.headers['if-none-match'] === '"v1"') { res.writeHead(304, { etag: '"v1"' }); return res.end(); } res.writeHead(200, { ...XML, etag: '"v1"' }); res.end(feedXml(host)); } }));
+    await runClocked(f, ctx, longPlan(ctx), ref.t, ref); assert.ok(loadStore(ctx).items.some(i => i.source === KEEP), `${mode}: kept after the first run`); assert.equal(readJson(ctx, FETCH_STATE_FILE, null).sources[KEEP].etag, '"v1"');
+    ref.t = RUN_AT + 2 * 3600_000; hook = mode === 'expire' ? () => { ref.t = Date.UTC(2026, 11, 7, 0, 10); } : () => { const st = loadStore(ctx); st.items = st.items.filter(i => i.source !== KEEP); atomicWrite(ctx, rel.store, st); };
+    const second = await runClocked(f, ctx, longPlan(ctx), ref.t, ref); assert.equal(seen[seen.length - 1], '"v1"', `${mode}: the second request was conditional`); assert.ok(!second.superseded);
+    assert.equal(loadStore(ctx).items.filter(i => i.source === KEEP).length, 0, `${mode}: nothing is left to fall back on`); assert.equal(readJson(ctx, FETCH_STATE_FILE, null).sources[KEEP].etag, undefined, `${mode}: the validator is gone`);
+    hook = null; ref.t = Math.max(ref.t, RUN_AT) + 3 * 3600_000; await runClocked(f, ctx, longPlan(ctx), ref.t, ref); assert.equal(seen[seen.length - 1], null, `${mode}: the third request was unconditional`); if (mode === 'delete') assert.ok(loadStore(ctx).items.some(i => i.source === KEEP), 'and refilled the store');
+  }
+});

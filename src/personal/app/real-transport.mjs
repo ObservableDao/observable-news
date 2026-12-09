@@ -33,13 +33,22 @@ import { emptyFetchState } from './fetch-state.mjs';
 // plan's conservative back-off. Returns { ms, valid, beyondBound }.
 export const RETRY_AFTER_BOUND_MS = MAX_RETRY_AFTER_MS;
 const HTTP_DATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?,?\s|^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+[A-Z][a-z]{2}\s/;
+// The latest time a Date can hold (ms since the epoch). A wait that would end later than this is held at this time: the origin is held for manual review
+// (beyondBound), never given a shorter default wait because the value was too large to represent.
+const MAX_DATE_MS = 8.64e15;
+export const clampUntil = (at, ms) => Math.min(at + ms, MAX_DATE_MS);
 export function parseRetryAfter(header, now, defaultBackoffMinutes) {
   const fallback = { ms: defaultBackoffMinutes * 60_000, valid: false, beyondBound: false };
   if (header === null || header === undefined || String(header).trim() === '') return fallback;
   const h = String(header).trim();
+  const beyond = { ms: MAX_DATE_MS - now, valid: true, beyondBound: true };   // a well-formed value too large to represent: the longest wait there is
   let ms = null;
-  if (/^\d+$/.test(h)) ms = Number(h) * 1000;
-  else if (HTTP_DATE.test(h)) { const t = Date.parse(h); if (!Number.isNaN(t)) ms = Math.max(t - now, 0); }
+  if (/^\d+$/.test(h)) { ms = Number(h) * 1000; if (!Number.isFinite(ms)) return beyond; }
+  else if (HTTP_DATE.test(h)) {
+    const t = Date.parse(h);
+    if (!Number.isNaN(t)) ms = Math.max(t - now, 0);
+    else if (/\s\d{5,}\s+\d{2}:\d{2}:\d{2}/.test(h)) return beyond;     // a date in a year too far ahead for a Date
+  }
   if (ms === null || !Number.isFinite(ms)) return fallback;
   return { ms, valid: true, beyondBound: ms > RETRY_AFTER_BOUND_MS };
 }
@@ -109,7 +118,7 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     try { r = await fetcher.get(href, headers, { follow: false }); } finally { current = null; }   // B. no redirect is ever followed
     const after = now();
     let out, hold = null, review = null;
-    for (const p of pending429) { const ra = parseRetryAfter(p.header, after, L.defaultBackoffMinutes); p.until = after + ra.ms; if (ra.beyondBound) review = { origin: p.origin, code: 'retry-after-beyond-supported-bound' }; }
+    for (const p of pending429) { const ra = parseRetryAfter(p.header, after, L.defaultBackoffMinutes); p.until = clampUntil(after, ra.ms); if (ra.beyondBound) review = { origin: p.origin, code: 'retry-after-beyond-supported-bound' }; }
     if (refusal) out = { status: 'error', code: refusal };
     else if (r.status === 200) {
       if (!XML_TYPES.test(String(r.contentType || ''))) out = { status: 'error', code: 'wrong-content-type' };

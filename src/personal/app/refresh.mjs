@@ -59,7 +59,7 @@ export function reconcileStore(ctx, now = Date.now()) {
 }
 
 // `force` asks for an update now; it can never override a source's minimum retrieval interval (a mandatory publisher condition).
-export async function refresh(ctx, { transport, now = Date.now(), only = null } = {}) {   // `only`: a Set of source ids, so a run can be limited to the sources of an approved plan
+export async function refresh(ctx, { transport, now = Date.now(), only = null, clock = null } = {}) {   // `only`: a Set of source ids, so a run can be limited to the sources of an approved plan
   if (!transport || typeof transport.get !== 'function') throw new Error('refresh needs an injected transport (P3 allows only fictional fixtures)');
   return withLock(ctx, 'refresh', async () => {
     // Phase 1: decide from the current configuration, fetch and collect. Nothing is written. The decisions used are remembered as a digest.
@@ -84,7 +84,11 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null } 
     // written and the person's later change (a withdrawal, a deletion, a subscription change) stands.
     return withLock(ctx, 'state', async () => {
       const cfg2 = loadConfig(ctx), user2 = loadUser(ctx);
-      if (decisionDigest(cfg2, user2, asOf) !== D0) return { superseded: true, at: result.at, sources: {}, transient: [] };
+      // Collection can take time, and permission or retention dates end at midnight: the commit is decided as of the time it happens, not of the run's start.
+      // If the date has moved on and anything that decides what may be kept differs, nothing is written; otherwise it is committed under the later date.
+      const commitAt = Math.max(now, typeof clock === 'function' ? Number(clock()) || now : now), asOf2 = isoDate(commitAt);
+      if (decisionDigest(cfg2, user2, asOf) !== D0 || decisionDigest(cfg2, user2, asOf2) !== D0) return { superseded: true, at: result.at, sources: {}, transient: [] };
+      const O = opts(cfg2, asOf2), S = byId(cfg2);
       const store = loadStore(ctx), health = loadHealth(ctx);
       result.swept = sweep(store, S, O);
       const perSource = {};

@@ -99,7 +99,7 @@ async function execute(ctx, { plan, nonce, now }, makeTransport) {
   const only = checkPlanAgainstConfiguration(ctx, plan, t0);
   await consumeApproval(ctx, plan, nonce, t0);                                                 // spent before the first request
   const transport = makeTransport({ plan, userAgent, now: clock, load: () => readJson(ctx, FETCH_STATE_FILE, emptyFetchState()), save: s => atomicWrite(ctx, FETCH_STATE_FILE, s), isPermitted: permitNow(ctx, plan, nonce, clock), mayUseValidators: validatorsAllowed(ctx, clock) });
-  const result = await refresh(ctx, { transport, now: t0, only });
+  const result = await refresh(ctx, { transport, now: t0, only, clock });
   const record = writeRunRecord(ctx, { at: new Date(t0).toISOString(), plan, nonce, userAgent, result, stats: transport.stats() });
   return { record, excluded: excludedOf(result), takeTransient: holdTransient(result.transient), sources: result.sources, superseded: !!result.superseded, retainedCount: Object.values(result.sources).reduce((n, r) => n + (r.stored || 0), 0) };
 }
