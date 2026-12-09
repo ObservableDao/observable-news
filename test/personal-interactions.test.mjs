@@ -326,12 +326,42 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await Promise.all([page.waitForURL(u => u.pathname.startsWith('/go/')), page.locator(`a[href="${href}"]`).first().click()]); await until(() => loadUser(ctx).history.length > 0, 'a read recorded');
       await go(page, '/history/'); await page.getByRole('button', { name: /Clear reading history/ }).click();
       styled(await watch(page, async x => x.h1 === 'Reading history' && loadUser(ctx).history.length === 0 && /Nothing read yet/.test(await text(page))), 'clear history');
-      await go(page, '/subscriptions/'); await subRow(page).getByRole('button', { name: /^Delete kept stories$/ }).click(); await subRow(page).getByRole('button', { name: /^Yes, delete these kept stories$/ }).click();
+      await go(page, '/subscriptions/'); const doc0 = await page.evaluate(() => performance.timeOrigin);
+      await subRow(page).getByRole('button', { name: /^Delete kept stories$/ }).click(); await subRow(page).getByRole('button', { name: /^Yes, delete these kept stories$/ }).click();
       const a = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && !loadStore(ctx).items.some(i => i.source === 'sample-local-keeper')); styled(a, 'delete one source'); assert.ok(a.some(x => x.building), 'the rebuild was observed');
+      // The page replaces itself once the rebuilt pages are ready. The next confirmation is opened on the page that stays, not on the one that is about to be replaced.
+      await until(async () => (await page.evaluate(() => performance.timeOrigin).catch(() => doc0)) !== doc0, 'the page to update itself after the first deletion', 30000);
       await page.getByRole('button', { name: /^Delete all kept stories$/ }).click(); await page.getByRole('button', { name: /^Yes, delete all kept stories$/ }).click();
       const b = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && loadStore(ctx).items.length === 0); styled(b, 'delete everything');
       assert.equal((await go(page, '/')).status(), 200, 'the site opens again with nothing kept');
       clock += 61 * 60_000; await clickRefresh(page); await until(() => loadStore(ctx).items.length > 0, 'stories fetched again'); assert.deepEqual(page.__errors, [], 'no page errors');
+    });
+
+    // The page replaces itself (location.reload) once the pages rebuilt after a change are ready. A deletion confirmation is two steps on one page: open it, then confirm.
+    // This scenario holds an update and an open confirmation together, on purpose and repeatedly, and records what happens to the document and the confirmation.
+    // Expected: the confirmation stays open and the same document stays in place until it is answered or cancelled; the update then happens once.
+    await scenario('an open deletion confirmation is not replaced by the page\'s own automatic update, which waits until it is answered or cancelled (repeated)', async () => {
+      const REPEATS = 5, trace = [];
+      const doc = p => p.evaluate(() => performance.timeOrigin);
+      const state = p => p.evaluate(() => { const open = [...document.querySelectorAll('[data-confirm]')].filter(g => !g.hidden), exp = [...document.querySelectorAll('[data-confirm-open][aria-expanded="true"]')]; return { t: performance.timeOrigin, open: open.length > 0, expanded: exp.length ? 'true' : 'false', applying: document.documentElement.classList.contains('obs-applying'), note: [...document.querySelectorAll('.pnote')].map(n => n.textContent).join(' | ') }; });
+      for (let i = 1; i <= REPEATS; i++) {
+        await go(page, '/subscriptions/'); const before = await doc(page);
+        await subRow(page).getByRole('button', { name: /^Subscribed$/ }).click();                       // a change: the pages are rebuilt, and the page will replace itself when they are ready
+        await subRow(page).getByRole('button', { name: /^Delete kept stories$/ }).click();             // ...while the person opens a confirmation
+        assert.equal((await state(page)).open, true, `repeat ${i}: the confirmation opened`);
+        await s.idle(); await s.idle();
+        const seen = await until(async () => { const x = await state(page).catch(() => null); return x && (x.t !== before || /confirm or cancel/.test(x.note)) ? x : false; }, 'the page to replace itself, or to say it is waiting', 30000);
+        trace.push({ i, replaced: seen.t !== before, open: seen.open, note: seen.note });
+        assert.equal(seen.t, before, `repeat ${i}: the page was replaced while the confirmation was open (${JSON.stringify(seen)})`);
+        assert.equal(seen.open, true, `repeat ${i}: the confirmation was closed under the person (${JSON.stringify(seen)})`); assert.equal(seen.expanded, 'true');
+        await subRow(page).getByRole('button', { name: /^Cancel$/ }).click();
+        const after = await until(async () => { const x = await state(page).catch(() => null); return x && x.t !== before && !x.applying && x.open === false ? x : false; }, 'the page to update once the confirmation was cancelled', 60000);
+        assert.equal(after.open, false, `repeat ${i}: the updated page starts with every confirmation closed`);
+        assert.equal((await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: true })).status(), 200); await s.idle(); await s.idle();
+      }
+      // Leave the state as the scenario before it did: the subscription changes above drop the sources' stories from memory until the next refresh (Reading now shows them), and later scenarios compare against a baseline.
+      clock += 61 * 60_000; await clickRefresh(page); await until(() => loadStore(ctx).items.length > 0, 'stories fetched again'); await s.idle();
+      console.log('CONFIRM-RELOAD ' + JSON.stringify(trace)); assert.deepEqual(page.__errors, [], 'no page errors');
     });
 
     const destination = async p => {
