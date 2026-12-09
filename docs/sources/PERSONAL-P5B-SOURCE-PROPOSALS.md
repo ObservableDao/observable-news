@@ -1,5 +1,15 @@
 # Observable Personal P5B: source proposals and evidence gaps (8 December 2026)
 
+
+## Revised recommendations (9 December 2026, after the 20:58 review)
+
+Personal is a low-maintenance individual reader (`PERSONAL-LOW-MAINTENANCE-REQUIREMENT.md`). Ranked by the shortest compliant route to usable real news:
+
+1. **RUSI** (independent first pilot): narrow none-declared headline-and-link reading, nothing kept; hand-over wiring prepared (pull request 55). Blocked by the identification decision, a real configuration and P5C.
+2. **BBC News UK** (pass-through reading lane): now evidenced for conventional private reading (`PERSONAL-BBC-EVIDENCE-2026-12-09.md`). Not usable until an HTTPS feed address is evidenced (the archived ones are HTTP) and Dream decides the image and markup questions; design and inactive proposal only.
+3. **EASA**: policy-required; the structure-only inspection tool is built for review (pull request 56) and has never run; it needs an execution approval and the identification decision. Absence of a restriction field would not prove the articles unrestricted.
+4. **ONS**: pending its identification and contact text.
+5. **Guardian, Mongabay, ESA**: unchanged (pending evidence or secondary).
 **Status: documentation and proposed inactive configuration only.** This is the P5B preparation Dream authorised on 8 December 2026. It activates nothing: no source is added to any real configuration, no permission is recorded, no feed is requested, no one is contacted, and no collection plan is approved. P5C (the first real collection) needs separate explicit approval. Findings are in `PERSONAL-SOURCE-FINDINGS-2026-12-08.md` and evidence in `PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md`.
 
 ## 0. Decisions recorded on 9 December 2026

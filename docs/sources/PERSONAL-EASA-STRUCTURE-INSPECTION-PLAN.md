@@ -1,6 +1,6 @@
 # EASA structure-only feed inspection: exact plan for separate approval (9 December 2026)
 
-**Status: a plan, not an approval. Nothing here has been executed, and nothing will be until Dream separately approves this exact plan and the contact arrangements are resolved.** No request has been made to any EASA address. The EASA sources stay unavailable (`item-level-policy-required`) in the meantime.
+**Status: accepted in principle (9 December, 20:58); a plan, not an execution approval. Nothing here has been executed, and nothing will be until Dream separately approves this exact plan and the contact arrangements are resolved.** No request has been made to any EASA address. The EASA sources stay unavailable (`item-level-policy-required`) in the meantime.
 
 ## 1. Purpose, and what it cannot establish
 
@@ -56,7 +56,7 @@ Stop at once, make no further request, and report, if any of: `robots.txt` disal
 
 ## 6. What must exist before this can run (none is built)
 
-1. **A reviewed tool.** The existing `scripts/inspect-feed-structure.mjs` plans only the Public `gov-uk` source and its approval file is retired. A Personal variant (`inspect-feed-structure-personal/1`) must take the three exact URLs from this plan, apply the separate size caps and the two-second spacing, and pin the hash above in a test. It reuses the guarded transport unchanged (no private addresses, no redirects, robots first), the approval and output-folder rules, and the closed-shape validator. It is a separate small pull request and a separate review; nothing about it is approved by this document.
+1. **A reviewed tool (built for review, 9 December: pull request 56, draft; approval file null; never run).** The existing `scripts/inspect-feed-structure.mjs` plans only the Public `gov-uk` source and its approval file is retired. A Personal variant (`inspect-feed-structure-personal/1`) must take the three exact URLs from this plan, apply the separate size caps and the two-second spacing, and pin the hash above in a test. It reuses the guarded transport unchanged (no private addresses, no redirects, robots first), the approval and output-folder rules, and the closed-shape validator. It is a separate small pull request and a separate review; nothing about it is approved by this document.
 2. **Operator identification and contact (the existing safeguard, not bypassed).** The Personal operator identifier is **inactive**. The inspection cannot start while it is inactive, and it must not use the Public fetcher's identity as a way round. EASA's archived pages state no user-agent or contact requirement, so no particular contact form is demanded by EASA; but the project's own rule is that a request does not go out unidentified. The contact route is still unconfirmed (contact document, section 2), and that decision is Dream's.
 3. **Dream's approval of this exact plan**, recorded as a reviewed change that names the approval id, the window, the hash and the three URLs.
 

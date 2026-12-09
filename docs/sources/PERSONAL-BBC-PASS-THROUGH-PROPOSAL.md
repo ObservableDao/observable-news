@@ -1,72 +1,53 @@
-# Observable Personal: BBC pass-through lane (design proposal, 9 December 2026)
+# Observable Personal: BBC News pass-through reading lane (design and inactive proposal, revised 9 December 2026)
 
-**Status: design proposal only. Nothing is implemented, nothing is activated, no request is made to the BBC.** This is not a permission and not a configuration. Dream will review and archive the BBC pages by hand (section 2); this document does not depend on any retrieval by the project and asks for none. The BBC stays `not enabled` in every configuration until the evidence below is in and Dream decides.
+**Status: design and an inactive configuration proposal only. Nothing is implemented, activated or collected, and no request is made to the BBC.** Evidence: `PERSONAL-BBC-EVIDENCE-2026-12-09.md` (RSS guidance and content-use guidance, archived 9 December) with the Terms of Use archived on 8 December. This revision replaces the earlier proposal, which waited for that evidence; the earlier version is in the history of pull request 47.
 
-## 1. What the archived terms say, and what they leave open
+## 1. What the evidence supports, and what it does not
 
-From the archived Terms of Use (v1.8, page updated 19 September 2022; archive record, `BBC-Terms-of-Use.pdf`):
+* **Supports:** conventional private RSS reading of BBC News in a reader on the person's own computer, with the feed shown as supplied, items linking to the BBC, BBC News credited with a link nearby, no BBC logo added and no embedded branding removed. Individual and non-commercial.
+* **Does not support:** keeping BBC wording, putting BBC items into Observable's own news pages, search, briefing or history, categorising, grouping, ranking, deduplicating, extracting metadata, any computer analysis, or any AI use. Business use needs a licence.
 
-* The terms treat RSS feeds and metadata as part of the BBC's services and content.
-* Permission is needed for metadata, for anything taken from the services to train or develop AI, and for computer analysis.
-* For individuals (section 15): do not take metadata out of content or RSS feeds; but a person may add the BBC News RSS feed to their own website or social account if the feed is **not changed**, **branding is not removed**, and the BBC is **credited** ("BBC News", with a link) prominently nearby.
-* For business: a metadata licence is needed, and business use of RSS needs permission and may carry a fee.
+So BBC is a **reading lane**, not a source in Observable's analytical pipeline.
 
-Left open by the archive: the two section 15 instructions look inconsistent, the text speaks of a website or social account rather than a private reader, and the BBC pages the terms point to (the RSS guidance page, and the "Can I use BBC content?" page with its metadata and RSS section) are **not archived**. A link to the second was seen inside the BBC capture; it was not read.
-
-## 2. Minimum outstanding evidence: the exact pages, taken from the archived terms
-
-The addresses below are **hyperlink destinations stored inside the archived `BBC-Terms-of-Use.pdf`** (read from the PDF's link annotations, with the page of the PDF where each sits). **No page was requested by the project, and none will be.** Dream reviews and archives the pages by hand; the project does not fetch them, obtain credentials or integrate BBC content in any way.
-
-### 2.1 Pages to review and archive (required)
-
-| # | Exact address (as stored in the archive) | Where it is linked in the terms | Questions the page must answer |
-|---|---|---|---|
-| 1 | `https://www.bbc.co.uk/news/10628494` | PDF page 10, section 15(a): "Read about how to set up a BBC News RSS feed here" | (a) May an individual use a BBC News feed in a **private reader** for personal, non-commercial reading, or does "your own website or social media account" mean only a published page? (b) What does "not changed" require: title, description and link all as supplied, or may a title-and-link view be shown? (c) The exact credit wording and where it must appear; is the BBC logo or any branding required, or only the text credit? (d) Any stated limits on refresh rate, automated retrieval or request identification; the feed addresses and their host. (e) Anything that treats non-web use differently. |
-| 2 | `https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-content` , section anchor `#caniusebbcmetadataandrssfeeds` | PDF page 7, section 8: "For metadata and RSS feeds, read this". The archived link ends with the anchor followed by a stray `?` | (a) What exactly does "plucking metadata from RSS feeds" forbid: reading dates, categories or identifiers to sort, group or filter? Is ordering by the feed's own order allowed? (b) How does this reconcile with the allowance for adding the BBC News feed to a site? (c) Whether a private, non-commercial reader is an "individual" case or a business one. (d) What counts as "computer analysis" needing permission. |
-
-### 2.2 Pages that would help but are not required to settle the first question (optional)
-
-| # | Exact address | Where linked | Question |
-|---|---|---|---|
-| 3 | `http://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-content-for-my-business/` | PDF pages 7, 10 and 17 | Only to confirm where the line falls between an individual and a business use, and what the metadata licence covers. Not needed if page 2 answers it. |
-| 4 | `http://www.bbc.co.uk/branding` | PDF page 6, section 8(a) | Only if page 1 says branding must appear: what the BBC regards as its logo and branding. |
-| 5 | `https://www.bbc.co.uk/usingthebbc/privacy/` | PDF pages 1, 11, 12, 15 and 19 | Only to see what the BBC records about a feed request, for the privacy line of the design. |
-
-Seen in the archive and **not to be used:** the business-enquiries email address on PDF page 10 (for business feed use). The project does not write to the BBC, and Dream's review does not require it to.
-
-Note on the supplied capture address: the terms were supplied as `https://www.bbc.co.uk/usingthebbc/terms/`, and the capture's own links suggest `.../terms-of-use/` as the final address; owner confirmation is a separate step (archive record, section 7).
-
-### 2.3 The one decision each page settles
-
-* Pages 1 and 2 together decide whether a pass-through lane is possible at all, and whether it can show a title-and-link view or must show the full supplied item. If they do not answer these questions, the answer is "not settled" and the lane is not built.
-* Whether the fetch of the feed itself is permitted for a private reader is the fetch permission, and stays `not addressed` until page 1 answers it.
-
-## 3. Proposed shape, assuming the evidence allows a private reader
-
-A **separate lane**, not a source in the ordinary pipeline. The assessment below is the design the lane would have to meet.
+## 2. The lane, as designed
 
 | Concern | Design |
 |---|---|
-| **Feed preservation** | Items are shown as the feed supplied them: title, description (if page 1, question (b) requires it) and link, in the supplied order, with no clipping, rewriting, merging, translation or deduplication. If page 1, question (b) allows a shorter view, the shortened view is exactly title and link, not a rewrite. Nothing is added to a BBC item. |
-| **Branding** | Nothing identifying the BBC is removed, recoloured or restyled. If page 1, question (c) requires the BBC's mark, it appears; the lane never imitates the BBC's design and uses no BBC typography. |
-| **Attribution** | "BBC News", with a link to the BBC, in a visible block directly next to the items, on every page that shows them. Not a footer, not a tooltip. Exact wording from page 1, question (c). |
-| **Metadata handling** | Read only to display. No dates, categories, identifiers, tags or authors are extracted, indexed, sorted on, filtered on or stored as separate fields. If page 2, question (a) forbids even ordering, the lane shows the feed in its supplied order and nothing else. |
-| **Privacy** | One outbound request to the feed address from the person's own computer. No cookies, no credentials, no personal data in the request, no reading history recorded for BBC items, no third-party service. The request identifies the program only as the approved identifier policy allows. |
-| **Retention** | Memory only, for the session. Nothing is written to the store, the run record, the health file, the snapshot, the search index or a log. Gone when the program stops or the permission changes. This is the reading-only hand-over contract of pull request 50 (tests P5A-77 onward). A saved link keeps the link and the person's own note, never BBC wording. |
-| **Separation from analytical processing** | A BBC item never enters grouping, categorisation, ranking, the briefing, topic preferences, "first reported by", compare coverage, counts of publishers, the search index, or any model. It appears only in its own clearly labelled place ("From the BBC, shown as supplied"), never mixed into the main feed. The source's permissions for categorise, group and analyse stay at `pending`, and the build refuses to read the lane. No external AI processes BBC content. |
-| **Refresh** | No faster than the project policy (60 minutes), or slower if page 1, question (d) says so. A failed fetch shows nothing and is not retried in the same session. |
-| **Stop** | One switch turns the lane off and clears it at once. A stated BBC condition that the lane cannot meet closes the lane rather than relaxing the condition. |
+| Where it appears | Inside **Reading now**, as its own clearly headed block ("BBC News, as supplied in its feed"), never mixed with other stories, never on the homepage, Latest, sections, briefing, search or Saved wording |
+| Feed | **UK edition first.** One feed, `http://feeds.bbci.co.uk/news/rss.xml?edition=uk` as archived (see section 4 on HTTP) |
+| Order | The feed's own order. No sorting by date, no reordering by preference, no merging with other feeds, no deduplication |
+| Items | Each item's title, description and link **as supplied**, unmodified: no trimming, rewriting, translation or summarising. Plain text is shown as text; markup is never executed (section 3) |
+| Links | The item's own link, unchanged, opening the BBC page. No redirect through Observable, no tracking parameter added |
+| Attribution | "BBC News", linked to `https://www.bbc.co.uk/news`, in the block's heading line, directly above the items, on every view of the block. Not a footer or tooltip |
+| Branding | No BBC logo, mark or typography added. Nothing embedded in the feed is removed (section 3 on embedded images) |
+| Metadata | Read only to display the item. No date, category, identifier or GUID is extracted, indexed, stored, filtered or sorted on |
+| Retention | **Memory only**, through the existing reading-only hand-over (one-shot, re-decided per request, never written, gone at shutdown). Nothing in the store, run record (counts only), health file, snapshot, search index, log or reading history |
+| Saved | Saving keeps the link and the person's own note only, never BBC wording |
+| Privacy | One request from the person's own computer to the feed address. No cookies, credentials or personal data. The browser loads nothing from the BBC until the person opens a link |
+| Separation | The build refuses to read the lane; grouping, categorisation, ranking, briefing, topic preferences, publisher counts, compare coverage and search never see a BBC item (to be pinned by tests when built) |
+| Refresh | Only when the person presses Refresh, at most hourly (project policy); see `docs/product/PERSONAL-ORDINARY-REFRESH-DESIGN-NOTE.md` for refreshes after V1 |
+| Stop | One switch turns the lane off and clears it. A 403, 410 or 451 answer, a robots.txt disallow, or a changed BBC condition closes the lane rather than relaxing a rule |
 
-## 4. What this would need in code (not started)
+## 3. Where feed preservation and Observable's privacy rules meet
 
-The existing reading-only path already holds items in memory and discards them. A pass-through lane would additionally need: an exact-as-supplied renderer that skips the excerpt shortening and the categorise and group steps; a build rule that excludes the lane from the snapshot, the search index, the briefing and the publisher count; and a test that a serialised result, the run record, the store and the snapshot contain none of the supplied wording. It would be a separate pull request, after Dream accepts the evidence. The category and search follow-up (pull request 52) already shows a reading-only item with its source and a "reading only" label and keeps nothing.
+These are genuine tensions, stated for Dream's decision rather than resolved by assumption.
 
-## 5. Status and decisions for Dream
+1. **Embedded images.** BBC News items normally carry a thumbnail address on BBC image servers, and the channel may carry a BBC image. Showing them means the person's browser requests BBC servers on every view (an unapproved remote asset by Observable's rule), and copying them locally would be storing BBC content. **Proposed default:** images are not loaded, and the block says so in one line ("Images in this feed are not shown here"). Not loading remote images is an ordinary reader setting; nothing is removed from the feed itself, and no BBC branding is replaced by Observable's. **Alternative for Dream:** load the thumbnails from the BBC directly, with no referrer, which is closer to "as supplied" but breaks the no-remote-assets rule for this block.
+2. **Markup in descriptions.** Executing markup is unsafe and stripping it changes it. **Proposed:** a plain-text description is shown as supplied; an item whose description contains markup is shown with its title and link and the line "Description not shown". No item is rewritten.
+3. **A title-only view is not assumed to satisfy the terms.** The design shows the description as supplied. A title-only view would be a separate, explicit decision.
 
-Dream's position (9 December): the narrow BBC reading lane **remains wanted** as a potential route towards broader general-news coverage. It stays a design proposal only until the evidence above is in. Nothing is implemented, no BBC page is requested by the project, no credentials are sought, and BBC content is not integrated into the analytical pipeline.
+## 4. HTTP feed address: a blocker, not a substitution
 
-1. After pages 1 and 2 are reviewed: whether a private reader counts under the individual-use allowance (page 1, question a; page 2, question c).
-2. If yes: whether a title-and-link view counts as "not changed" (page 1, question b).
-3. Whether the lane's cost is worth its benefit once the answers are known; it adds no analysis, so it offers coverage rather than intelligence.
+The archived feed addresses are **HTTP**. Observable's run plan refuses any feed address that is not HTTPS (`feed-address-not-https`), for good reason. Changing `http` to `https` would be an unevidenced substitution, so it is not done, and no request was made to test either form. **Options for Dream:** (a) archive a current BBC page that gives an HTTPS feed address, and the configuration records that address with its evidence; or (b) keep BBC unavailable. An exception for plain HTTP is not proposed: it would expose the request and the feed in transit and weaken a network safeguard.
 
-The BBC is **not** on the route to the first permitted collection. RUSI is (see `PERSONAL-RUSI-FIRST-COLLECTION-OPTION.md`), and EASA follows its own gates.
+## 5. Inactive configuration proposal
+
+`proposed-inactive/personal-p5b-proposed-inactive.json` now carries `bbc-news-uk` (inactive, every purpose `pending`): the archived HTTP feed address recorded as archived (not as an address to fetch), `lane: pass-through`, attribution "BBC News" with `https://www.bbc.co.uk/news`, the three evidence documents with their hashes and owner-confirmed addresses, and the purposes the lane would need (read-display and fetch) with their bases; store, excerpt, categorise, group, analyse and images explicitly not requested.
+
+## 6. What it would take to build (not started)
+
+A pass-through renderer in Reading now (as supplied, no shortening); the switch; a build rule and tests that exclude the lane from snapshot, search index, briefing and counts; tests that no file or log holds BBC wording; and an HTTPS address with evidence. A separate pull request after Dream decides sections 3 and 4. It reuses the reading-only hand-over (#55) and needs no item-level policy (the BBC feed is one publisher).
+
+## 7. Identification
+
+Neither BBC page states an identification or contact requirement for individual reading. Under the low-maintenance requirement (`PERSONAL-LOW-MAINTENANCE-REQUIREMENT.md`), the BBC lane would need only the project's own baseline identification, not a monitored route.

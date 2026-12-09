@@ -89,7 +89,7 @@
       "evidence": {
         "termsArchive": {
           "status": "pending",
-          "note": "Archived 8 December 2026: EASA-Copyright.pdf sha256 b5ca9e36...cb1b and EASA-RSS.pdf sha256 f4a27ce7...85c7. The PDFs carry no page address as text; the capture-provenance table in the archive record is for Dream to confirm. Set status archived with the page address and date once confirmed."
+          "note": "Archived 8 December 2026: EASA-Copyright.pdf sha256 b5ca9e36...cb1b and EASA-RSS.pdf sha256 f4a27ce7...85c7. Supplied address owner-confirmed on 9 December 2026 (https://www.easa.europa.eu/en/copyright-disclaimer and https://www.easa.europa.eu/en/rss); final browser address not recorded. Still pending as a permission record until a real configuration is approved."
         },
         "writtenPermission": {
           "status": "not-requested"
@@ -180,7 +180,7 @@
       "evidence": {
         "termsArchive": {
           "status": "pending",
-          "note": "Archived 8 December 2026: EASA-Copyright.pdf sha256 b5ca9e36...cb1b and EASA-RSS.pdf sha256 f4a27ce7...85c7. The PDFs carry no page address as text; the capture-provenance table in the archive record is for Dream to confirm. Set status archived with the page address and date once confirmed."
+          "note": "Archived 8 December 2026: EASA-Copyright.pdf sha256 b5ca9e36...cb1b and EASA-RSS.pdf sha256 f4a27ce7...85c7. Supplied address owner-confirmed on 9 December 2026 (https://www.easa.europa.eu/en/copyright-disclaimer and https://www.easa.europa.eu/en/rss); final browser address not recorded. Still pending as a permission record until a real configuration is approved."
         },
         "writtenPermission": {
           "status": "not-requested"
@@ -269,7 +269,7 @@
       "evidence": {
         "termsArchive": {
           "status": "pending",
-          "note": "Archived 8 December 2026: RUSI-RSS-Terms.pdf sha256 6144196e...413a. The PDFs carry no page address as text; the capture-provenance table in the archive record is for Dream to confirm."
+          "note": "Archived 8 December 2026: RUSI-RSS-Terms.pdf sha256 6144196e...413a. Supplied address owner-confirmed on 9 December 2026 (https://rusi.org/rusi-rss-feeds); final browser address not recorded. Still pending as a permission record until a real configuration is approved."
         },
         "writtenPermission": {
           "status": "not-requested"
@@ -358,13 +358,100 @@
       "evidence": {
         "termsArchive": {
           "status": "pending",
-          "note": "Archived 8 December 2026: RUSI-RSS-Terms.pdf sha256 6144196e...413a. The PDFs carry no page address as text; the capture-provenance table in the archive record is for Dream to confirm."
+          "note": "Archived 8 December 2026: RUSI-RSS-Terms.pdf sha256 6144196e...413a. Supplied address owner-confirmed on 9 December 2026 (https://rusi.org/rusi-rss-feeds); final browser address not recorded. Still pending as a permission record until a real configuration is approved."
         },
         "writtenPermission": {
           "status": "not-requested"
         }
       },
       "ownerGroup": "rusi"
+    },
+    {
+      "id": "bbc-news-uk",
+      "name": "BBC News (UK edition): pass-through reading lane",
+      "active": false,
+      "lane": "pass-through",
+      "sourceType": "public-broadcaster",
+      "sections": [],
+      "homepage": "https://www.bbc.co.uk/news",
+      "permissions": {
+        "read-display": {
+          "status": "pending",
+          "basis": "published-guidelines",
+          "clause": "BBC RSS guidance (2011, linked from 2025 guidance): reading BBC News feeds in a desktop or web news reader. Content-use guidance (28 July 2025), page 4: feed not changed, branding not removed or added, BBC News credited with a link nearby. Proposed, not activated."
+        },
+        "fetch": {
+          "status": "pending",
+          "basis": "published-guidelines",
+          "clause": "Subscribing to the feed in a reader, as the RSS guidance describes. Blocked until an HTTPS feed address is evidenced (the archived addresses are HTTP)."
+        },
+        "transient": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Memory only, through the reading-only hand-over; as supplied, in feed order."
+        },
+        "store": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested: no BBC wording is kept."
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested: descriptions are shown as supplied, not excerpted."
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested: computer analysis needs BBC permission."
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested."
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested: computer analysis needs BBC permission."
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested; images are not loaded by default (design section 3)."
+        }
+      },
+      "scope": {
+        "feedUrls": [],
+        "linkHosts": [
+          "www.bbc.co.uk",
+          "www.bbc.com"
+        ],
+        "minRefreshMinutes": 60,
+        "attribution": [
+          "BBC News (https://www.bbc.co.uk/news)"
+        ],
+        "conditions": [
+          "Feed shown as supplied, in its own order; nothing rewritten, trimmed or reordered.",
+          "No BBC branding or logo added; embedded branding not removed.",
+          "BBC News credited with a hyperlink, prominently next to the items.",
+          "No metadata extracted, no computer analysis, no storage, no AI.",
+          "Individual, non-commercial use only; business use needs a BBC licence."
+        ],
+        "itemRestrictions": {
+          "mode": "none-declared",
+          "basis": "Single publisher feed; the lane performs no per-item processing and keeps nothing."
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "pending",
+          "note": "BBC-Terms-of-Use.pdf (8 Dec 2026, sha256 98708dd9...fc6af, supplied address https://www.bbc.co.uk/usingthebbc/terms/); BBC-RSS-Guidance.pdf (9 Dec 2026, sha256 b9def59b...4eda2fd, https://www.bbc.co.uk/news/10628494); BBC-Content-Use-Guidance.pdf (9 Dec 2026, sha256 c8d963c4...f4fed2, https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-content#caniusebbcmetadataandrssfeeds). Addresses owner-confirmed; final addresses not recorded."
+        },
+        "writtenPermission": {
+          "status": "not-requested"
+        }
+      }
     }
   ],
   "projectPolicy": {
@@ -414,6 +501,17 @@
       "kind": "embedded-hyperlink-annotation",
       "pageText": "Latest Commentary",
       "availabilityTested": false
+    },
+    "bbc-news-uk": {
+      "url": null,
+      "archivedUrl": "http://feeds.bbci.co.uk/news/rss.xml?edition=uk",
+      "archive": "BBC-RSS-Guidance.pdf",
+      "archiveSha256": "b9def59b8b2653f7eb0501828873d1a3e1730f93ce00e8d15d377217e4eda2fd",
+      "page": 3,
+      "kind": "embedded-hyperlink-annotation",
+      "pageText": "UK",
+      "availabilityTested": false,
+      "note": "Archived HTTP address. Not substituted with HTTPS and not requested; Observable refuses non-HTTPS feed addresses, so an HTTPS address needs its own evidence."
     }
   }
 }

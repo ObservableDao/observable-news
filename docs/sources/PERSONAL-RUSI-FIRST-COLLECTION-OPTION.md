@@ -9,7 +9,7 @@
 | Item-level question | None needed: `none-declared` on the express, narrow, feed-wide reading permission (accepted in principle, 9 December) | Open: needs a policy, which needs the feed's item structure, which needs the separately approved inspection |
 | What is kept | **Nothing.** Headline and link are shown from memory and gone when the program stops | Stories are stored (14 days), so item-level narrowing must be enforced on the store |
 | Item-level enforcement fix (pull request to be reviewed) | Not needed: nothing is stored | Needed before real retention |
-| Contact condition | Cessation on request, so a **monitored** route matters | None stated |
+| Contact condition | Cessation on request (express). A monitored mailbox is not required by the text; see the low-maintenance requirement | None stated |
 
 The EASA inspection, the item-level fix and RUSI therefore do not depend on each other. RUSI readiness is not tied to the inspection.
 
@@ -40,7 +40,7 @@ So the effective features are **Read headlines and links** and **Retrieve the fe
 
 * **Requests:** the `robots.txt` of `www.rusi.org` (read first; the fetcher checks it before any request), then the two archived feed addresses: `https://www.rusi.org/rss/latest-publications.xml` and `https://www.rusi.org/rss/latest-commentary.xml`. Three requests, one run. Their availability is untested.
 * **Limits (existing project policy and safeguards):** 60 minutes per feed; one batch for the origin; at least 2 seconds between requests; no redirect followed (a redirect stops the source for manual review); `Retry-After` never shortened; robots rules obeyed; the guarded network layer; the approved plan, nonce and hash, one run.
-* **Result:** the stories reach the interface once, in memory, through the reading-only hand-over contract (pull request 50, tests P5A-77 onward), and appear on "Reading now" with their source, the label "reading only", and a working link.
+* **Result:** the real entry returns a content-free part and a one-shot `takeTransient()` hand-over (since pull request 50, tests P5A-77 onward); the session adopts it once through `adoptRun` (pull request 55, draft), and the stories appear on "Reading now" with their source, the label "reading only", and a working link.
 * **No stored item, run-record wording, snapshot, search index, log or history of RUSI wording.**
 
 ## 5. What stands between today and that run
@@ -48,14 +48,14 @@ So the effective features are **Read headlines and links** and **Retrieve the fe
 | # | Blocker | Who | Notes |
 |---|---|---|---|
 | 1 | Review of this document and acceptance of `none-declared` on the recorded basis | Dream | Accepted in principle on 9 December; final acceptance is a record |
-| 2 | Owner confirmation of the capture addresses (the RUSI row, at least) | Dream | No re-capture; supplied address is recorded; confirmation is a separate step |
-| 3 | A **monitored** contact route and the operator-identifier decision | Dream | Cessation on request makes this a condition. The identifier stays inactive until decided. See the contact document |
+| 2 | Owner confirmation of the capture addresses | Done (9 December, 20:58) | All nine supplied addresses owner-confirmed; final addresses not recorded; no re-capture |
+| 3 | The identification decision | Dream, then one reviewed code change | The Issues page is available, not routinely monitored. The current identifier rule needs a monitored route, so no run can start. Proposed: a per-source identification need (`PERSONAL-LOW-MAINTENANCE-REQUIREMENT.md`, section 4), with RUSI's express cessation met by automatic stop signals and the switch, if Dream accepts the residual delay for a request sent only to Issues |
 | 4 | A real Personal configuration recording the permissions in section 3 | Dream (separate approval) | The home is not initialised; nothing is created now |
-| 5 | **Real-entry hand-over wiring.** The contract exists, but the real run entry still returns counts only and the real server path is inactive (P5A corrective review, item C) | Code, one small reviewed change | Needed so that reading-only stories actually reach "Reading now" in a real run. Not started |
+| 5 | **Real-entry hand-over wiring** | Pull request 55 (draft) | Correction: the real entry already returns a one-shot `takeTransient()` with its content-free part (since pull request 50); it did not return counts only. Pull request 55 adds `adoptRun`, which connects that hand-over to the session. The real entry stays inactive |
 | 6 | An exact first-run plan with its hash, spacing, window, and nonce | Written after 4 | The skeleton above becomes the plan |
 | 7 | P5C approval | Dream | Separate and explicit |
 
-Items 5 and 6 are the only ones that need work from me; 1 to 4 and 7 are Dream's. None is started beyond this document.
+Item 5 is prepared (pull request 55); item 6 follows item 4; items 1, 3 (the decision), 4 and 7 are Dream's. RUSI does not wait for EASA.
 
 ## 6. Left alone
 
