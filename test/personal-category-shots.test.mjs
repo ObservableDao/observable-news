@@ -1,0 +1,102 @@
+// Category labels and publisher attribution on Observable Personal, in a real browser with the real Astro and Pagefind build (CI only).
+// Run with PERSONAL_BUILD=1 PERSONAL_BROWSER=1. Fictional content and a temporary preview home; every address outside this computer is answered by the
+// test itself. It populates Saved, Reading history and Reading now, runs two real searches, checks what each page says, and keeps representative
+// screenshots (desktop and phone, light and dark) in the report folder. It changes nothing the other browser tests rely on: it has its own home and server.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { installNetworkGuard } from '../src/personal/app/guard.mjs';
+import { initPreviewHome, loadStore, atomicWrite, rel, PREVIEW_PACK, PREVIEW_FEEDS } from '../src/personal/app/home.mjs';
+import { previewTransport } from '../src/personal/app/feeds.mjs';
+import { currentGeneration } from '../src/personal/app/build.mjs';
+import { startServer } from '../src/personal/app/server.mjs';
+
+const ON = process.env.PERSONAL_BUILD === '1' && process.env.PERSONAL_BROWSER === '1';
+const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
+const REPORT = process.env.PERSONAL_REPORT_DIR || mkdtempSync(join(tmpdir(), 'obs-p6-shots-'));
+const NAV = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-user': '?1', 'sec-fetch-site': 'none' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+test('P6-B1 Saved, Search, Reading history and Reading now name the publisher and tell a story\'s own category from the source\'s subject, in both themes', { skip: !ON, timeout: 900_000 }, async () => {
+  installNetworkGuard();
+  const ctx = initPreviewHome(join(mkdtempSync(join(tmpdir(), 'obs-p6-shots-')), 'home'), { harness: true });
+  const s = await startServer(ctx, { transport: previewTransport(JSON.parse(readFileSync(PREVIEW_PACK)), JSON.parse(readFileSync(PREVIEW_FEEDS)), NOW), now: () => NOW, autoStart: false, log: m => console.error('server:', m) });
+  const shots = join(REPORT, 'category-shots'); mkdirSync(shots, { recursive: true });
+  const failures = [], external = []; let browser = null;
+  const editConfig = fn => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); fn(id => c.sources.find(x => x.id === id)); atomicWrite(ctx, rel.config, c); };
+  const mapsOf = () => JSON.parse(readFileSync(join(ctx.home, `build/maps/${currentGeneration(ctx).id}.json`), 'utf8'));
+  const settle = async () => { await s.idle(); await s.idle(); await sleep(300); };
+  try {
+    // one source whose only reviewed section is a subject (its unclassified stories carry it as the source's own), and a reading-only source with a subject section
+    editConfig(get => { get('sample-excerpt-friendly').sections = ['space']; get('sample-reading-only').sections = ['defence']; });
+    await s.refresh(); await settle();
+    const store = loadStore(ctx), basis = mapsOf().sectionBasis, sec = mapsOf().sectionOf;
+    const mine = id => store.items.filter(i => i.source === id);
+    const storyLevel = mine('sample-grouping-ok').find(i => /frigate/i.test(i.headline));
+    const sourceLevel = mine('sample-excerpt-friendly').find(i => basis[i.id] === 'source' && sec[i.id] === 'space');
+    const noLabel = mine('sample-local-keeper').find(i => /Treasury/.test(i.headline));
+    assert.ok(storyLevel && basis[storyLevel.id] === 'story' && sec[storyLevel.id] === 'defence', 'a story the build classified itself as Defence');
+    assert.ok(sourceLevel, 'a story that carries Space only as its source\'s subject');
+    const word = sourceLevel && (sourceLevel.headline.match(/[A-Za-z]{7,}/g) || []).find(w => !/^(Invented|Fictional|Imaginary|Sample)$/i.test(w)); assert.ok(word, 'a distinctive word to search for');
+    assert.ok(noLabel && basis[noLabel.id] === 'source' && sec[noLabel.id] === 'uk', 'a story whose only label would be the publisher\'s location (UK)');
+    assert.ok(mapsOf().sectionOf[storyLevel.id], 'the map is read from the live generation');
+
+    const pw = createRequire(join(ctx.home, 'build/site/package.json'))('playwright-core');
+    const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
+    browser = await pw.chromium.launch({ executablePath, channel: executablePath ? undefined : 'chrome', args: ['--no-sandbox'] });
+    const newPage = async (view, scheme) => {
+      const c = await browser.newContext({ viewport: view, colorScheme: scheme, reducedMotion: 'reduce' });
+      await c.route(url => new URL(url).hostname !== '127.0.0.1', r => { external.push(r.request().url()); r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Publisher site (test stand-in)</title><p>Publisher page</p>' }); });
+      return c.newPage();
+    };
+    const go = async (p, path) => { for (let i = 0; i < 4; i++) { try { await p.waitForLoadState('load'); const r = await p.goto(s.url + path, { waitUntil: 'load' }); await p.evaluate(() => document.fonts.ready); if (r) return r; } catch (e) { if (!/interrupted by another navigation|Execution context was destroyed|ERR_ABORTED/.test(String(e && e.message))) throw e; } await sleep(400); } throw new Error(`could not load ${path}`); };
+    const text = async p => { for (let i = 0; ; i++) { try { await p.waitForLoadState('load'); return await p.evaluate(() => document.body.innerText); } catch (e) { if (i > 5) throw e; await sleep(300); } } };
+    const api = await newPage({ width: 1440, height: 900 }, 'light');
+    const post = (path, data) => api.request.post(s.url + path, { headers: { 'x-obs-token': s.token, 'content-type': 'application/json' }, data });
+    for (const it of [storyLevel, sourceLevel, noLabel]) assert.equal((await post('/api/bookmark', { key: it.id, note: 'kept for later' })).status(), 200);
+    for (const it of [storyLevel, sourceLevel, noLabel]) assert.equal((await api.request.get(`${s.url}/go/${it.id}`, { headers: NAV })).status(), 200, 'opening a story records it in Reading history');
+    await s.idle();
+    await s.refresh(); await settle();                       // the reading-only story is in memory for Reading now
+
+    const check = async (tag, name, fn) => { try { await fn(); } catch (e) { failures.push(`${tag} ${name}: ${String(e && e.message || e).slice(0, 400)}`); } };
+    for (const [view, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) for (const scheme of ['light', 'dark']) {
+      const p = await newPage(vp, scheme), tag = `${view} ${scheme}`;
+      try {
+        const shot = async name => p.screenshot({ path: join(shots, `cat-${name}-${view}-${scheme}.jpg`), type: 'jpeg', quality: 70, fullPage: false });
+        const over = async () => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        await check(tag, 'saved', async () => {
+          await go(p, '/saved/'); const t = await text(p);
+          assert.match(t, /Sample Grouping Ok/); assert.match(t, /Sample Excerpt Friendly/); assert.match(t, /Sample Local Keeper/);
+          const kick = await p.evaluate(() => [...document.querySelectorAll('.kk-s')].map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+          assert.ok(kick.some(k => /^Defence · Sample Grouping Ok/i.test(k)), `story-level: "Defence" with no suffix (${JSON.stringify(kick)})`);
+          assert.ok(kick.some(k => /^Space source · Sample Excerpt Friendly/i.test(k)), `source-level: "Space source" (${JSON.stringify(kick)})`);
+          assert.ok(kick.some(k => /^Sample Local Keeper/i.test(k)), `publisher only, no UK from where the publisher is (${JSON.stringify(kick)})`);
+          assert.ok(await over() <= 1, 'no sideways scrolling'); await shot('saved');
+        });
+        await check(tag, 'history', async () => {
+          await go(p, '/history/'); const t = await text(p);
+          assert.match(t, /Sample Grouping Ok/); assert.match(t, /Space source/, 'the source-level label on history'); assert.ok(!/UK · Sample Local Keeper/.test(t));
+          assert.ok(await over() <= 1, 'no sideways scrolling'); await shot('history');
+        });
+        await check(tag, 'reading-now', async () => {
+          await go(p, '/live/'); const t = await text(p);
+          assert.match(t, /Defence source/, 'a reading-only story carries only the source\'s subject'); assert.match(t, /Sample Reading Only/); assert.match(t, /reading only/i);
+          assert.ok(await over() <= 1, 'no sideways scrolling'); await shot('reading-now');
+        });
+        for (const [name, q, expectKick, expectBy] of [['search-story', 'frigate', /Defence · Story/, /Sources?: .*Sample Grouping Ok/], ['search-source', word.toLowerCase(), /Space source · Story/, /Sources?: .*Sample Excerpt Friendly/]]) await check(tag, name, async () => {
+          await go(p, `/search/?q=${q}`); await p.waitForSelector('[data-search-results] li', { timeout: 20000 });
+          const rows = await p.evaluate(() => [...document.querySelectorAll('[data-search-results] li')].map(li => ({ kick: (li.querySelector('.kk-s') || {}).innerText || '', by: (li.querySelector('[data-by]') || {}).innerText || '', hl: (li.querySelector('a.hl') || {}).innerText || '' })));
+          assert.ok(rows.some(r => expectKick.test(r.kick.replace(/\s+/g, ' ')) && expectBy.test(r.by)), `a "${q}" result with ${expectKick} and ${expectBy} (${JSON.stringify(rows)})`);
+          assert.ok(rows.every(r => !/^(UK|World)\b/.test(r.kick) || r.kick.includes('Story')), 'no source-level UK or World');
+          assert.ok(await over() <= 1, 'no sideways scrolling'); await shot(name);
+        });
+      } finally { await p.context().close(); }
+    }
+    await api.context().close();
+  } finally { if (browser) await browser.close(); await s.close(); writeFileSync(join(REPORT, 'personal-category-shots.json'), JSON.stringify({ failures, external }, null, 1)); for (const f of failures) console.log('FAILED> ' + f.replace(/\n/g, ' | ')); }
+  assert.deepEqual(failures, [], failures.join('\n'));
+  assert.deepEqual(external, [], 'nothing was requested outside this computer');
+});
