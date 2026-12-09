@@ -37,11 +37,14 @@ const NOT_TODAY = /today[’']s (?:reporting|coverage|headlines|news on)|In the 
 const MAX_FILES = 15000, MAX_HTML = 500_000, MAX_HTML_GZ = 80_000, MAX_JS = 40_000, MAX_CSS = 60_000;
 const errs = [], warn = [];
 const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
-// Pagefind writes its index files gzip-compressed behind a short marker ("pagefind_dcd"); read them either way.
+// Pagefind writes its index files gzip-compressed, and the decompressed bytes begin with a short marker ("pagefind_dcd"); read them
+// whichever way round a version puts the two, or neither.
 const MARKER = Buffer.from('pagefind_dcd');
+const unmark = b => (b.subarray(0, MARKER.length).equals(MARKER) ? b.subarray(MARKER.length) : b);
 const unpack = buf => {
-  const body = buf.subarray(0, MARKER.length).equals(MARKER) ? buf.subarray(MARKER.length) : buf;
-  try { return gunzipSync(body); } catch { return body; }
+  let b = unmark(buf);
+  try { b = gunzipSync(b); } catch { /* not gzip */ }
+  return unmark(b);
 };
 const files = walk(dir);
 const rel = p => '/' + relative(dir, p).split('\\').join('/');
