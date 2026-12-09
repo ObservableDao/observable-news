@@ -326,8 +326,11 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await Promise.all([page.waitForURL(u => u.pathname.startsWith('/go/')), page.locator(`a[href="${href}"]`).first().click()]); await until(() => loadUser(ctx).history.length > 0, 'a read recorded');
       await go(page, '/history/'); await page.getByRole('button', { name: /Clear reading history/ }).click();
       styled(await watch(page, async x => x.h1 === 'Reading history' && loadUser(ctx).history.length === 0 && /Nothing read yet/.test(await text(page))), 'clear history');
-      await go(page, '/subscriptions/'); await subRow(page).getByRole('button', { name: /^Delete kept stories$/ }).click(); await subRow(page).getByRole('button', { name: /^Yes, delete these kept stories$/ }).click();
+      await go(page, '/subscriptions/'); const doc0 = await page.evaluate(() => performance.timeOrigin);
+      await subRow(page).getByRole('button', { name: /^Delete kept stories$/ }).click(); await subRow(page).getByRole('button', { name: /^Yes, delete these kept stories$/ }).click();
       const a = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && !loadStore(ctx).items.some(i => i.source === 'sample-local-keeper')); styled(a, 'delete one source'); assert.ok(a.some(x => x.building), 'the rebuild was observed');
+      // The page replaces itself once the rebuilt pages are ready. The next confirmation is opened on the page that stays, not on the one that is about to be replaced.
+      await until(async () => (await page.evaluate(() => performance.timeOrigin).catch(() => doc0)) !== doc0, 'the page to update itself after the first deletion', 30000);
       await page.getByRole('button', { name: /^Delete all kept stories$/ }).click(); await page.getByRole('button', { name: /^Yes, delete all kept stories$/ }).click();
       const b = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && loadStore(ctx).items.length === 0); styled(b, 'delete everything');
       assert.equal((await go(page, '/')).status(), 200, 'the site opens again with nothing kept');

@@ -88,10 +88,14 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
       (function poll() {
         fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('state'); return r.json(); }).then(function (s) {
           fails = 0;
-          if (!s.pending && !s.building && inflight === 0) { say('Ready. Showing the updated page.'); location.reload(); return; }
+          if (!s.pending && !s.building && inflight === 0) {
+            // A reload replaces the document and so closes any open confirmation, and a click on its button can then be lost. The update is held while a question is open and applied as soon as it is answered or cancelled.
+            if (document.querySelector('[data-confirm]:not([hidden])')) { busy(false); say('The page has been updated. It refreshes once you confirm or cancel the question.'); setTimeout(poll, 300); return; }
+            say('Ready. Showing the updated page.'); location.reload(); return;
+          }
           if (s.error && !s.building && s.pending && inflight === 0) { waiting = false; busy(false); say(s.error + ' Reload the page to try again.', true); return; }
           if (Date.now() - t0 > 180000) { waiting = false; busy(false); say('This is taking longer than expected. Observable Personal is still running; reload the page to check again.', true); return; }
-          say(first ? 'Rebuilding the pages after the change. This page updates by itself.' : 'Rebuilding the pages after your change. This page updates by itself.'); setTimeout(poll, 300);
+          busy(true); say(first ? 'Rebuilding the pages after the change. This page updates by itself.' : 'Rebuilding the pages after your change. This page updates by itself.'); setTimeout(poll, 300);
         }).catch(function () { if (++fails >= 4) { waiting = false; busy(false); say('Observable Personal is not answering. If it was stopped, start it again and reload this page.', true); } else setTimeout(poll, 700); });
       })();
     }
