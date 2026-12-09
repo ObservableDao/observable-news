@@ -46,9 +46,9 @@ test('P6-B1 Saved, Search, Reading history and Reading now name the publisher an
     assert.ok(storyLevel && basis[storyLevel.id] === 'story' && sec[storyLevel.id] === 'defence', 'a story the build classified itself as Defence');
     assert.ok(sourceLevel, `a story that carries a subject only as its source's own (${diag})`);
     const srcLabel = `${nameOf(sec[sourceLevel.id])} source`, srcPub = pubName(sourceLevel.source);
-    // Search finds a story by words the page lets it index. A source's own headline wording is kept out of the index when the source's permission does not allow it, so the source-level search
-    // looks for the publisher's name (it is on the story page as the publisher of the story), which is exactly the attribution this test is about.
-    const word = srcPub.split(/\s+/).filter(w => w.length >= 5 && !/^sample$/i.test(w)).pop(); assert.ok(word, 'a distinctive word of the publisher\'s name to search for');
+    // A story page (and so a search result that is a story) exists only for a group of two or more independent publishers, so a source-level label in search is covered by the
+    // unit tests (test/search-results.test.mjs S6, S8 to S10) and the story-level one here; this browser test also searches a library page, which names no publisher and no source label.
+    const word = 'solar';
     assert.ok(noLabel && basis[noLabel.id] === 'source' && sec[noLabel.id] === 'uk', 'a story whose only label would be the publisher\'s location (UK)');
     assert.ok(mapsOf().sectionOf[storyLevel.id], 'the map is read from the live generation');
 
@@ -94,7 +94,7 @@ test('P6-B1 Saved, Search, Reading history and Reading now name the publisher an
           assert.ok(/defence source/.test(t), `a reading-only story carries only the source's subject (${t.slice(0, 900)})`); assert.ok(/sample reading only/.test(t)); assert.ok(/reading only/.test(t));
           assert.ok(await over() <= 1, 'no sideways scrolling'); await shot('reading-now');
         });
-        for (const [name, q, expectKick, expectBy] of [['search-story', 'frigate', /Defence · Story/i, /Sources?: .*Sample Grouping Ok/i], ['search-source', word.toLowerCase(), new RegExp(`^${srcLabel} · Story`, 'i'), new RegExp(`Sources?: .*${srcPub}`, 'i')]]) await check(tag, name, async () => {
+        for (const [name, q, expectKick, expectBy] of [['search-story', 'frigate', /Defence · Story/i, /Sources?: .*Sample Grouping Ok/i], ['search-library', word, /Library/i, /^$/]]) await check(tag, name, async () => {
           await go(p, `/search/?q=${q}`); await p.waitForSelector('[data-search-results] li', { timeout: 20000 });
           const rows = await p.evaluate(() => [...document.querySelectorAll('[data-search-results] li')].map(li => ({ kick: (li.querySelector('.kk-s') || {}).innerText || '', by: (li.querySelector('[data-by]') || {}).innerText || '', hl: (li.querySelector('a.hl') || {}).innerText || '' })));
           assert.ok(rows.some(r => expectKick.test(r.kick.replace(/\s+/g, ' ')) && expectBy.test(r.by)), `a "${q}" result with ${expectKick} and ${expectBy} (${JSON.stringify(rows)}; the source-level story is "${sourceLevel.headline}" from ${srcPub})`);
