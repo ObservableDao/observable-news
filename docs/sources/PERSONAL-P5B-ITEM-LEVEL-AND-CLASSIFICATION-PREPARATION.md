@@ -23,22 +23,11 @@ What is missing, exactly:
 2. The set of values that field takes across a feed's current items, so that an allow profile can name them and an exclusion can name any that the copyright page's "otherwise stated" reservation would cover.
 3. Whether items can carry an item-specific rights statement in the feed itself, and where.
 
-### 1.3 Structure-only inspection proposal (not executed, not approved)
+### 1.3 Structure-only inspection (exact plan prepared, not approved, not executed)
 
-If Dream wishes to close the gap, this is the narrowest request that would. **It is a proposal. Do not execute it.** It needs its own explicit approval, separate from any approval of P5C, and it cannot start while the operator-identifier and contact decisions are open (the identifier is inactive and no contact route is confirmed as monitored).
+The exact plan, its bounds, stop conditions, plan hash and the supporting evidence are in `PERSONAL-EASA-STRUCTURE-INSPECTION-PLAN.md`. In short: three requests (`robots.txt`, then the two archived feed addresses), one run, at least two seconds apart, no retry, no redirect followed, no article retrieval, memory-only bodies, a closed-shape structure report, **no values read at all**, exact approval id and window, and it cannot start while the operator identifier is inactive or the contact arrangements are open. Dream accepted the `policy-required` direction on 9 December and asked for this plan; it needs separate approval of its exact form.
 
-| Aspect | Proposed bound |
-|---|---|
-| Requests | At most three: the `robots.txt` of `www.easa.europa.eu`, then one retrieval of each of the two feed addresses recorded in the proposal. No retry, no page or article retrieval, no other address. |
-| Order | `robots.txt` first. If it disallows either feed, stop; the feeds are not retrieved. |
-| Spacing and volume | The approved project policy: two seconds between requests, one origin batch. One run, once. |
-| What is kept | A structure report only: element and attribute names; whether each of the three questions in 1.2 is answered; the item count; for a **controlled label field only** (an organisation or category field, not a title, description or link), its distinct values, capped at 40 values of 80 characters. Nothing else from the body. |
-| What is not kept | No headline, description, link, date, author name or any publisher wording. The response body is discarded in memory after the report is built. No store, no run record holding wording, no search index, no snapshot. |
-| Environment | Dream's Windows computer, in a temporary scratch folder, never a real Personal home (a real home is not initialised). No deployment, remote access or account. |
-| Output | The report is for Dream's review and for writing the item policy by hand. It authorises nothing. |
-| Stop conditions | Any status other than 200, any redirect off `www.easa.europa.eu`, any `robots.txt` disallow, a feed that is not XML, or a label field that is not a short controlled label: stop and report. |
-
-Until the inspection is approved and done, EASA stays unusable (`item-level-policy-required`), which is the intended fail-closed state.
+If the report shows no reliable organisation or rights field, that limitation is recorded and EASA stays unavailable. A feed with no restriction field does not show that no restriction applies on the original article.
 
 ## 2. Does item-level narrowing hold end to end?
 
@@ -64,9 +53,9 @@ The question: when a policy narrows or excludes an item, does that stay true thr
 
 **Proposed fix (not started; needs Dream's decision, and would be a separate small draft pull request).** Keep `org` and `orgFrom` (or a compact record of the narrowed rights) on the stored item, add them to the retention field list, re-decide stored items in the reconcile sweep, and let the build apply per-item narrowing. This changes the retention schema, so it is held for review rather than folded into this documentation.
 
-## 3. RUSI Publications and Commentary: `none-declared` candidate
+## 3. RUSI Publications and Commentary: `none-declared`
 
-**Proposal: `none-declared` for both RUSI feeds, with the basis below, pending Dream's review.** This is the one case where the evidence supports it.
+**Accepted in principle by Dream on 9 December 2026, on the recorded archived basis below; it activates nothing.** This is the one case where the evidence supports it. The independent route to a first RUSI collection is in `PERSONAL-RUSI-FIRST-COLLECTION-OPTION.md`.
 
 Basis recorded (from the archived RUSI RSS terms, 8 December 2026):
 

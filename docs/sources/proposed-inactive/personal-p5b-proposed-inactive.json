@@ -83,7 +83,7 @@
         ],
         "itemRestrictions": {
           "mode": "policy-required",
-          "basis": "Decision prepared 9 December 2026: policy-required. The copyright page authorises reproduction 'save where otherwise stated', an item-by-item reservation, so none-declared is not proposed merely because the feeds belong to EASA. No item policy is built: the feed's item structure (an organisation-like field and its values) has never been observed, and existing evidence does not show it. Until an item policy exists the source is unusable (item-level-policy-required). A bounded structure-only inspection is described in PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 1.3; it is a proposal, not approved and not executed."
+          "basis": "Decision prepared 9 December 2026: policy-required. The copyright page authorises reproduction 'save where otherwise stated', an item-by-item reservation, so none-declared is not proposed merely because the feeds belong to EASA. No item policy is built: the feed's item structure (an organisation-like field and its values) has never been observed, and existing evidence does not show it. Until an item policy exists the source is unusable (item-level-policy-required). The exact structure-only inspection plan is in PERSONAL-EASA-STRUCTURE-INSPECTION-PLAN.md; it is not approved and not executed."
         }
       },
       "evidence": {
@@ -174,7 +174,7 @@
         ],
         "itemRestrictions": {
           "mode": "policy-required",
-          "basis": "Decision prepared 9 December 2026: policy-required. The copyright page authorises reproduction 'save where otherwise stated', an item-by-item reservation, so none-declared is not proposed merely because the feeds belong to EASA. No item policy is built: the feed's item structure (an organisation-like field and its values) has never been observed, and existing evidence does not show it. Until an item policy exists the source is unusable (item-level-policy-required). A bounded structure-only inspection is described in PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 1.3; it is a proposal, not approved and not executed."
+          "basis": "Decision prepared 9 December 2026: policy-required. The copyright page authorises reproduction 'save where otherwise stated', an item-by-item reservation, so none-declared is not proposed merely because the feeds belong to EASA. No item policy is built: the feed's item structure (an organisation-like field and its values) has never been observed, and existing evidence does not show it. Until an item policy exists the source is unusable (item-level-policy-required). The exact structure-only inspection plan is in PERSONAL-EASA-STRUCTURE-INSPECTION-PLAN.md; it is not approved and not executed."
         }
       },
       "evidence": {
@@ -262,7 +262,7 @@
         ],
         "itemRestrictions": {
           "mode": "none-declared",
-          "basis": "Candidate prepared 9 December 2026, pending Dream's review: none-declared, only for RUSI's express, narrow, feed-wide permission (any individual user or non-profit; headlines and links back to RUSI.org; non-commercial, immediate working link, attribution to RUSI). The archived terms were reviewed for exclusions and contain no item-level carve-out, third-party-content reservation or per-item licence statement; RUSI's right to discontinue or to ask for a use to stop is carried as the cessation condition. This declares no item outside the narrow permission; it does not say RUSI items are free of rights and grants no storage, excerpt, grouping or analytical right. If any feed item is ever seen to state an exclusion, the mode must become policy-required first. See PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 3."
+          "basis": "Accepted in principle by Dream on 9 December 2026 on this recorded basis (activates nothing): none-declared, only for RUSI's express, narrow, feed-wide permission (any individual user or non-profit; headlines and links back to RUSI.org; non-commercial, immediate working link, attribution to RUSI). The archived terms were reviewed for exclusions and contain no item-level carve-out, third-party-content reservation or per-item licence statement; RUSI's right to discontinue or to ask for a use to stop is carried as the cessation condition. This declares no item outside the narrow permission; it does not say RUSI items are free of rights and grants no storage, excerpt, grouping or analytical right. If any feed item is ever seen to state an exclusion, the mode must become policy-required first. See PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 3."
         },
         "narrowUse": "headline display, a functional link to RUSI.org, attribution and ordinary retrieval with the necessary rendering operations only. No storage, excerpt, grouping or analytical right is inferred."
       },
@@ -351,7 +351,7 @@
         ],
         "itemRestrictions": {
           "mode": "none-declared",
-          "basis": "Candidate prepared 9 December 2026, pending Dream's review: none-declared, only for RUSI's express, narrow, feed-wide permission (any individual user or non-profit; headlines and links back to RUSI.org; non-commercial, immediate working link, attribution to RUSI). The archived terms were reviewed for exclusions and contain no item-level carve-out, third-party-content reservation or per-item licence statement; RUSI's right to discontinue or to ask for a use to stop is carried as the cessation condition. This declares no item outside the narrow permission; it does not say RUSI items are free of rights and grants no storage, excerpt, grouping or analytical right. If any feed item is ever seen to state an exclusion, the mode must become policy-required first. See PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 3."
+          "basis": "Accepted in principle by Dream on 9 December 2026 on this recorded basis (activates nothing): none-declared, only for RUSI's express, narrow, feed-wide permission (any individual user or non-profit; headlines and links back to RUSI.org; non-commercial, immediate working link, attribution to RUSI). The archived terms were reviewed for exclusions and contain no item-level carve-out, third-party-content reservation or per-item licence statement; RUSI's right to discontinue or to ask for a use to stop is carried as the cessation condition. This declares no item outside the narrow permission; it does not say RUSI items are free of rights and grants no storage, excerpt, grouping or analytical right. If any feed item is ever seen to state an exclusion, the mode must become policy-required first. See PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 3."
         },
         "narrowUse": "headline display, a functional link to RUSI.org, attribution and ordinary retrieval with the necessary rendering operations only. No storage, excerpt, grouping or analytical right is inferred."
       },

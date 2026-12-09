@@ -89,6 +89,11 @@ No request was made to produce this table. **Nothing below is confirmed until th
 | `Mongabay-Site-Terms.pdf` | Terms of Service | 8 Dec 22:50:02 | `https://news.mongabay.com/terms/` | the capture links to `https://news.mongabay.com/terms` and to one `.../terms/` address carrying a tracking parameter (`utm_source=...`); neither is the capture address | to confirm |
 | `ESA-Terms-and-Conditions.pdf` | Terms and conditions | 8 Dec 22:51:30 | `https://www.esa.int/Services/Terms_and_conditions` | the capture links to `https://www.esa.int/terms-and-conditions`, so the supplied address may redirect | to confirm which |
 
-Reply with "confirmed" for the whole table (and the final addresses you want recorded), or list the rows that differ. Nothing needs to be captured again. After that, each source's `termsArchive` can be recorded as archived with its hash, supplied address, final address and date.
+**Two things are kept separate, and neither requires a repeated capture.**
+
+* **The supplied address** is what the owner supplied for each capture. It is recorded as the page address of record for that document, with the file's hash and date. Where the browser later redirected, the address bar at capture time was simply not recorded; that does not invalidate the capture, and **no capture is repeated merely because the final address was not recorded.**
+* **The final browser address** is, for now, only the inferred hint in the fifth column, read from links stored inside the PDF. It is **never recorded as fact** unless the owner states it. If the owner does not state one, the record says "final address not recorded" and keeps the supplied address.
+
+**Owner confirmation is a separate, still outstanding step**, recorded per row as `to confirm` until Dream replies "confirmed" (or lists the rows that differ, with the final address if known). Operator monitoring arrangements are also outstanding (see `PERSONAL-CONTACT-REQUIREMENTS-BY-PUBLISHER.md`). After confirmation, each source's `termsArchive` can be recorded as archived with its hash, supplied address and date, plus a final address where the owner states one.
 
 **A related, separate fact.** The BBC capture contains a link to the BBC's "Can I use BBC content?" page with an anchor for metadata and RSS feeds. That page is not archived and is the minimum further evidence for the BBC proposal (`PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md`). It is a link seen inside an archive, not a page that was read.
