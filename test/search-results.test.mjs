@@ -11,7 +11,7 @@ import { checkSearchPage, checkSearchFragments, KINDS, INTERFACE_PHRASES } from 
 const SRC = readFileSync(new URL('../site/public/js/search.js', import.meta.url), 'utf8');
 const sandbox = { module: { exports: {} }, document: { querySelector: () => null, getElementById: () => null } };
 sandbox.globalThis = sandbox; vm.runInNewContext(SRC, sandbox, { filename: 'search.js' });
-const { tidy, kicker, row } = sandbox.module.exports;
+const { tidy, kicker, row, by } = sandbox.module.exports;
 const SECTIONS = { uk: ['UK', 'ku'], economy: ['Economy', 'ke'], defence: ['Defence', 'kd'] };
 
 test('S1 the snippet no longer repeats the headline, whether it is at the start, in the middle or quoted', () => {
@@ -63,12 +63,15 @@ test('S5 the page check: an indexed page declares exactly one known kind and at 
 });
 
 test('S6 the index check: every fragment has a kind and a title, none holds interface wording, and an unreadable index is reported', () => {
-  const frag = (o = {}) => JSON.stringify({ url: '/story/g1/', content: 'Borrowing was lower than the invented forecast said.', filters: { kind: ['story'], section: ['uk'] }, meta: { title: 'Fictional Treasury figure' }, ...o });
+  const frag = (o = {}) => JSON.stringify({ url: '/story/g1/', content: 'Borrowing was lower than the invented forecast said.', filters: { kind: ['story'], section: ['uk'], publisher: ['sample-a'], secbasis: ['story'] }, meta: { title: 'Fictional Treasury figure' }, ...o });
   assert.deepEqual(checkSearchFragments([frag()]), []);
   assert.match(checkSearchFragments([frag({ filters: {} })])[0], /without a kind/);
   assert.match(checkSearchFragments([frag({ filters: { kind: ['poem'] } })])[0], /unknown kind/);
   assert.match(checkSearchFragments([frag({ meta: {} })])[0], /without a title/);
   for (const p of INTERFACE_PHRASES) assert.match(checkSearchFragments([frag({ content: `The words ${p} appear here.` })])[0], /interface wording/);
+  assert.match(checkSearchFragments([frag({ filters: { kind: ['story'] } })])[0], /without a publisher filter/);
+  assert.match(checkSearchFragments([frag({ filters: { kind: ['story'], publisher: ['sample-a'], secbasis: ['maybe'] } })])[0], /unknown section basis/);
+  assert.deepEqual(checkSearchFragments([frag({ url: '/uk/', filters: { kind: ['section'], section: ['uk'] } })]), [], 'a section page has no publisher');
   assert.match(checkSearchFragments(['', 'not json'])[0], /no search fragments could be read/);
 });
 
@@ -84,4 +87,37 @@ test('S7 every indexed page template declares its kind, no Save button invents a
   // Labels are kept out of the index only where a page is indexed, so the pages that are not (the full-volume latest list) carry no extra markup.
   assert.match(readFileSync(join(root, 'pages/[section].astro'), 'utf8'), /<Feed [^>]*\bquiet\b/, 'the section page asks its feed to stay quiet');
   assert.ok(!/quiet/.test(readFileSync(join(root, 'pages/latest/index.astro'), 'utf8')), 'the latest list, which is not indexed, adds nothing');
+});
+
+const PUBS = { 'sample-a': 'Sample Paper A', 'sample-b': 'Sample Paper B', 'sample-x': '<b>Sample "X"</b>' };
+
+test('S8 a result names its publishers whether or not it has a snippet; several are listed once each; unknown ids are left out; everything is escaped', () => {
+  assert.equal(by({ publisher: ['sample-a'] }, PUBS), 'Source: Sample Paper A');
+  assert.equal(by({ publisher: ['sample-a', 'sample-b', 'sample-a'] }, PUBS), 'Sources: Sample Paper A, Sample Paper B');
+  assert.equal(by({ publisher: ['not-a-source', 'constructor', '__proto__'] }, PUBS), '', 'an id the page does not list names nothing, and prototype names are not ids');
+  assert.equal(by({}, PUBS), ''); assert.equal(by(null, PUBS), ''); assert.equal(by({ publisher: ['sample-a'] }, null), '');
+  const noSnippet = row({ url: '/story/s1/', meta: { title: 'Invented headline' }, filters: { kind: ['story'], publisher: ['sample-a'] }, excerpt: '' }, SECTIONS, PUBS);
+  assert.ok(noSnippet.includes('<p class="meta-s" data-by>Source: Sample Paper A</p>') && !noSnippet.includes('body-s'), 'no useful snippet: the publisher is still shown');
+  const withSnippet = row({ url: '/story/s1/', meta: { title: 'Invented headline' }, filters: { kind: ['story'], publisher: ['sample-a', 'sample-b'] }, excerpt: 'Something <mark>else</mark> entirely, in more than two words.' }, SECTIONS, PUBS);
+  assert.ok(withSnippet.includes('Sources: Sample Paper A, Sample Paper B') && withSnippet.includes('body-s'), 'a snippet does not replace the attribution');
+  const named = row({ url: '/story/s1/', meta: { title: 'Invented headline' }, filters: { kind: ['story'], publisher: ['sample-a'] }, excerpt: 'Sample Paper A reports <mark>something</mark> in several words.' }, SECTIONS, PUBS);
+  assert.ok(named.includes('data-by>Source: Sample Paper A</p>'), 'shown even when the snippet happens to contain the publisher\'s name: attribution never depends on the snippet');
+  const odd = row({ url: '/story/s1/', meta: { title: 't' }, filters: { publisher: ['sample-x'] } }, SECTIONS, PUBS);
+  assert.ok(odd.includes('&lt;b&gt;Sample &quot;X&quot;&lt;/b&gt;') && !odd.includes('<b>Sample'), 'a name is escaped');
+  const section = row({ url: '/defence/', meta: { title: 'Defence' }, filters: { kind: ['section'], section: ['defence'] } }, SECTIONS, PUBS);
+  assert.ok(!section.includes('data-by'), 'a section page has no publisher line');
+});
+
+test('S9 a section that is only the source\'s own subject says so; a story the build classified itself does not', () => {
+  assert.equal(kicker({ kind: ['story'], section: ['defence'], secbasis: ['story'] }, SECTIONS), '<span class="k-kd">Defence</span> · Story');
+  assert.equal(kicker({ kind: ['story'], section: ['defence'], secbasis: ['source'] }, SECTIONS), '<span class="k-kd">Defence source</span> · Story');
+  assert.equal(kicker({ kind: ['story'], section: ['defence'] }, SECTIONS), '<span class="k-kd">Defence</span> · Story', 'a page without the filter is unchanged');
+  assert.equal(kicker({ kind: ['story'], section: ['defence'], secbasis: ['<b>'] }, SECTIONS), '<span class="k-kd">Defence</span> · Story', 'only the word "source" changes anything');
+  assert.equal(kicker({ kind: ['story'], secbasis: ['source'] }, SECTIONS), 'Story', 'no section: nothing to qualify');
+});
+
+test('S10 the search page passes the publisher names to the script and the story page declares who published it and how its section was decided', () => {
+  const page = readFileSync(new URL('../site/src/pages/search/index.astro', import.meta.url), 'utf8'), story = readFileSync(new URL('../site/src/pages/story/[id].astro', import.meta.url), 'utf8');
+  assert.match(page, /data-publishers=/); assert.match(page, /fromEntries\(\[\.\.\.sources\]\.map\(\(\[id, s\]\) => \[id, s\.name\]\)\)/, 'a map of source id to name');
+  assert.match(story, /publisher:\$\{/); assert.match(story, /secbasis:\$\{|secbasis:/);
 });

@@ -37,10 +37,19 @@ export function reviewedSectionOf(source, taxonomy, index = sectionIndex(taxonom
 
 // The label for one story. `keys` are the ids it may be known by (item id, group id); `maps` is the live generation's map or null.
 // Inside the current build the build's answer stands, including "no section" (so a page never shows a label the news pages do not).
+//
+// Two bases, and a page says which. `story`: the build classified this story itself (a publisher category or a headline rule). `source`: only the
+// source's own subject stands in (the build's single-section default, or the reviewed section outside the build); the story itself was not
+// classified, and an institution's story is not implied to concern the institution's main subject. A map written without a basis is read as
+// `source`: a label is never called the story's own without the build saying so. A source-level answer is never UK or World (publisher location).
 export function categoryFor({ keys = [], source, maps, taxonomy, index = sectionIndex(taxonomy), categorise = false }) {
-  const table = maps && maps.sectionOf;
+  const table = maps && maps.sectionOf, how = (maps && maps.sectionBasis) || {};
   if (table) for (const k of keys) {
-    if (k && Object.prototype.hasOwnProperty.call(table, k)) { const id = table[k]; return id && index.has(id) ? { ...index.get(id), basis: 'build' } : null; }
+    if (k && Object.prototype.hasOwnProperty.call(table, k)) {
+      const id = table[k]; if (!id || !index.has(id)) return null;
+      const basis = how[k] === 'story' ? 'story' : 'source';
+      return basis === 'source' && LOCATION_SECTIONS.includes(id) ? null : { ...index.get(id), basis };
+    }
   }
   const r = reviewedSectionOf(source, taxonomy, index, { categorise });
   return r ? { ...r, basis: 'source' } : null;
@@ -49,15 +58,25 @@ export function categoryFor({ keys = [], source, maps, taxonomy, index = section
 // What the build map records: the section of each story and group the current build shows, for sources that declare reviewed sections.
 export function sectionMap(snap, sourcesById) {
   const out = {}, ok = srcId => declaredSections(sourcesById[srcId]).length > 0;
-  const srcOf = new Map((snap.items || []).map(i => [i.id, i.src]));
+  const srcOf = new Map((snap.items || []).map(i => [i.id, i.src])), byId = new Map((snap.items || []).map(i => [i.id, i]));
   for (const i of snap.items || []) if (ok(i.src)) out[i.id] = i.sec || null;
   for (const g of snap.groups || []) if ((g.items || []).length && g.items.every(id => ok(srcOf.get(id)))) out[g.id] = g.section || null;
+  return out;
+}
+
+// How each of those sections was decided: `story` only where the build's own classification of the story (a publisher category or a headline
+// rule) gave it; everything else is the source's subject. A group is `story` when a member that carries the group's section got it that way.
+export function sectionBasisMap(snap, sourcesById) {
+  const sections = sectionMap(snap, sourcesById), out = {}, byId = new Map((snap.items || []).map(i => [i.id, i]));
+  const own = i => i && (i.secHow === 'category' || i.secHow === 'title');
+  for (const i of snap.items || []) if (Object.prototype.hasOwnProperty.call(sections, i.id)) out[i.id] = own(i) ? 'story' : 'source';
+  for (const g of snap.groups || []) if (Object.prototype.hasOwnProperty.call(sections, g.id)) out[g.id] = (g.items || []).some(id => { const i = byId.get(id); return own(i) && i.sec === g.section; }) ? 'story' : 'source';
   return out;
 }
 
 const TOKEN = /^[a-z0-9-]{1,12}$/;
 // The label as a page shows it: the section's own colour class, then the source (publisher attribution stays), then anything else.
 export function kickerHtml(cat, ...rest) {
-  const head = cat && TOKEN.test(cat.token || '') ? `<span class="k-${cat.token}">${esc(cat.name)}</span>` : cat ? esc(cat.name) : '';
+  const name = cat ? (cat.basis === 'source' ? `${cat.name} source` : cat.name) : '', head = cat && TOKEN.test(cat.token || '') ? `<span class="k-${cat.token}">${esc(name)}</span>` : cat ? esc(name) : '';
   return [head, ...rest.filter(Boolean)].filter(Boolean).join(' · ');
 }

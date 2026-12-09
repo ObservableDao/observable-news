@@ -49,12 +49,15 @@ const UK = '<span class="k-ku">UK</span>';
 
 test('P6-1 the pure rules: the build answers inside the build; the reviewed source section answers outside it; an undeclared source gets nothing', () => {
   const index = sectionIndex(TAX), one = { id: 'a', sections: ['defence'] }, general = { id: 'g', sections: ['uk', 'politics'] }, two = { id: 'b', sections: ['science', 'space'] }, none = { id: 'c' };
-  assert.deepEqual(categoryFor({ keys: ['x'], source: one, maps: { sectionOf: { x: 'space' } }, taxonomy: TAX, index }), { id: 'space', name: 'Space', token: 'kp', basis: 'build' });
+  assert.deepEqual(categoryFor({ keys: ['x'], source: one, maps: { sectionOf: { x: 'space' } }, taxonomy: TAX, index }), { id: 'space', name: 'Space', token: 'kp', basis: 'source' }, 'a map without a basis is read as source-level: a label is never called the story\'s own unless the build says so');
+  assert.equal(categoryFor({ keys: ['x'], source: one, maps: { sectionOf: { x: 'space' }, sectionBasis: { x: 'story' } }, taxonomy: TAX, index }).basis, 'story', 'the build said it classified the story itself');
+  assert.equal(categoryFor({ keys: ['x'], source: one, maps: { sectionOf: { x: 'space' }, sectionBasis: { x: 'source' } }, taxonomy: TAX, index }).basis, 'source');
+  assert.equal(categoryFor({ keys: ['x'], source: general, maps: { sectionOf: { x: 'uk' }, sectionBasis: { x: 'source' } }, taxonomy: TAX, index }), null, 'a publisher\'s own location is not where its story happened: no source-level UK or World label, even inside the build');
   assert.equal(categoryFor({ keys: ['x'], source: one, maps: { sectionOf: { x: null } }, taxonomy: TAX, index }), null, 'the build said "no section": no label is invented for it');
   assert.equal(categoryFor({ keys: ['y'], source: one, maps: { sectionOf: { x: 'space' } }, taxonomy: TAX, index }).basis, 'source');
   assert.equal(categoryFor({ keys: ['y'], source: one, maps: null, taxonomy: TAX, index }).name, 'Defence');
   assert.equal(categoryFor({ keys: ['y'], source: general, maps: null, taxonomy: TAX, index }), null, 'UK and World are where an event happened, not where a publisher is: never a source-level label');
-  assert.equal(categoryFor({ keys: ['x'], source: general, maps: { sectionOf: { x: 'uk' } }, taxonomy: TAX, index }).name, 'UK', 'inside the build the news page\'s own answer stands');
+  assert.equal(categoryFor({ keys: ['x'], source: general, maps: { sectionOf: { x: 'uk' }, sectionBasis: { x: 'story' } }, taxonomy: TAX, index }).name, 'UK', 'a story the build itself classified as UK keeps that label');
   assert.equal(categoryFor({ keys: ['y'], source: none, maps: null, taxonomy: TAX, index }), null, 'no declared section: the shared World default is a default, not a classification');
   assert.equal(categoryFor({ keys: ['y'], source: two, maps: null, taxonomy: TAX, index, categorise: true }), null, 'two sections and categorising allowed: the story\'s own classification decides, and it is not here');
   assert.equal(categoryFor({ keys: ['y'], source: two, maps: null, taxonomy: TAX, index, categorise: false }).id, 'science', 'not categorised: the first reviewed section, as the build itself does');
@@ -76,20 +79,27 @@ test('P6-3 kickerHtml keeps the publisher, colours the section with its own toke
   assert.equal(kickerHtml({ name: 'X', token: '" onclick="x' }, 's'), 'X · s', 'a token that is not a plain class name is not placed in markup');
 });
 
-test('P6-4 Saved stories shows the category and the publisher; the bookmark itself stores neither the category nor any wording it may not keep', async () => {
+test('P6-4 Saved stories shows the category (story-level without a suffix, source-level marked as the source) and the publisher; the bookmark itself stores neither the category nor any wording it may not keep', async () => {
   const { ctx, s } = await boot();
   try {
     await s.refresh(); await settle(s);
+    const frigate = loadStore(ctx).items.find(i => i.source === 'sample-grouping-ok' && /frigate/i.test(i.headline));
+    assert.ok(frigate, 'the fictional frigate story is kept');
+    assert.equal(mapsOf(ctx).sectionBasis[frigate.id], 'story', 'the build classified this story itself');
+    assert.equal((await post(s, '/api/bookmark', { key: frigate.id, note: 'for later' })).status, 200);
     const keeper = loadStore(ctx).items.find(i => i.source === 'sample-local-keeper' && /Treasury/.test(i.headline));
     assert.ok(keeper, 'the fictional Treasury story is kept');
-    assert.equal((await post(s, '/api/bookmark', { key: keeper.id, note: 'for later' })).status, 200);
+    assert.equal(mapsOf(ctx).sectionBasis[keeper.id], 'source', 'the build only had the source\'s own section for this one');
+    assert.equal((await post(s, '/api/bookmark', { key: keeper.id, note: 'for later too' })).status, 200);
     const page = await req(s, { path: '/saved/' });
-    assert.ok(page.text.includes(`${UK} · Sample Local Keeper`), 'category, then the publisher');
+    assert.ok(page.text.includes('<span class="k-kd">Defence</span> · Sample Grouping Ok'), 'story-level: the category, then the publisher');
+    assert.ok(!page.text.includes('Defence source'), 'a story-level label is not marked as the source\'s');
     assert.ok(page.text.includes(keeper.headline) && /for later/.test(page.text));
-    const b = loadStore(ctx).bookmarks[0];
-    assert.deepEqual(Object.keys(b).sort(), ['groupId', 'headline', 'itemId', 'note', 'source', 'tags', 'url', 'wordingExpiresAt'], 'no category field was added to the bookmark');
-    const meta = savedMeta((await req(s, { path: '/' })).text), [k] = Object.keys(meta);
-    assert.equal(meta[k].cat, 'UK'); assert.equal(meta[k].tok, 'ku'); assert.equal(meta[k].src, 'Sample Local Keeper', 'the script list gets the section and the publisher separately');
+    assert.ok(page.text.includes('Sample Local Keeper') && !page.text.includes(`${UK} · Sample Local Keeper`), 'the publisher is shown; UK is not supplied from where the publisher is');
+    for (const b of loadStore(ctx).bookmarks) assert.deepEqual(Object.keys(b).sort(), ['groupId', 'headline', 'itemId', 'note', 'source', 'tags', 'url', 'wordingExpiresAt'], 'no category or basis field was added to the bookmark');
+    const meta = Object.values(savedMeta((await req(s, { path: '/' })).text)), by = n => meta.find(m => m.src === n);
+    assert.equal(by('Sample Grouping Ok').cat, 'Defence'); assert.equal(by('Sample Grouping Ok').tok, 'kd'); assert.equal(by('Sample Grouping Ok').cb, 'story', 'the script list gets the section, its basis and the publisher separately');
+    assert.equal(by('Sample Local Keeper').cat, ''); assert.equal(by('Sample Local Keeper').cb, '');
   } finally { await s.close(); }
 });
 
@@ -118,7 +128,7 @@ test('P6-5 when wording expires the saved link stays usable; outside the build a
     const gone = (await req(s, { path: '/saved/' })).text;
     assert.ok(/Sample Grouping Ok/.test(gone) && !/kk-s c-ink3"><span class="k-/.test(gone), 'outside the build no label is guessed from the first of two sections; the publisher stays');
     editConfig(ctx, (c, get) => { get('sample-grouping-ok').sections = ['defence']; }); await req(s, { path: '/api/state' }); await settle(s);
-    assert.ok((await req(s, { path: '/saved/' })).text.includes('<span class="k-kd">Defence</span> · Sample Grouping Ok'), 'one reviewed section: that is the source-level category');
+    assert.ok((await req(s, { path: '/saved/' })).text.includes('<span class="k-kd">Defence source</span> · Sample Grouping Ok'), 'one reviewed section: that is the source-level category, and the page says it is the source\'s');
     editConfig(ctx, (c, get) => { delete get('sample-grouping-ok').sections; }); await req(s, { path: '/api/state' }); await settle(s);
     const none = (await req(s, { path: '/saved/' })).text;
     assert.ok(!/kk-s c-ink3"><span class="k-/.test(none) && /Sample Grouping Ok/.test(none), 'a source with no declared section shows no category at all, not the shared World default');
@@ -129,10 +139,13 @@ test('P6-6 Reading history shows the category and the publisher, and a story tha
   const { ctx, s } = await boot();
   try {
     await s.refresh(); await settle(s);
+    const frigate = loadStore(ctx).items.find(i => i.source === 'sample-grouping-ok' && /frigate/i.test(i.headline));
     const keeper = loadStore(ctx).items.find(i => i.source === 'sample-local-keeper');
+    assert.equal((await req(s, { path: `/go/${frigate.id}`, headers: NAV })).status, 200);
     assert.equal((await req(s, { path: `/go/${keeper.id}`, headers: NAV })).status, 200);
     const h = (await req(s, { path: '/history/' })).text;
-    assert.ok(h.includes(`${UK} · Sample Local Keeper · `), 'category, publisher, time');
+    assert.ok(h.includes('<span class="k-kd">Defence</span> · Sample Grouping Ok · '), 'story-level category, publisher, time');
+    assert.ok(h.includes('Sample Local Keeper · ') && !h.includes(`${UK} · Sample Local Keeper`), 'publisher and time; no UK from the publisher\'s location');
     assert.deepEqual(Object.keys(loadUser(ctx).history[0]).sort(), ['at', 'id', 'source'], 'the history still records only identity, source and time');
   } finally { await s.close(); }
 });
@@ -146,7 +159,7 @@ test('P6-7 Reading now shows a reviewed subject section for a reading-only story
     await req(s, { path: '/api/state' }); await settle(s); await s.refresh(); await settle(s);
     assert.ok(s.session.transient.some(x => x.source === 'sample-reading-only'), 'a reading-only story is in memory');
     const live = (await req(s, { path: '/live/' })).text;
-    assert.ok(live.includes('<span class="k-kd">Defence</span> · Sample Reading Only · reading only · '), 'the source\'s reviewed subject section, the publisher, and the reading-only mark');
+    assert.ok(live.includes('<span class="k-kd">Defence source</span> · Sample Reading Only · reading only · '), 'the source\'s reviewed subject section marked as the source\'s, the publisher, and the reading-only mark');
     for (const e of readdirSync(ctx.home, { recursive: true, withFileTypes: true })) {
       if (!e.isFile()) continue; const f = join(e.parentPath ?? e.path, e.name); if (f.includes('node_modules')) continue;
       assert.ok(!readFileSync(f).toString('latin1').includes(s.session.transient.find(x => x.source === 'sample-reading-only').title), `reading-only wording is not in ${f}`);

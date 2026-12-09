@@ -39,24 +39,34 @@
   function kicker(filters, sections) {
     var f = filters || {}, kind = f.kind && f.kind[0], sec = f.section && f.section[0], s = sec && sections && sections[sec];
     var parts = [];
-    if (s && s[0]) parts.push(TOKEN.test(s[1] || '') ? '<span class="k-' + s[1] + '">' + esc(s[0]) + '</span>' : esc(s[0]));
+    // A section that is only the source's own subject (the story was not categorised on its own) says so: "Defence source", never "Defence".
+    var name = s && s[0] && (f.secbasis && f.secbasis[0] === 'source' ? s[0] + ' source' : s[0]);
+    if (name) parts.push(TOKEN.test(s[1] || '') ? '<span class="k-' + s[1] + '">' + esc(name) + '</span>' : esc(name));
     if (kind && KINDS[kind] && !(kind === 'section' && s)) parts.push(esc(KINDS[kind]));
     else if (kind === 'section' && s) parts.push('Section');
     return parts.join(' · ');
   }
 
-  function row(d, sections) {
-    var url = /^\//.test(d.url) ? d.url : '#', title = (d.meta && d.meta.title) || url, k = kicker(d.filters, sections), snip = tidy(d.excerpt || '', title);
-    return '<li>' + (k ? '<span class="kk-s c-ink3">' + k + '</span>' : '') + '<a class="hl hC" href="' + esc(url) + '">' + esc(title) + '</a>' + (snip ? '<p class="body-s">' + safeExcerpt(snip) + '</p>' : '') + '</li>';
+  // The publishers a story page names, from its own `publisher` filters (source ids) and the page's id-to-name list. Always shown for a story, whether
+  // or not any snippet is: the headline is the publishers' own, and a result never offers it without saying whose it is. Unknown ids are left out.
+  function by(filters, publishers) {
+    var ids = (filters && filters.publisher) || [], names = [];
+    for (var i = 0; i < ids.length; i++) { var n = publishers && Object.prototype.hasOwnProperty.call(publishers, ids[i]) ? publishers[ids[i]] : null; if (n && names.indexOf(n) < 0) names.push(String(n)); }
+    return names.length ? (names.length === 1 ? 'Source: ' : 'Sources: ') + names.join(', ') : '';
+  }
+  function row(d, sections, publishers) {
+    var url = /^\//.test(d.url) ? d.url : '#', title = (d.meta && d.meta.title) || url, k = kicker(d.filters, sections), snip = tidy(d.excerpt || '', title), b = by(d.filters, publishers);
+    return '<li>' + (k ? '<span class="kk-s c-ink3">' + k + '</span>' : '') + '<a class="hl hC" href="' + esc(url) + '">' + esc(title) + '</a>' + (b ? '<p class="meta-s" data-by>' + esc(b) + '</p>' : '') + (snip ? '<p class="body-s">' + safeExcerpt(snip) + '</p>' : '') + '</li>';
   }
 
-  var api = { tidy: tidy, kicker: kicker, row: row, KINDS: KINDS };
+  var api = { tidy: tidy, kicker: kicker, row: row, by: by, KINDS: KINDS };
   if (typeof module !== 'undefined' && module && module.exports) { module.exports = api; return; }
 
   var form = document.querySelector('[data-search-form]'), input = document.getElementById('q');
   var status = document.querySelector('[data-search-status]'), list = document.querySelector('[data-search-results]');
   if (!form || !input) return;
   var sections = {}; try { sections = JSON.parse(list.getAttribute('data-sections') || '{}'); } catch (e) { sections = {}; }
+  var publishers = {}; try { publishers = JSON.parse(list.getAttribute('data-publishers') || '{}'); } catch (e) { publishers = {}; }
   var q = new URLSearchParams(location.search).get('q') || '';
   input.value = q;
   var pf = null;
@@ -67,7 +77,7 @@
     load().then(function (p) { return p.search(term); }).then(function (r) {
       return Promise.all(r.results.slice(0, 20).map(function (x) { return x.data(); })).then(function (rows) {
         status.textContent = r.results.length ? r.results.length + ' result' + (r.results.length === 1 ? '' : 's') + ' for “' + term + '”' : 'No results for “' + term + '”. Try a shorter phrase, or browse Latest.';
-        list.innerHTML = rows.map(function (d) { return row(d, sections); }).join('');
+        list.innerHTML = rows.map(function (d) { return row(d, sections, publishers); }).join('');
       });
     }).catch(function () { status.textContent = 'Search is not available right now. Browse Latest or a section instead.'; });
   }

@@ -48,10 +48,15 @@ const verb = (it: Item, k: number) => {
   const s = source(it.src), stmt = s.sourceType === 'government' || s.sourceType === 'institution';
   return k === 0 ? `${s.name} ${stmt ? 'publishes a statement' : 'publishes the first report'}.` : `${s.name} ${stmt ? 'publishes a statement' : 'reports it'}.`;
 };
+// Search results name every publisher of the story (by source id) and, where the build says how the section was decided, whether it was the
+// story's own classification or only its source's subject (Personal build only; absent elsewhere, then nothing is claimed).
+const pubIds = [...new Set(g.items.map(id => item(id).src))];
+const hows = g.items.map(id => item(id)).filter(x => x.sec === g.section && x.secHow);
+const secBasis = hows.length ? (hows.some(x => x.secHow === 'category' || x.secHow === 'title') ? 'story' : 'source') : null;
 ---
 <Base title={pageTitle(lead)} section={g.section} description={`${g.coverage.replace(/\.$/, '')} on this story. Headlines are the publishers’ own.`}>
 <main id="main" class="stack gap30 page-pad" data-pagefind-body>
-<span hidden data-pagefind-filter="kind:story"></span>{g.section && <span hidden data-pagefind-filter={`section:${g.section}`}></span>}
+<span hidden data-pagefind-filter="kind:story"></span>{g.section && <span hidden data-pagefind-filter={`section:${g.section}`}></span>}{g.section && secBasis && <span hidden data-pagefind-filter={`secbasis:${secBasis}`}></span>}{pubIds.map(pid => <span hidden data-pagefind-filter={`publisher:${pid}`}></span>)}
 <header class="wrap story-head">
 <div class="hr2"></div>
 <span class="kk pt4" data-pagefind-ignore>{sec && <a class={`hl k-${sec.token}`} href={`/${sec.id}/`}>{sec.name}</a>}<span class="c-ink3"> · Grouped automatically · <span data-story-count>{coverageInline(g)}</span></span></span>

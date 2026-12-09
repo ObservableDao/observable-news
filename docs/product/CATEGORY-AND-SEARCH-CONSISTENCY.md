@@ -20,8 +20,10 @@ The bookmark and the reading history store no category. They did not need to, an
 
 **Personal pages (`src/personal/app/category.mjs`).** A label is one of two things that already exist:
 
-1. What the live build assigned to the story (a new `sectionOf` entry in the generation's own map, written beside `groupOf` and `leadOf` and retired with the generation). Inside the build the news pages' answer stands, including "no section", so a page never shows a label the news pages do not.
+1. What the live build assigned to the story (a `sectionOf` entry in the generation's own map, written beside `groupOf` and `leadOf` and retired with the generation), with how it was decided (a `sectionBasis` entry beside it). Inside the build the build's answer stands, including "no section".
 2. For a story that is not in the build (keeping time ended, wording withdrawn, kept stories deleted, reading-only), the source's own reviewed section from the configuration, only where it is a subject section. UK and World are never supplied this way (section 4).
+
+**Story-level and source-level labels are told apart.** A label is *story-level* when the build classified that story itself (a publisher category or a headline rule): it reads `Defence`. A label is *source-level* when only the source's own subject stands in (the build's single-section default, or the reviewed section outside the build): it reads `Defence source`, so a page never implies that every article from a specialist institution concerns the institution's main subject. A map written without a basis is read as source-level. A source-level answer that would be UK or World is not shown at all, inside the build or outside it: that would be the publisher's location standing for the event's. A story the build itself classified as UK or World keeps that label. The basis is read from the generation's map when the page is made; nothing about it is stored with a bookmark or the history.
 
 A source that declares no section gets no label from either. The shared pipeline defaults an undeclared source to World; that is a default, not a classification anyone reviewed.
 
@@ -35,14 +37,14 @@ Labels use the section's own colour class (`k-<token>`) and the existing small-c
 
 - Pagefind's own capabilities were used and nothing else was added. Each indexed page declares `data-pagefind-filter="kind:…"` (story, section, briefing, library, history) and, where it has one, `section:<id>`. Filters are returned with each result, are not searched as text, and need no analysis. Metadata (`data-pagefind-meta`) was not used for these because it is searched as text, which would make every UK page match "UK".
 - Interface-only wording is excluded with `data-pagefind-ignore`: Save buttons, section kickers, times, the story page's grouping notice, comparison controls, table headings and caption, original-link cells, the timeline and its note, the feed's filter bar, and the section page's header labels. Publisher names, headlines, permitted excerpts and the editors' own text stay indexed. The headline element is not hidden, so it still supplies the result title.
-- Results show `Section · Kind` above the title (for example `UK · Story`), then the title once, then the snippet. The snippet has the headline removed wherever it repeats, and is left out when fewer than three words remain. Only the headline is removed; no other wording is judged.
-- `site/scripts/search-checks.mjs`, run by `check-dist.mjs`, fails the build when an indexed page lacks a known kind, when a section filter is malformed, when a fragment in the built index has no kind or title, or when the story page's own control wording (list in the script) appears in the index.
+- Results show `Section · Kind` above the title (for example `UK · Story`; `Defence source · Story` where the section is only the source's subject), then the title once, then a line naming the publisher or publishers (`Source: …` or `Sources: …`), then the snippet. The publisher line is built from each story page's own `publisher:<source id>` filters and the search page's id-to-name list, so it is shown whether or not the snippet is, and whether or not the snippet happens to contain the name. A story with no useful snippet still shows it. Names are escaped; an id the page does not list names nothing. The snippet has the headline removed wherever it repeats, and is left out when fewer than three words remain. Only the headline is removed; no other wording is judged.
+- `site/scripts/search-checks.mjs`, run by `check-dist.mjs`, fails the build when a story fragment has no publisher filter or a section basis other than `story` or `source`, when an indexed page lacks a known kind, when a section filter is malformed, when a fragment in the built index has no kind or title, or when the story page's own control wording (list in the script) appears in the index.
 
 ## 3. Page types in search
 
 | Kind | Pages | Shown as |
 |---|---|---|
-| story | `/story/<id>/` | `Section · Story` |
+| story | `/story/<id>/` | `Section · Story`, then `Source: <publisher>` |
 | section | `/<section>/` | `Section · Section` |
 | briefing | `/briefing/<date>/` | `Briefing` |
 | library | explainers under `/library/` | `Section · Library` |
@@ -55,7 +57,7 @@ Definitions, evidence checks and other library kinds are not indexed pages today
 Retained: the existing main navigation sections. No new section, no new tag, no taxonomy expansion in this PR.
 
 - UK and World mean *where the event happened*. A murder investigation in London is UK. A criminal trial in France is World. A specialised subject section wins where it fits better: RAF aircraft procurement is Defence, UK inflation reporting is Economy, NASA lunar missions are Space.
-- A publisher's location is not an event's location. For that reason the source-level fallback above never supplies UK or World.
+- A publisher's location is not an event's location. For that reason the source-level fallback above never supplies UK or World, and a place lexicon alone would not be a sufficient basis for event location: publisher location, nationality and incidental place mentions (a French minister in a London story, a UK company's French plant) must not decide it. Event-location classification is accepted as the direction and its implementation is deferred.
 - Primary sections and narrower topic tags stay distinct. Crime, Courts and RAF are candidate topic tags for later; none is added.
 - Where automatic classification is unavailable, only a reviewed source-level subject section is used. Nothing is invented where metadata and permissions do not support it.
 
@@ -68,7 +70,7 @@ Retained: the existing main navigation sections. No new section, no new tag, no 
 | Evidence | Where |
 |---|---|
 | Category rules, build map, label markup, Saved, Reading history, Reading now, expiry, deletion, withdrawal, undeclared source, no stored category, no reading-only wording on disk | `test/personal-categories.test.mjs` (8 tests), run locally and in CI |
-| Search snippet tidying, result rows, kicker, escaping, page and index checks, template declarations | `test/search-results.test.mjs` (7 tests), run locally and in CI |
+| Search snippet tidying, result rows, kicker, escaping, page and index checks, template declarations | `test/search-results.test.mjs` (10 tests), run locally and in CI |
 | Real Pagefind index: every indexed fragment has a kind and title and holds no interface wording; every indexed page declares one kind | `site/scripts/check-dist.mjs`, CI only (Astro and Pagefind are not available in the development sandbox) |
 | Results show a kind and do not repeat the headline in a real browser | `site/scripts/browser-checks.mjs`, CI only |
 

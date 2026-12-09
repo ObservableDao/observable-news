@@ -20,7 +20,7 @@ import { applyPatches } from './patches.mjs';
 import { captureShell } from './shell.mjs';
 import { topicsOf, cleanPreferences } from '../preferences.mjs';
 import { personalSelector } from '../briefing.mjs';
-import { sectionMap } from './category.mjs';
+import { sectionMap, sectionBasisMap } from './category.mjs';
 
 // What a generation was made under (see decision.mjs). Kept under the old name for callers that import it.
 export const capsDigest = decisionDigest;
@@ -62,8 +62,8 @@ export async function personalSnapshot(ctx, { now = Date.now() } = {}) {
   if (problems.length) throw new Error(`personal snapshot rejected: ${problems.slice(0, 3).join('; ')}`);
   const groupOf = {}, leadOf = {}; for (const g of snap.groups || []) { leadOf[g.id] = g.lead; for (const id of g.items || []) groupOf[id] = g.id; }
   // The section each story and group has on these pages (for the labels on Saved, Reading history and Reading now); see category.mjs.
-  const sectionOf = sectionMap(snap, Object.fromEntries(cfg.sources.map(s => [s.id, s])));
-  return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), basis: decisionDigest(cfg, user, asOf, { withPreferences: false }), validUntil: validUntil(cfg, store, asOf), itemCount: store.items.filter(i => ids.has(i.source)).length, maps: { groupOf, leadOf, sectionOf } };
+  const byId = Object.fromEntries(cfg.sources.map(s => [s.id, s])), sectionOf = sectionMap(snap, byId), sectionBasis = sectionBasisMap(snap, byId);
+  return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), basis: decisionDigest(cfg, user, asOf, { withPreferences: false }), validUntil: validUntil(cfg, store, asOf), itemCount: store.items.filter(i => ids.has(i.source)).length, maps: { groupOf, leadOf, sectionOf, sectionBasis } };
 }
 
 // How to run npm WITHOUT a shell. On Windows npm is a .cmd file, which current Node refuses to start without `shell: true`, and `shell: true` joins the

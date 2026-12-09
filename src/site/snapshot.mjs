@@ -64,7 +64,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     // the one shared `analyse` right cannot stand in for them. Absent (every Public build), it changes nothing.
     const P = purposes ? (purposes[s.id] || { categorise: false, analyse: false }) : null;
     const analysable = rok('analyse') && (!P || P.analyse);
-    const { section } = sectionFor(it, s, T, !P || P.categorise ? rights : { ...rights, analyse: 'not-permitted' });
+    const { section, how: sectionHow } = sectionFor(it, s, T, !P || P.categorise ? rights : { ...rights, analyse: 'not-permitted' });
     // Topic tags are topic matching: in the Personal build they need the source's own `categorise` purpose as well (P4), not only `analyse`.
     const tags = analysable && (!P || P.categorise) ? tagsFor(`${it.title} ${excerpt || ''}`, T) : [];
     if (analysable) analysableIds.add(it.id);
@@ -72,7 +72,7 @@ export function buildSiteSnapshot({ register, state, taxonomy, library, imageFor
     // part in a group here: it stands alone, so withdrawn grouping is not displayed.
     const stale = it.sh !== undefined && !mayGroup(rights);
     if (stale) hidden.ungrouped++;
-    const rec = { id: it.id, src: s.id, url: it.url, title: it.title, excerpt, at: it.publishedAt, sec: section, tags, gid: stale ? `u-${it.id}` : it.groupId };
+    const rec = { id: it.id, src: s.id, url: it.url, title: it.title, excerpt, at: it.publishedAt, sec: section, tags, gid: stale ? `u-${it.id}` : it.groupId, ...(P ? { secHow: sectionHow } : {}) };
     if (cr.credit) rec.credit = cr.credit;
     // A3: what a retained item may carry beyond its current headline, each under its own CURRENT permission, applied here again
     // whatever the stored record holds. Previous titles need the history right (effective only where headline is); the

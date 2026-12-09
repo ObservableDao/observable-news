@@ -163,7 +163,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       const key = (maps && b.itemId && maps.groupOf && maps.groupOf[b.itemId]) || b.itemId || b.groupId; if (!key) continue;
       let host = ''; try { host = new URL(b.url).hostname; } catch { /* keep blank */ }
       const c = catOf(b.source, b.itemId, b.groupId);
-      out[key] = { title: b.headline || `Saved link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: c ? c.name : '', tok: c ? c.token : '', src: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
+      out[key] = { title: b.headline || `Saved link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: c ? c.name : '', tok: c ? c.token : '', cb: c ? c.basis : '', src: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
     }
     return out;
   }

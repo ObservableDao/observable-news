@@ -32,6 +32,9 @@ export function checkSearchFragments(texts, { phrases = INTERFACE_PHRASES } = {}
     if (!kind || !kind.length) errs.push(`${f.url}: indexed without a kind filter`);
     else if (!KINDS.includes(kind[0])) errs.push(`${f.url}: unknown kind "${kind[0]}"`);
     if (!f.meta || !f.meta.title) errs.push(`${f.url}: indexed without a title`);
+    // A story result always names whose headline it is, so the index must say: a publisher filter on every story, and a section basis that is one of two words.
+    if (kind && kind[0] === 'story' && !((f.filters.publisher || []).some(x => typeof x === 'string' && x))) errs.push(`${f.url}: a story indexed without a publisher filter`);
+    for (const b of (f.filters && f.filters.secbasis) || []) if (b !== 'story' && b !== 'source') errs.push(`${f.url}: unknown section basis "${b}"`);
     for (const p of phrases) if (f.content.includes(p)) errs.push(`${f.url}: interface wording in the search text ("${p}")`);
   }
   if (!seen) errs.push(`no search fragments could be read, so the index could not be checked (${texts.length} files; first starts ${JSON.stringify(String(texts[0] || '').slice(0, 48))})`);

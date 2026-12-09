@@ -3,9 +3,10 @@
 // no query is sent anywhere.
 import Base from '../../layouts/Base.astro';
 import Icon from '../../components/Icon.astro';
-import { snap, sectionsById } from '../../lib/data';
+import { snap, sectionsById, sources } from '../../lib/data';
 // Section names and colours for the labels on results: the pages declare only a section id.
 const sections = Object.fromEntries([...sectionsById].map(([id, s]) => [id, [s.name, s.token]]));
+const publishers = Object.fromEntries([...sources].map(([id, s]) => [id, s.name]));
 ---
 <Base title="Search" description="Search Observable’s stories, sections and library.">
 <main id="main" class="wrap page-pad stack gap22">
@@ -21,7 +22,7 @@ const sections = Object.fromEntries([...sectionsById].map(([id, s]) => [id, [s.n
 <div class="grid g-84">
 <section aria-labelledby="res-h" class="stack min0">
 <h2 id="res-h" class="kk c-ink3 feed-h2" data-search-status role="status">Type a word or phrase to search.</h2>
-<ol class="results" data-search-results data-sections={JSON.stringify(sections)}></ol>
+<ol class="results" data-search-results data-sections={JSON.stringify(sections)} data-publishers={JSON.stringify(publishers)}></ol>
 <noscript><p class="body">Search needs JavaScript. You can browse <a class="hl c-blu" href="/latest/">Latest</a> or any section instead.</p></noscript>
 </section>
 </div>
