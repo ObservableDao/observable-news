@@ -61,3 +61,15 @@ export function decideStored(rec, source, regSource, policy, now) {
   const same = ['excerpt', 'fingerprint', 'group', 'category', 'derived'].every(k => n.rec[k] === rec[k]);
   return { rec: n.rec, changed: !same, decision: d };
 }
+
+// The same decision for a reading-only (transient) story, which is never written anywhere: it lives in the interface's memory and is decided again on
+// every request against the CURRENT policy. It carries its provenance (org, orgFrom) in memory for that purpose only. Returns the story as it may be
+// shown now, or null: excluded, no longer allowed a headline, or (for a policy-required source) no usable provenance or no policy. The excerpt goes
+// when the item's own rights no longer allow it. Nothing is ever added back: the result only removes.
+export function decideTransient(x, source, regSource, policy, now) {
+  if (!needsItemPolicy(source)) { if (x.org === undefined && x.orgFrom === undefined) return x; const { org, orgFrom, ...rest } = x; return rest; }
+  if (!policy || !policy.sources.has(source.id) || !hasProvenance(x)) return null;
+  const d = decideItem({ source: regSource, org: x.org, orgFrom: x.orgFrom, policy, now });
+  if (d.decision !== 'allow' || d.rights.fetch !== 'confirmed' || d.rights.headline !== 'confirmed') return null;
+  return d.rights.excerpt === 'confirmed' ? x : { ...x, excerpt: null };
+}

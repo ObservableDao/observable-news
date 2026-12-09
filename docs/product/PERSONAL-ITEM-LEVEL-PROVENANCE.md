@@ -37,3 +37,11 @@ A mutation check (the item decision disabled) fails nine of the ten.
 ## Not changed
 
 Public pipeline and gates; the Public organisation-based publisher cap (a separate future correction); P5C (reading-only hand-over and any analysis of reading-only items); which sources are enabled; the real home; any request.
+
+## Reading-only stories (added after the 9 December 20:58 review)
+
+**Defect reproduced (fictional data, unchanged code).** The interface re-decided reading-only stories at every request (`reassessTransient` in `src/personal/app/server.mjs`) from **source-level** permissions only. A policy-required reading-only source that permits organisations A and B stays readable when the policy is changed to exclude A (B still allows it), so A's stories already held in memory stayed on Reading now and opened through `/go/`. An item-level narrowing of the excerpt was likewise not applied, and a run's hand-over adopted after a policy change brought withdrawn stories back. Tests P5B-11, P5B-12 and P5B-13 failed on the unchanged code at exactly those assertions.
+
+**Correction, with no new persistence.** A reading-only story of a policy-required source is decided item by item when the run produces it, and carries its provenance (`org`, `orgFrom`) **in memory only**, in the same one-shot hand-over (never written to the store, run record, health, snapshot, search index or log). `decideTransient` (`src/personal/item-level.mjs`) decides it again against the current policy on every request: excluded, no headline right, no policy or no provenance means it is gone; no excerpt right means no excerpt. The Public A4 `decideItem` is reused unchanged. A stale hand-over is therefore decided against the policy as it is when it is shown, not as it was when the run happened.
+
+**Group references.** When a narrowed item leaves a group and the group falls below two members, the group is dissolved and the remaining member no longer refers to it (P5B-14; it previously kept the dissolved group's id). Removal of an item already cleared index, news-state, snapshot and group references; derived fields (category, analysis, fingerprint) follow the narrowed rights.

@@ -14,7 +14,9 @@ import { buildGeneration, retireGenerations, currentGeneration, generationDir, r
 import { decisionDigest } from './decision.mjs';
 import { readShellTemplate, readShellAsset, verifyStoredShell, MAIN_MARK } from './shell.mjs';
 import { FIRST_RUN_JS } from './patches.mjs';
-import { opts } from './register.mjs';
+import { opts, derivedSource } from './register.mjs';
+import { NO_ITEM_POLICY } from '../../ingest/item-policy.mjs';
+import { decideTransient } from '../item-level.mjs';
 import { capabilities, featureStatus, viewItem } from '../permissions.mjs';
 import { bookmark, deleteSource, hostOk } from '../retention.mjs';
 import { topicsOf, cleanPreferences, setLevel, emptyPreferences, levelOf, LEVELS } from '../preferences.mjs';
@@ -56,12 +58,16 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     session.transient = []; session.sweptKey = null;
   }
   // The transient items are re-decided against what is permitted now: reading, subscription, excerpt scope and limit, link hosts.
-  function reassessTransient(S, user, O) {
+  // A policy-required source's stories are then decided again item by item against the CURRENT item policy, from the provenance each holds in memory:
+  // an excluded organisation's story goes at once even though the source stays readable, a narrowed one loses its excerpt, and one with no provenance goes.
+  function reassessTransient(S, user, O, cfg) {
+    const policy = cfg.itemPolicy || NO_ITEM_POLICY, t = now();
     session.transient = session.transient.flatMap(x => {
       const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true) return [];
       const v = viewItem({ id: x.id, title: x.title, summary: x.excerpt || '', url: x.url, publishedAt: x.publishedAt }, s, O);
       if (!v.headline || !v.url || v.retainable || !hostOk(s, v.url)) return [];
-      return [{ ...x, title: v.headline, excerpt: v.excerpt, url: v.url }];
+      const d = decideTransient({ ...x, title: v.headline, excerpt: v.excerpt, url: v.url }, s, derivedSource(s, O), policy, t);
+      return d ? [d] : [];
     });
   }
   let cache = null;
@@ -76,7 +82,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       if (session.sweptKey !== dd) { reconcileStore(ctx, t); session.sweptKey = dd; }
     } catch (e) { failClosed(e.code || 'store'); cache = null; return { ok: false, error: e.code || 'store-unusable' }; }
     session.failedClosed = false;
-    reassessTransient(S, user, O);
+    reassessTransient(S, user, O, cfg);
     let cur = currentGeneration(ctx);
     // What may be shown decides whether the live site is withdrawn. A change of topic levels does not: it changes order and prominence only, so the
     // site (still permitted, and made under the same permissions) stays up while the new one is built; a generation with no recorded basis is withdrawn.

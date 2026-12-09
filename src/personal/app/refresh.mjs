@@ -10,7 +10,7 @@ import { admit, sweep, guardPersist } from '../retention.mjs';
 import { viewItem, featureStatus } from '../permissions.mjs';
 import { derivedRegister, derivedSource, opts } from './register.mjs';
 import { needsItemPolicy } from '../item-restrictions.mjs';
-import { decideStored, hasProvenance, narrowStored } from '../item-level.mjs';
+import { decideStored, decideTransient, hasProvenance, narrowStored } from '../item-level.mjs';
 import { decisionDigest } from './decision.mjs';
 import { atomicWrite, loadConfig, loadStore, loadUser, loadHealth, readJson, rel, withLock } from './home.mjs';
 import { FETCH_STATE_FILE, emptyFetchState } from './fetch-state.mjs';
@@ -54,7 +54,10 @@ export function sweepItemLevel(store, cfg, O, now = Date.now()) {
     store.groups = store.groups.map(g => ({ ...g, members: g.members.filter(m => !gone.has(m)) })).filter(g => { const ok = g.members.length >= 2; if (!ok) for (const m of g.members) if (byItem.has(m)) byItem.get(m).group = null; return ok; });
   }
   // A narrowed item that lost its fingerprint or group data leaves its group too.
-  for (const i of keep) if (i.group === null && store.groups.some(g => g.members.includes(i.id))) store.groups = store.groups.map(g => ({ ...g, members: g.members.filter(m => m !== i.id) })).filter(g => g.members.length >= 2);
+  for (const i of keep) if (i.group === null && store.groups.some(g => g.members.includes(i.id))) store.groups = store.groups.map(g => ({ ...g, members: g.members.filter(m => m !== i.id) }));
+  // A group left with fewer than two members is dissolved, and no remaining item refers to it.
+  const live = new Set(); store.groups = store.groups.filter(g => { const ok = g.members.length >= 2; if (ok) live.add(g.id); return ok; });
+  for (const i of keep) if (i.group && !live.has(i.group)) i.group = null;
   // Bookmarks keep the person's own link, note and tags. The publisher's wording a bookmark holds follows the same item decision, decided from the
   // provenance the bookmark itself carries (the item may be long gone from the store). No usable provenance for a policy-required source: no wording.
   for (const b of store.bookmarks) {
@@ -144,7 +147,12 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
           const dec = needsItemPolicy(s) ? decideItem({ source: derivedSource(s, O), org: it.org ?? null, orgFrom: it.orgFrom ?? null, policy: cfg2.itemPolicy || NO_ITEM_POLICY, now: commitAt }) : null;
           const a = admit(store, item, s, O, dec); if (a.stored) c.stored++;
         }
-        else if (v.headline) { c.transient++; result.transient.push({ id: it.id, source: s.id, title: v.headline, excerpt: v.excerpt, url: v.url, publishedAt: it.publishedAt }); }
+        else if (v.headline) {
+          // A reading-only story is decided item by item too, and carries its provenance IN MEMORY ONLY (never written), so the interface can decide it again.
+          const t = { id: it.id, source: s.id, title: v.headline, excerpt: v.excerpt, url: v.url, publishedAt: it.publishedAt };
+          const ok = needsItemPolicy(s) ? decideTransient({ ...t, org: it.org ?? null, orgFrom: it.orgFrom ?? null }, s, derivedSource(s, O), cfg2.itemPolicy || NO_ITEM_POLICY, commitAt) : t;
+          if (ok) { c.transient++; result.transient.push(ok); }
+        }
       }
       for (const id of canFetch) {
         const meta = r.state.sources[id] || {};

@@ -185,3 +185,56 @@ test('P5B-10 the running application follows a policy change at once: the site i
     assert.ok(!everything(ctx).includes(ALPHA), 'the withdrawn wording is nowhere in the home');
   } finally { await s.close(); }
 });
+
+// ---- reading-only (transient) stories of a policy-required source: held in memory only, and re-decided item by item against the CURRENT policy ----
+function readingOnlyCtx(policy = policyOf([profile('alpha', ['Alpha Agency']), profile('delta', ['Delta Unit'])])) {
+  const ctx = newCtx({ policy }), cfg = readJson(ctx, rel.config, null), s = cfg.sources.find(x => x.id === KEEP);
+  s.permissions.store = { ...s.permissions.store, withdrawnAt: '2026-12-01' };   // reading is permitted, keeping is not: every story is transient
+  atomicWrite(ctx, rel.config, cfg); return ctx;
+}
+const ALPHA_EXC = 'fictional summary for alpha treasury borrowing summary';
+test('P5B-11 a transient story whose organisation becomes excluded is no longer available on any later request, while the source stays readable for the others', async () => {
+  const ctx = readingOnlyCtx(), s = await startServer(ctx, { transport: transport(), now: () => NOW, runner: fakeRunner(), autoStart: false, log: () => {} });
+  try {
+    const r = await s.refresh(); assert.equal(r.sources[KEEP].status, 'ok'); assert.equal(keep(ctx).length, 0, 'nothing is kept: the source is reading-only');
+    const live = await get(s, '/live/'); assert.ok(live.text.includes(ALPHA) && live.text.includes(DELTA), 'both permitted organisations are shown for reading');
+    assert.ok(!/beta withheld|gamma unmatched|no organisation notice/.test(live.text), 'excluded, unknown and missing organisations are not shown');
+    const alphaHref = live.text.match(/href="(\/go\/[^"]+)"[^>]*>Sample: alpha/)[1];
+    setPolicy(ctx, policyOf([profile('alpha', ['Alpha Agency'], { action: 'exclude', reason: 'fictional: now withheld', rights: undefined }), profile('delta', ['Delta Unit'])]));
+    const after = await get(s, '/live/'); assert.ok(!after.text.includes(ALPHA), 'the excluded organisation\'s story is gone from Reading now'); assert.ok(after.text.includes(DELTA), 'the other organisation stays: the source is still readable');
+    assert.equal((await get(s, alphaHref)).status, 404, 'and it cannot be opened through the application');
+  } finally { await s.close(); }
+});
+
+test('P5B-12 a transient story whose organisation keeps its headline but loses the excerpt is shown with the headline only', async () => {
+  const ctx = readingOnlyCtx(), s = await startServer(ctx, { transport: transport(), now: () => NOW, runner: fakeRunner(), autoStart: false, log: () => {} });
+  try {
+    await s.refresh(); assert.ok((await get(s, '/live/')).text.includes(ALPHA_EXC), 'sanity: the excerpt is shown while the organisation allows it');
+    setPolicy(ctx, policyOf([profile('alpha', ['Alpha Agency'], { rights: { fetch: 'confirmed', headline: 'confirmed' } }), profile('delta', ['Delta Unit'])]));
+    const t = (await get(s, '/live/')).text; assert.ok(t.includes(ALPHA), 'the headline stays'); assert.ok(!t.includes(ALPHA_EXC), 'the excerpt goes');
+  } finally { await s.close(); }
+});
+
+test('P5B-13 a run\'s hand-over adopted after the policy changed cannot restore withdrawn stories, and a hand-over without provenance fails closed', async () => {
+  const ctx = readingOnlyCtx(), r = await refresh(ctx, { transport: transport(), now: NOW });
+  const items = r.transient; assert.ok(items.some(x => x.title === ALPHA), 'the run produced the story while it was allowed');
+  setPolicy(ctx, policyOf([profile('alpha', ['Alpha Agency'], { action: 'exclude', reason: 'fictional: withheld before adoption', rights: undefined }), profile('delta', ['Delta Unit'])]));
+  const s = await startServer(ctx, { transport: transport(), now: () => NOW, runner: fakeRunner(), autoStart: false, log: () => {} });
+  try {
+    s.adoptTransient([KEEP], items);
+    const t = (await get(s, '/live/')).text; assert.ok(!t.includes(ALPHA), 'the stale hand-over does not bring the withdrawn story back'); assert.ok(t.includes(DELTA));
+    s.adoptTransient([KEEP], items.map(({ org, orgFrom, ...rest }) => rest));
+    assert.ok(!(await get(s, '/live/')).text.includes(DELTA), 'a policy-required source\'s story with no provenance cannot be decided and is not shown');
+  } finally { await s.close(); }
+});
+
+test('P5B-14 a member left alone when a narrowed item leaves its group no longer refers to that group', () => {
+  const ctx = newCtx(), cfg = loadConfig(ctx), O = regOpts(cfg, DAY);
+  setPolicy(ctx, policyOf([profile('alpha', ['Alpha Agency'], { rights: { fetch: 'confirmed', headline: 'confirmed' } })]));
+  const cfg2 = loadConfig(ctx);
+  const store = { items: [{ id: 'a1', source: KEEP, headline: ALPHA, url: 'https://sample-local-keeper.example/i1', org: ['alpha agency'], orgFrom: 'author', excerpt: null, fingerprint: 'f', group: 'g1', category: null, derived: null },
+    { id: 'x1', source: 'sample-excerpt-friendly', headline: 'Sample: other', url: 'https://sample-excerpt-friendly.example/x1', excerpt: null, fingerprint: 'f', group: 'g1' }],
+    searchIndex: [], snapshots: [], newsState: { itemIds: [] }, bookmarks: [], groups: [{ id: 'g1', members: ['a1', 'x1'] }] };
+  const rep = sweepItemLevel(store, cfg2, regOpts(cfg2, DAY), NOW); assert.equal(rep.narrowed, 1); void cfg; void O;
+  assert.deepEqual(store.groups, [], 'the group of one is gone'); assert.deepEqual(store.items.map(i => [i.id, i.group]), [['a1', null], ['x1', null]], 'no item refers to it');
+});
