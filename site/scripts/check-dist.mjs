@@ -37,6 +37,12 @@ const NOT_TODAY = /today[’']s (?:reporting|coverage|headlines|news on)|In the 
 const MAX_FILES = 15000, MAX_HTML = 500_000, MAX_HTML_GZ = 80_000, MAX_JS = 40_000, MAX_CSS = 60_000;
 const errs = [], warn = [];
 const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+// Pagefind writes its index files gzip-compressed behind a short marker ("pagefind_dcd"); read them either way.
+const MARKER = Buffer.from('pagefind_dcd');
+const unpack = buf => {
+  const body = buf.subarray(0, MARKER.length).equals(MARKER) ? buf.subarray(MARKER.length) : buf;
+  try { return gunzipSync(body); } catch { return body; }
+};
 const files = walk(dir);
 const rel = p => '/' + relative(dir, p).split('\\').join('/');
 const exists = new Set(files.map(rel));
@@ -48,7 +54,7 @@ if (files.length >= MAX_FILES) errs.push(`file count ${files.length} reaches the
 // Canary: text files, plus Pagefind's compressed index.
 for (const f of files) {
   let buf = readFileSync(f);
-  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { try { buf = gunzipSync(buf); } catch { /* not gzip */ } }
+  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { buf = unpack(buf); }
   if (buf.includes(CANARY)) errs.push(`canary found in ${rel(f)}`);
   if (buf.includes(ITEM_CANARY)) errs.push(`item-policy canary found in ${rel(f)}`);
   if (buf.includes(HISTORY_CANARY)) errs.push(`history canary found in ${rel(f)}`);
@@ -72,19 +78,19 @@ if (synthetic) { const W = await import('../../fixtures/site/world.mjs'); credit
 for (const f of files) {
   if (!creditExcluded.length) break;
   let buf = readFileSync(f);
-  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { try { buf = gunzipSync(buf); } catch { /* not gzip */ } }
+  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { buf = unpack(buf); }
   for (const u of creditExcluded) if (buf.includes(u)) errs.push(`an item left out for want of credit appears in ${rel(f)}: ${u}`);
 }
 // The search index never holds attributed text: author names and notices are words that appear only in credit blocks. A control word
 // that must be indexed proves the method can see the index.
 if (CREDIT && CREDIT.items.size) {
-  const texts = files.filter(f => f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)).map(f => { try { return gunzipSync(readFileSync(f)).toString('utf8'); } catch { return ''; } });
+  const texts = files.filter(f => f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)).map(f => unpack(readFileSync(f)).toString('utf8'));
   const forbidden = [...new Set([...CREDIT.items.values()].map(i => i.credit?.by).filter(Boolean))].map(b => b.split(/\s*&\s*/)[0]).concat(Object.values(CREDIT.attribution).flatMap(a => a.notices));
   for (const e of checkIndex(texts, { forbidden, control: 'observatory' })) errs.push(e);
 }
 // The search index: every indexed page says what kind it is, has a title, and holds no interface wording (search-checks.mjs).
 {
-  const frags = files.filter(f => f.includes(`${'/'}pagefind${'/'}fragment${'/'}`)).map(f => { try { return gunzipSync(readFileSync(f)).toString('utf8'); } catch { return ''; } });
+  const frags = files.filter(f => f.includes(`${'/'}pagefind${'/'}fragment${'/'}`)).map(f => unpack(readFileSync(f)).toString('utf8'));
   for (const e of checkSearchFragments(frags)) errs.push(`search index: ${e}`);
 }
 const resolveLink = (from, href) => {

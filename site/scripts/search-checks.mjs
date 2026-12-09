@@ -34,6 +34,6 @@ export function checkSearchFragments(texts, { phrases = INTERFACE_PHRASES } = {}
     if (!f.meta || !f.meta.title) errs.push(`${f.url}: indexed without a title`);
     for (const p of phrases) if (f.content.includes(p)) errs.push(`${f.url}: interface wording in the search text ("${p}")`);
   }
-  if (!seen) errs.push('no search fragments could be read, so the index could not be checked');
+  if (!seen) errs.push(`no search fragments could be read, so the index could not be checked (${texts.length} files; first starts ${JSON.stringify(String(texts[0] || '').slice(0, 48))})`);
   return errs;
 }
