@@ -10,7 +10,11 @@
 //   cached snapshot, news-state file          read-display + store, and only for the items whose source has them
 //   bookmark                                  the URL and the user's own note and tags are the user's, and are kept; the publisher's wording
 //                                             is kept only where read-display + store are effective
+//   item provenance (org, orgFrom)            only for a source whose item restrictions are policy-required, and only the minimum needed to decide
+//                                             the item again (item-level.mjs); missing there means the item cannot be kept
 import { featureStatus, viewItem, retentionDays, excerptLimit, isRealDate, clip, PermissionRefused } from './permissions.mjs';
+import { needsItemPolicy } from './item-restrictions.mjs';
+import { provenanceProblem, provenanceOf, narrowStored, hasProvenance } from './item-level.mjs';
 
 export const RETENTION_RULES = Object.freeze({
   'in-memory-processing': ['read-display'],
@@ -25,7 +29,7 @@ export const RETENTION_RULES = Object.freeze({
   'bookmark-publisher-wording': ['read-display', 'store'],
 });
 const KINDS = Object.freeze(['item', 'snapshot', 'search-index', 'news-state']);
-const FIELDS = ['id', 'source', 'url', 'headline', 'excerpt', 'fingerprint', 'category', 'derived', 'group', 'publishedAt', 'storedAt', 'expiresAt'];
+const FIELDS = ['id', 'source', 'url', 'headline', 'excerpt', 'fingerprint', 'category', 'derived', 'group', 'publishedAt', 'storedAt', 'expiresAt', 'org', 'orgFrom'];
 
 export const emptyStore = () => ({ items: [], searchIndex: [], snapshots: [], newsState: { itemIds: [] }, bookmarks: [], groups: [] });
 const ok = (source, feature, opts) => !!source && featureStatus(source, feature, opts).available;
@@ -47,6 +51,7 @@ export function recordProblems(rec, source, opts) {
   if (!source || source.id !== rec.source) return [...P, 'unknown-or-mismatched-source'];
   if (!ok(source, 'local-retention', opts)) return [...P, 'storage-not-effective'];
   if (!hostOk(source, rec.url)) P.push('link-outside-the-source-scope');
+  const pp = provenanceProblem(rec, source); if (pp) P.push(pp);
   if (rec.excerpt != null) { if (!ok(source, 'show-excerpts', opts)) P.push('excerpt-not-permitted'); else if (rec.excerpt.length > excerptLimit(source)) P.push('excerpt-over-limit'); }
   if ((rec.fingerprint != null || rec.group != null) && !ok(source, 'group', opts)) P.push('group-data-not-permitted');
   if (rec.category != null && !ok(source, 'categorise', opts)) P.push('category-not-permitted');
@@ -82,10 +87,14 @@ export function guardPersist(kind, payload, sourcesById, opts, store = null) {
 }
 
 // Put an item in the store as far as its source's permissions allow. A transient-only source is kept nowhere.
-export function admit(store, item, source, opts) {
+// For a source whose item restrictions are policy-required the caller passes the item's own decision (`decision`, an allowing decideItem result): the
+// item is kept only as far as its narrowed rights allow, and carries the minimum provenance needed to decide it again. Without one, it is not kept.
+export function admit(store, item, source, opts, decision = null) {
   const asOf = need(opts);
   const v = viewItem(item, source, opts);
   if (!v.retainable) return { stored: false, reason: 'transient-only' };
+  const policed = needsItemPolicy(source);
+  if (policed && !(decision && decision.decision === 'allow' && decision.rights && Array.isArray(decision.org) && decision.org.length && decision.orgFrom)) return { stored: false, reason: 'item-decision-required' };
   const prior = store.items.find(i => i.id === item.id);
   const rec = { id: item.id, source: source.id, url: v.url, headline: v.headline, excerpt: v.excerpt, fingerprint: null, category: null, derived: null, group: null,
     publishedAt: item.publishedAt || null, storedAt: prior && isRealDate(prior.storedAt) && prior.storedAt <= asOf ? prior.storedAt : asOf, expiresAt: null };
@@ -94,10 +103,14 @@ export function admit(store, item, source, opts) {
   if (v.groupText && item.fingerprint) rec.fingerprint = item.fingerprint;
   if (v.categoryText && item.category) rec.category = item.category;
   if (v.analysisText && item.derived) rec.derived = item.derived;
+  if (policed) {
+    const n = narrowStored(rec, decision.rights); if (n.drop) return { stored: false, reason: n.drop };
+    Object.assign(rec, n.rec, provenanceOf(decision));
+  }
   guardPersist('item', [rec], { [source.id]: source }, opts);
   store.items = store.items.filter(i => i.id !== rec.id).concat(rec);
   store.searchIndex = store.searchIndex.filter(i => i.id !== rec.id).concat({ id: rec.id, source: rec.source, terms: (rec.headline || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean) });
-  return { stored: true, kept: Object.entries(rec).filter(([k, x]) => x !== null && !['id', 'source', 'publishedAt', 'storedAt', 'expiresAt'].includes(k)).map(([k]) => k) };
+  return { stored: true, kept: Object.entries(rec).filter(([k, x]) => x !== null && !['id', 'source', 'publishedAt', 'storedAt', 'expiresAt', 'org', 'orgFrom'].includes(k)).map(([k]) => k) };
 }
 
 export function writeSnapshot(store, sourcesById, opts, at) {
@@ -127,8 +140,10 @@ export function bookmark(store, item, sourcesById, { note = '', tags = [], claim
   let host; try { host = new URL(item.url).hostname; } catch { throw new PermissionRefused('bookmark-url-invalid'); }
   const hosts = source.scope && source.scope.linkHosts;
   if (hosts && !hosts.includes(host)) throw new PermissionRefused('bookmark-url-outside-the-source', host);
-  const keep = ok(source, 'local-retention', opts) && ok(source, 'read-headlines', opts);
+  // For a policy-required source the bookmark's wording follows the item's own decision, so it carries the same minimum provenance; without it the wording is not kept (the link and the note are the person's).
+  const policed = needsItemPolicy(source), keep = ok(source, 'local-retention', opts) && ok(source, 'read-headlines', opts) && (!policed || hasProvenance(item));
   const b = { itemId: item.id || null, groupId, url: item.url, source: source.id, note, tags, headline: keep ? item.title : null, wordingExpiresAt: keep ? addDays(asOf, retentionDays(source)) : null };
+  if (policed && keep) { b.org = [...item.org]; b.orgFrom = item.orgFrom; }
   store.bookmarks = store.bookmarks.filter(x => x.url !== b.url).concat(b); return b;
 }
 
