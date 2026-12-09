@@ -44,11 +44,44 @@ Raw output: the A to D results and the E, F and G results were captured from the
 ## Not changed, noted for the reviewer
 
 - The explanation wording "Selected each morning, the same for every reader" in the shared menu is a Public-site matter; see pull request 49.
-- `server.mjs` dereferences `currentGeneration(ctx).id` in the build-failure message when there is no generation; this turns a build failure into an unhandled rejection. Outside P5A, left as is.
 - The browser scenario for the confirmation, and any change to the Subscriptions page fingerprints, can only be shown by CI (the browsers are not available in the working environment).
+- The redirect-limit concern (B2: an extra request when the limit is zero) was **not reproduced** and is kept as a test only. It is distinct from the confirmed defects above.
 
-## Decisions for the reviewer
+## Second review (9 December 2026): what was found, corrected and left for P5B
 
-1. Whether a held redirect should ever be releasable from the interface, or only by a person editing the home (today: `clearHold`, not exposed).
-2. Whether the confirmation should require a second step for "delete all" beyond the explanation (today: one confirm button, labelled with the scope).
-3. Merge approval for this pull request, once the CI evidence below is reported.
+The second review accepted the first corrections in principle and asked for six further items. Test numbers are P5A-64 to P5A-83 in `test/p5a-offline.test.mjs`.
+
+| Item | What was established | Result |
+|---|---|---|
+| A. Several feeds of one organisation | The proposed EASA configuration listed two feed addresses under one source id. The shared pipeline fetches only a source's first feed, and the plan validator refuses a repeated source id, so the second feed could never be collected. | Each feed is its own source with the same `ownerGroup` (one publisher in every count), its own interval, attribution and deduplication. A configuration listing two addresses under one source is refused (`one-feed-per-source`). Demonstrated offline: two fictional feeds of one origin, one robots read, each feed once (P5A-64, 66). |
+| B. Item-level restrictions | Personal passed `NO_ITEM_POLICY` to the shared pipeline, so only source-level rights applied. A licence that excludes some material cannot grant every item. | Fail closed. See "Item-level restrictions" below. |
+| C. Reading-only delivery | The real entry returned counts only, so reading-only stories could not reach the interface. | A contract, below. Real server path still inactive. |
+| D. Build failure | `currentGeneration(ctx)` is null before a first build; the failure message dereferenced it, so a failed first build was an unhandled rejection. | Fixed. A failed first build or rebuild leaves a working interface that says what happened and retries; a withdrawn permission still retires the site while builds fail (P5A-70, 71). |
+| E. Boundaries | See below. | Corrected where reproduced; guarantees stated exactly. |
+| F. Product decisions | Recorded below. | No code change. |
+
+**A. Project policy and the origin batch.** The approved project floors are enforced at the real entry, before any request (`project-policy.mjs`): at least 60 minutes between requests to one feed, one collection batch per origin per 60 minutes (the reviewed feeds of one origin may all be collected within that batch), at least 2 seconds between outbound requests, at most 14 days' retention and 240-character excerpts, no publisher imagery, no article bodies, no external AI. The origin batch time and the last request time are kept in `state/fetch-state.json`, so the limits hold across separate runs and restarts and are not an in-memory delay (P5A-65). A plan below any floor is refused (P5A-67). A stricter publisher requirement always prevails over a floor.
+
+**B. Item-level restrictions.** Findings: Public already has a fail-closed per-item mechanism (A4: `src/ingest/item-policy.mjs`, organisation read from one declared field, exact match, unknown excluded before anything is stored, a profile can only narrow). Personal did not use it. Now:
+- Every source in a live configuration declares `scope.itemRestrictions = { mode, basis }`. An undeclared source is refused, because unknown restrictions fail closed (P5A-76). `none-declared` records that the reviewer established that the permission applies to every item in the reviewed feed; `policy-required` says some items may be restricted.
+- A `policy-required` source is unusable (every purpose not effective, reason `item-level-policy-required`) unless the home holds an item policy for it (`config/item-policy.json`, the A4 format), no profile of it has lapsed, and at least one profile allows (P5A-73, 74). A policy file that is not understood makes the whole configuration unusable (P5A-75).
+- With a policy, each item is decided before anything is stored, shown or counted: an item whose organisation is missing, unmatched, excluded, or only partly approved is dropped, and only a count by reason survives, in the run result and the run record (P5A-72).
+- A changed policy changes the decision digest, so work done under the old policy is superseded.
+
+What this does **not** establish, and is a P5B requirement to resolve before P5C: whether a given publisher's feed carries any field that identifies restricted items. For EASA and RUSI nothing in the archived terms has been shown to put such a field in the feed, so each of them needs one of two recorded findings before activation: (1) `none-declared`, with the reviewer's basis (for example that the permitted use is limited to headline, link and attribution of the publisher's own feed items, and no image or body is ever retrieved), or (2) `policy-required`, with an organisation field observed in the real feed (a separate, approved inspection). Neither is decided here.
+
+**C. Contract for reading-only delivery (P5C, not started).** A reading-only source (read-display and transient, no store) has its stories fetched, shown and then gone. `runApprovedRefresh` now returns the content-free result (counts, statuses, excluded counts, the run record) together with `takeTransient()`: a function that hands the stories over exactly once. Being a function, serialising or logging the result cannot carry wording; a second call returns nothing (P5A-77). The interface keeps them in memory only (`adoptTransient`, `transient-handoff.mjs`), re-decides them at every request against the current permissions, replaces a source's earlier stories on a new hand-over, drops them at withdrawal, and loses them at a restart (P5A-78). They are in no file of the home after a rebuild, not in the state endpoint, not in any log line, and no script in `src/personal` uses browser storage (P5A-78, 79). Nothing in the server or the command line reaches the real run (P5A-79); `adoptTransient` on the server handle is inert until P5C is approved.
+
+**E. Boundaries.**
+- *Retry-After.* Reproduced: a valid value of more than 308 digits became the 15-minute default, a 23-digit value threw `RangeError` inside the transport, and an HTTP date beyond year 275760 became the default. A well-formed value too large to represent is now held for manual review until the latest representable time; it is never given a shorter wait and cannot raise an exception (P5A-80).
+- *Expiry between collection and commit.* The commit is decided as of the time it happens, not the run's start date. If the date moved on and anything that decides what may be kept differs, nothing is written and the run reports `superseded`; otherwise it commits under the later date, so a retention end is applied (P5A-81).
+- *Validators.* When retained copies expire or are deleted while a conditional request is in flight, the validators are dropped at the commit and the next request is unconditional (P5A-82).
+- *Shell integrity.* Full verification (every file's hash, the structural rules, the search for held content) is cached under a signature of file sizes, modification times and held content. Reproduced: the page template was trusted from the cache, so a same-size change that kept its modification time was not noticed. The template is now re-hashed at every use; assets were already re-read and re-hashed when served. The manifest is a guard against damage, stale files and held wording; it is not a defence against someone who can already write to the home folder (P5A-83).
+- Not changed: no wider hardening research was undertaken.
+
+## Decisions recorded
+
+1. One confirmation is sufficient for deleting a source's retained stories or all retained stories. No second confirmation or typed phrase is added.
+2. A held redirect stays subject to manual review. A future interface may show the reason and review status but must not clear the hold itself or authorise a new endpoint (`clearHold` is not exposed).
+3. Version `0.5.0` remains accepted as a development version.
+4. Merge approval for this pull request is for the reviewer, once the CI evidence is reported.
