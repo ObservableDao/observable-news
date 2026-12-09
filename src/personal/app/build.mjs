@@ -22,6 +22,7 @@ import { applyPatches } from './patches.mjs';
 import { captureShell } from './shell.mjs';
 import { topicsOf, cleanPreferences } from '../preferences.mjs';
 import { personalSelector } from '../briefing.mjs';
+import { sectionMap, sectionBasisMap } from './category.mjs';
 
 // What a generation was made under (see decision.mjs). Kept under the old name for callers that import it.
 export const capsDigest = decisionDigest;
@@ -35,6 +36,7 @@ export function validUntil(cfg, store, asOf) {
 }
 
 const taxonomyPath = ctx => join(ctx.repoRoot, 'config/taxonomy.json');
+export const readTaxonomy = ctx => JSON.parse(readFileSync(taxonomyPath(ctx), 'utf8'));
 const libraryPath = ctx => join(ctx.repoRoot, 'fixtures/site/library.json');
 
 // The Personal snapshot from what is retained now. Items are re-collected through the shared pipeline, so grouping is recomputed from permitted
@@ -71,7 +73,9 @@ export async function personalSnapshot(ctx, { now = Date.now() } = {}) {
   const problems = validateSnapshot(snap);
   if (problems.length) throw new Error(`personal snapshot rejected: ${problems.slice(0, 3).join('; ')}`);
   const groupOf = {}, leadOf = {}; for (const g of snap.groups || []) { leadOf[g.id] = g.lead; for (const id of g.items || []) groupOf[id] = g.id; }
-  return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), basis: decisionDigest(cfg, user, asOf, { withPreferences: false }), validUntil: validUntil(cfg, store, asOf), itemCount: built.size, maps: { groupOf, leadOf } };
+  // The section each story and group has on these pages (for the labels on Saved, Reading history and Reading now); see category.mjs.
+  const byId = Object.fromEntries(cfg.sources.map(s => [s.id, s])), sectionOf = sectionMap(snap, byId), sectionBasis = sectionBasisMap(snap, byId);
+  return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), basis: decisionDigest(cfg, user, asOf, { withPreferences: false }), validUntil: validUntil(cfg, store, asOf), itemCount: built.size, maps: { groupOf, leadOf, sectionOf, sectionBasis } };
 }
 
 // How to run npm WITHOUT a shell. On Windows npm is a .cmd file, which current Node refuses to start without `shell: true`, and `shell: true` joins the

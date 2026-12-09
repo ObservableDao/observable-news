@@ -10,7 +10,8 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel, pathIn, withLock } from './home.mjs';
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
 import { adoptTransient } from './transient-handoff.mjs';
-import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, realRunner } from './build.mjs';
+import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, readTaxonomy, realRunner } from './build.mjs';
+import { categoryFor, kickerHtml, sectionIndex } from './category.mjs';
 import { decisionDigest } from './decision.mjs';
 import { readShellTemplate, readShellAsset, verifyStoredShell, MAIN_MARK } from './shell.mjs';
 import { FIRST_RUN_JS } from './patches.mjs';
@@ -50,6 +51,9 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   const byId = cfg => Object.fromEntries(cfg.sources.map(s => [s.id, s]));
   let topicList = null;   // P4: the reviewed topic list, read once from the taxonomy file
   const topics = () => topicList || (topicList = topicsOf(JSON.parse(readFileSync(join(ctx.repoRoot, 'config/taxonomy.json'), 'utf8'))));
+  // The category label beside a story (category.mjs): what the live build assigned, else the source's reviewed section, else nothing.
+  let taxCache = null;
+  const labels = st => { const taxonomy = taxCache || (taxCache = readTaxonomy(ctx)), maps = st.generation ? readMaps(ctx, st.generation.id) : null, index = sectionIndex(taxonomy); return (sourceId, ...keys) => categoryFor({ keys: keys.flatMap(k => [k, maps && maps.groupOf && maps.groupOf[k]]), source: st.S[sourceId], maps, taxonomy, index, categorise: !!st.S[sourceId] && featureStatus(st.S[sourceId], 'categorise', st.O).available }); };
   const logSafe = m => log(String(m).slice(0, 200));   // generic messages only: never publisher wording
 
   // ---- permissions, re-checked on every request ----
@@ -160,11 +164,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   }
 
   function savedMeta(st) {
-    const store = loadStore(ctx), maps = st.generation ? readMaps(ctx, st.generation.id) : null, out = {};
+    const store = loadStore(ctx), maps = st.generation ? readMaps(ctx, st.generation.id) : null, out = {}, catOf = labels(st);
     for (const b of store.bookmarks) {
       const key = (maps && b.itemId && maps.groupOf && maps.groupOf[b.itemId]) || b.itemId || b.groupId; if (!key) continue;
       let host = ''; try { host = new URL(b.url).hostname; } catch { /* keep blank */ }
-      out[key] = { title: b.headline || `Saved link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
+      const c = catOf(b.source, b.itemId, b.groupId);
+      out[key] = { title: b.headline || `Saved link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: c ? c.name : '', tok: c ? c.token : '', cb: c ? c.basis : '', src: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
     }
     return out;
   }
@@ -205,18 +210,20 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     const { cfg, user, O, S } = st; const store = loadStore(ctx), health = loadHealth(ctx);
     const status = `<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
     if (path === '/live/') {
-      const rows = session.transient.map(x => `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${esc(S[x.source].name)} · reading only · ${when(x.publishedAt)}</span><a class="hl hD" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${x.excerpt ? `<span class="body-s">${esc(x.excerpt)}</span>` : ''}</div><button type="button" class="toggle" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key: x.id }))}">Save link</button></li>`);
+      const catOf = labels(st);
+      const rows = session.transient.map(x => `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(x.source, x.id), esc(S[x.source].name), 'reading only', when(x.publishedAt))}</span><a class="hl hD" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${x.excerpt ? `<span class="body-s">${esc(x.excerpt)}</span>` : ''}</div><button type="button" class="toggle" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key: x.id }))}">Save link</button></li>`);
       const waits = Object.entries(session.refreshInfo).filter(([, v]) => v.status === 'skipped' && v.nextAllowedAt).map(([id, v]) => `${esc((S[id] || {}).name || id)}: not before ${when(v.nextAllowedAt)}`);
       return shell(st, 'Reading now', `${status}<p class="body-s">These stories come from sources you may read here but not keep. They live in memory only and are gone when this program stops or the permission changes.</p>${rows.length ? `<ul class="stack gap16">${rows.join('')}</ul>` : `<p class="body-s">Nothing to read right now. Use Refresh to fetch the sources.${waits.length ? ` Each source has a minimum retrieval interval (${waits.join('; ')}).` : ''}</p>`}`);
     }
     if (path === '/saved/') {
       // The one Saved list: the server-side bookmark store, nothing from the browser. A bookmark keeps the link and the person's own note; the
       // publisher's wording appears only while it may be kept, and the entry stays usable (link, note, removal) when it has expired.
+      const catOf = labels(st);
       const rows = store.bookmarks.slice().reverse().map(b => {
         const key = b.itemId || b.groupId; if (!key) return '';
         let host = ''; try { host = new URL(b.url).hostname; } catch { /* blank */ }
         const src = (S[b.source] || {}).name || b.source, title = b.headline || `Saved link (${host})`;
-        return `<li class="saved-row" data-saved-entry="${esc(key)}"><div class="stack gap2"><span class="kk-s c-ink3">${esc(src)}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : '<span class="meta-s">The publisher\'s wording is no longer kept here. The link and your note are.</span>'}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}">Remove</button></li>`;
+        return `<li class="saved-row" data-saved-entry="${esc(key)}"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(b.source, b.itemId, b.groupId), esc(src))}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : '<span class="meta-s">The publisher\'s wording is no longer kept here. The link and your note are.</span>'}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}">Remove</button></li>`;
       }).filter(Boolean);
       const SAVED_EXPLAIN = '<p class="body-s" data-explain="saved">A saved story is a link you chose to keep, with any note you wrote. It stays until you remove it. The publisher\'s wording on it stays only while its source\'s rules allow, and the entry keeps working without it. This is separate from the stories Observable Personal keeps by itself for the news pages, which are removed when their keeping time ends.</p>';
       return shell(st, 'Saved stories', rows.length
@@ -224,8 +231,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         : '<p class="body-s" data-saved-empty>Nothing saved yet. Use the bookmark on any story to keep its link here.</p>' + SAVED_EXPLAIN + '<p class="body-s"><a class="hl" href="/">Back to the front page</a></p>');
     }
     if (path === '/history/') {
-      const byItem = new Map(store.items.map(i => [i.id, i]));
-      const rows = user.history.slice().reverse().map(h => { const it = byItem.get(h.id); return `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${esc(S[h.source] ? S[h.source].name : h.source)} · ${when(h.at)}</span><span class="hl hD">${esc(it ? it.headline : 'Story no longer kept')}</span></div></li>`; });
+      const byItem = new Map(store.items.map(i => [i.id, i])), catOf = labels(st);
+      const rows = user.history.slice().reverse().map(h => { const it = byItem.get(h.id); return `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(S[h.source] ? catOf(h.source, h.id) : null, esc(S[h.source] ? S[h.source].name : h.source), when(h.at))}</span><span class="hl hD">${esc(it ? it.headline : 'Story no longer kept')}</span></div></li>`; });
       return shell(st, 'Reading history', `<p class="body-s">Only the story's identity and the time are recorded here, never the publisher's wording.</p>${rows.length ? `<p><button type="button" class="toggle" data-api="/api/history/clear" data-body="{}">Clear reading history</button></p><ul class="stack gap16">${rows.join('')}</ul>` : '<p class="body-s">Nothing read yet. Opening a story from Observable Personal records it here.</p>'}`);
     }
     if (path === '/preferences/') {

@@ -149,6 +149,12 @@ await check('Search finds the lead story', async () => {
   const { ctx, page } = await open('/search/?q=observatory', 'desktop', 'light');
   await page.waitForFunction(() => /result/.test(document.querySelector('[data-search-status]').textContent), null, { timeout: 8000 });
   assert(await page.locator('[data-search-results] li').count() > 0, 'no results');
+  // Every result says what it is, and its snippet does not simply repeat its headline.
+  const rows = await page.locator('[data-search-results] li').evaluateAll(els => els.map(li => ({ kicker: (li.querySelector('.kk-s') || {}).textContent || '', title: li.querySelector('a').textContent.trim(), snippet: (li.querySelector('p') || {}).textContent || '' })));
+  for (const r of rows) {
+    assert(/\b(Story|Section|Briefing|Library|History)/.test(r.kicker), `a result for "${r.title}" does not say what kind of page it is (kicker "${r.kicker}")`);
+    assert(!r.snippet.toLowerCase().includes(r.title.toLowerCase()), `the snippet for "${r.title}" repeats its headline`);
+  }
   await ctx.close();
 });
 await check('Pages work without JavaScript', async () => {
