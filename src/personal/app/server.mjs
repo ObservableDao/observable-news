@@ -252,7 +252,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   // The item behind an id: a kept item, a reading-only item in memory, or a bookmark (whose wording may have expired but whose URL is the person's).
   function itemFor(id, st) {
     const rec = loadStore(ctx).items.find(i => i.id === id);
-    if (rec) return { id: rec.id, title: rec.headline, url: rec.url, source: rec.source };
+    if (rec) return { id: rec.id, title: rec.headline, url: rec.url, source: rec.source, ...(rec.org !== undefined ? { org: rec.org, orgFrom: rec.orgFrom } : {}) };   // provenance only for a source that needs it: a bookmark of its story carries the same minimum
     const t = session.transient.find(x => x.id === id); if (t) return { id: t.id, title: null, url: t.url, source: t.source };
     const b = loadStore(ctx).bookmarks.find(x => x.itemId === id || x.groupId === id); if (b) return { id: b.itemId || id, title: null, url: b.url, source: b.source };
     return null;

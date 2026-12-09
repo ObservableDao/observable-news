@@ -3,12 +3,14 @@
 // written anywhere. A source that fails leaves the store as it was; nothing is restored from an earlier run. Permission changes are applied
 // first (sweep), so a withdrawn or expired item cannot survive a refresh, and a failed refresh cannot bring one back.
 import { collect, emptyState } from '../../ingest/collect.mjs';
-import { NO_ITEM_POLICY } from '../../ingest/item-policy.mjs';
+import { NO_ITEM_POLICY, decideItem } from '../../ingest/item-policy.mjs';
 import { loadSignals } from '../../ingest/revisions.mjs';
 import { NO_HOLDS } from '../../sources/holds.mjs';
 import { admit, sweep, guardPersist } from '../retention.mjs';
 import { viewItem, featureStatus } from '../permissions.mjs';
-import { derivedRegister, opts } from './register.mjs';
+import { derivedRegister, derivedSource, opts } from './register.mjs';
+import { needsItemPolicy } from '../item-restrictions.mjs';
+import { decideStored, hasProvenance, narrowStored } from '../item-level.mjs';
 import { decisionDigest } from './decision.mjs';
 import { atomicWrite, loadConfig, loadStore, loadUser, loadHealth, readJson, rel, withLock } from './home.mjs';
 import { FETCH_STATE_FILE, emptyFetchState } from './fetch-state.mjs';
@@ -25,6 +27,45 @@ export function persistStore(ctx, store, cfg, O) {
   guardPersist('news-state', { itemIds: store.items.map(i => i.id) }, S, O, store);
   store.snapshots = [];   // generations are tracked by build/current.json; the store keeps no snapshot history
   atomicWrite(ctx, rel.store, store);
+}
+
+// Item-level restrictions, applied to what is already kept. A source whose item restrictions are policy-required keeps an item only as far as the item's
+// OWN decision allows (its organisation, matched against the CURRENT policy): the decision is made again here, on every sweep, from the minimum provenance
+// the record carries. An item that is no longer allowed is removed with everything derived from it (index entries, news-state and snapshot references,
+// group membership, and the wording a bookmark holds for it); one allowed less than before loses exactly what it no longer allows. A record with no usable
+// provenance cannot be decided and is removed. This runs with every permission sweep (a refresh, a build, a change of the configuration or of the item
+// policy), so a withdrawal takes effect at once and the retention period is never a grace period. Returns counts only.
+export function sweepItemLevel(store, cfg, O, now = Date.now()) {
+  const S = byId(cfg), policy = cfg.itemPolicy || NO_ITEM_POLICY, rep = { removed: 0, narrowed: 0, strippedBookmarkWording: 0, byReason: {} };
+  const gone = new Set(), keep = [], count = r => { rep.byReason[r] = (rep.byReason[r] || 0) + 1; };
+  for (const i of store.items) {
+    const s = S[i.source]; if (!s) { keep.push(i); continue; }   // the permission sweep owns unknown sources
+    const r = decideStored(i, s, derivedSource(s, O), policy, now);
+    if (r.drop) { gone.add(i.id); rep.removed++; count(r.drop); continue; }
+    if (r.changed) { rep.narrowed++; count('narrowed'); }
+    keep.push(r.rec);
+  }
+  store.items = keep;
+  if (gone.size) {
+    store.searchIndex = store.searchIndex.filter(e => !gone.has(e.id));
+    for (const sn of store.snapshots) sn.itemIds = sn.itemIds.filter(id => !gone.has(id));
+    store.newsState.itemIds = store.newsState.itemIds.filter(id => !gone.has(id));
+    const byItem = new Map(keep.map(i => [i.id, i]));
+    store.groups = store.groups.map(g => ({ ...g, members: g.members.filter(m => !gone.has(m)) })).filter(g => { const ok = g.members.length >= 2; if (!ok) for (const m of g.members) if (byItem.has(m)) byItem.get(m).group = null; return ok; });
+  }
+  // A narrowed item that lost its fingerprint or group data leaves its group too.
+  for (const i of keep) if (i.group === null && store.groups.some(g => g.members.includes(i.id))) store.groups = store.groups.map(g => ({ ...g, members: g.members.filter(m => m !== i.id) })).filter(g => g.members.length >= 2);
+  // Bookmarks keep the person's own link, note and tags. The publisher's wording a bookmark holds follows the same item decision, decided from the
+  // provenance the bookmark itself carries (the item may be long gone from the store). No usable provenance for a policy-required source: no wording.
+  for (const b of store.bookmarks) {
+    const s = S[b.source]; if (!s) continue;
+    if (!needsItemPolicy(s)) { if (b.org !== undefined || b.orgFrom !== undefined) { delete b.org; delete b.orgFrom; } continue; }
+    let strip = !!b.headline && (gone.has(b.itemId) || !hasProvenance(b) || !policy.sources.has(s.id));
+    if (!strip && b.headline) { const d = decideItem({ source: derivedSource(s, O), org: b.org, orgFrom: b.orgFrom, policy, now }); strip = d.decision !== 'allow' || !!narrowStored({}, d.rights).drop; }
+    if (strip) { if (b.headline) rep.strippedBookmarkWording++; b.headline = null; b.wordingExpiresAt = null; }
+    if (!b.headline) { delete b.org; delete b.orgFrom; }   // provenance is kept only to decide wording that is still held
+  }
+  return rep;
 }
 
 // Validators (ETag, Last-Modified) are kept only for a source that keeps its stories and holds some right now: a "not modified" answer is only
@@ -52,7 +93,7 @@ export function syncValidators(ctx, { store, cfg, O, result = {}, pend = {} }) {
 // Apply the permissions as they stand on `now` to everything retained, and persist. Returns the sweep report.
 export function reconcileStore(ctx, now = Date.now()) {
   const cfg = loadConfig(ctx), store = loadStore(ctx), O = opts(cfg, isoDate(now));
-  const rep = sweep(store, byId(cfg), O);
+  const rep = sweep(store, byId(cfg), O); rep.itemLevel = sweepItemLevel(store, cfg, O, now);
   persistStore(ctx, store, cfg, O);
   syncValidators(ctx, { store, cfg, O });
   return rep;
@@ -90,7 +131,7 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
       if (decisionDigest(cfg2, user2, asOf) !== D0 || decisionDigest(cfg2, user2, asOf2) !== D0) return { superseded: true, at: result.at, sources: {}, transient: [] };
       const O = opts(cfg2, asOf2), S = byId(cfg2);
       const store = loadStore(ctx), health = loadHealth(ctx);
-      result.swept = sweep(store, S, O);
+      result.swept = sweep(store, S, O); result.swept.itemLevel = sweepItemLevel(store, cfg2, O, commitAt);
       const perSource = {};
       for (const it of Object.values(r.state.items)) {
         const s = S[it.sourceId]; if (!s || !it.title || !canFetch.has(s.id)) continue;
@@ -98,7 +139,11 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
         const v = viewItem(item, s, O);
         const c = perSource[s.id] = perSource[s.id] || { fetched: 0, stored: 0, transient: 0 };
         c.fetched++;
-        if (v.retainable) { const a = admit(store, item, s, O); if (a.stored) c.stored++; }
+        if (v.retainable) {
+          // A policy-required source's item is kept only under its own decision (its organisation against the current policy), with the minimum provenance to decide it again.
+          const dec = needsItemPolicy(s) ? decideItem({ source: derivedSource(s, O), org: it.org ?? null, orgFrom: it.orgFrom ?? null, policy: cfg2.itemPolicy || NO_ITEM_POLICY, now: commitAt }) : null;
+          const a = admit(store, item, s, O, dec); if (a.stored) c.stored++;
+        }
         else if (v.headline) { c.transient++; result.transient.push({ id: it.id, source: s.id, title: v.headline, excerpt: v.excerpt, url: v.url, publishedAt: it.publishedAt }); }
       }
       for (const id of canFetch) {

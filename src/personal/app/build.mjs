@@ -8,11 +8,13 @@ import { collect, emptyState } from '../../ingest/collect.mjs';
 import { buildSiteSnapshot } from '../../site/snapshot.mjs';
 import { validateSnapshot } from '../../site/validate.mjs';
 import { NO_ITEM_POLICY } from '../../ingest/item-policy.mjs';
+import { needsItemPolicy } from '../item-restrictions.mjs';
+import { decideStored } from '../item-level.mjs';
 import { NO_HOLDS } from '../../sources/holds.mjs';
 import { prepareBuildWorkspace } from '../../product/workspace.mjs';
 import { featureStatus } from '../permissions.mjs';
 import { FixtureTransport, rssOf } from './feeds.mjs';
-import { derivedRegister, opts, capsOf, purposesOf } from './register.mjs';
+import { derivedRegister, derivedSource, opts, capsOf, purposesOf } from './register.mjs';
 import { NO_SIGNALS, isoDate, reconcileStore } from './refresh.mjs';
 import { atomicWrite, readJson, loadConfig, loadStore, loadUser, rel, pathIn, withLock } from './home.mjs';
 import { decisionDigest } from './decision.mjs';
@@ -41,25 +43,35 @@ export async function personalSnapshot(ctx, { now = Date.now() } = {}) {
   const asOf = isoDate(now), cfg = loadConfig(ctx), user = loadUser(ctx), store = loadStore(ctx), O = opts(cfg, asOf);
   const shown = cfg.sources.filter(s => user.subscriptions[s.id] === true && featureStatus(s, 'local-retention', O).available);
   const ids = new Set(shown.map(s => s.id));
-  const feeds = {};
+  const feeds = {}, policy = cfg.itemPolicy || NO_ITEM_POLICY, built = new Set();
   for (const s of shown) {
-    const items = store.items.filter(i => i.source === s.id).map(i => ({ title: i.headline, summary: i.excerpt || '', link: i.url, published: Date.parse(i.publishedAt || `${i.storedAt}T00:00:00Z`) }));
+    // The snapshot is made from what each item may be used for NOW, decided again here whatever the store holds: an item whose own permission is
+    // withdrawn, unknown or narrower than the source's is left out or narrowed before the shared pipeline sees it, so nothing it withholds (grouping,
+    // categorising, analysis, an excerpt, display) is restored by building from the store. A policy-required source's item is handed to the shared
+    // collector with its organisation in the field the policy reads, so the shared A4 rules decide it a second time, independently.
+    const entry = policy.sources.get(s.id), reg = derivedSource(s, O), items = [];
+    for (const rec of store.items.filter(i => i.source === s.id)) {
+      const r = decideStored(rec, s, reg, policy, now); if (r.drop) continue;
+      const k = r.rec, it = { title: k.headline, summary: k.excerpt || '', link: k.url, published: Date.parse(k.publishedAt || `${k.storedAt}T00:00:00Z`) };
+      if (needsItemPolicy(s) && entry) it.org = { from: entry.from, values: k.org, prefix: entry.prefix };
+      built.add(k.id); items.push(it);
+    }
     feeds[s.scope.feedUrls[0]] = rssOf({ id: s.id, name: s.name, homepage: s.homepage }, items);
   }
   const transport = new FixtureTransport(feeds);
   const register = derivedRegister(cfg, asOf, ids);
   const stamp = ctx.stamp();
-  const r = await collect({ register, state: emptyState(stamp), fetchSource: async s => transport.get(s.feeds[0].url), now, itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp });
+  const r = await collect({ register, state: emptyState(stamp), fetchSource: async s => transport.get(s.feeds[0].url), now, itemPolicy: policy, signals: NO_SIGNALS, holds: NO_HOLDS, stamp });
   const taxonomy = JSON.parse(readFileSync(taxonomyPath(ctx), 'utf8'));
   const topics = topicsOf(taxonomy), prefs = cleanPreferences(user.preferences, topics);   // P4: the person's topic levels, read through the reviewed topic list
   const library = ctx.fictionalPreview ? JSON.parse(readFileSync(libraryPath(ctx), 'utf8')) : [];
-  const snap = buildSiteSnapshot({ register, state: r.state, taxonomy, library, imageFor: () => null, now, synthetic: ctx.fictionalPreview === true, editionDates: [asOf], itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, creditRendering: false, stamp, purposes: purposesOf(cfg, asOf), liveEdition: true, editionSelector: personalSelector({ prefs, topics, launchNames: taxonomy.launchSections, launchOfSection: id => (taxonomy.sections.find(x => x.id === id) || {}).launch || null }) });
+  const snap = buildSiteSnapshot({ register, state: r.state, taxonomy, library, imageFor: () => null, now, synthetic: ctx.fictionalPreview === true, editionDates: [asOf], itemPolicy: policy, signals: NO_SIGNALS, holds: NO_HOLDS, creditRendering: false, stamp, purposes: purposesOf(cfg, asOf), liveEdition: true, editionSelector: personalSelector({ prefs, topics, launchNames: taxonomy.launchSections, launchOfSection: id => (taxonomy.sections.find(x => x.id === id) || {}).launch || null }) });
   snap.collection = { at: new Date(now).toISOString() };
   snap.buildId = createHash('sha256').update(JSON.stringify(snap)).digest('hex').slice(0, 12);
   const problems = validateSnapshot(snap);
   if (problems.length) throw new Error(`personal snapshot rejected: ${problems.slice(0, 3).join('; ')}`);
   const groupOf = {}, leadOf = {}; for (const g of snap.groups || []) { leadOf[g.id] = g.lead; for (const id of g.items || []) groupOf[id] = g.id; }
-  return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), basis: decisionDigest(cfg, user, asOf, { withPreferences: false }), validUntil: validUntil(cfg, store, asOf), itemCount: store.items.filter(i => ids.has(i.source)).length, maps: { groupOf, leadOf } };
+  return { snap, digest: permissionDigest(cfg, user, store, asOf), decision: decisionDigest(cfg, user, asOf), basis: decisionDigest(cfg, user, asOf, { withPreferences: false }), validUntil: validUntil(cfg, store, asOf), itemCount: built.size, maps: { groupOf, leadOf } };
 }
 
 // How to run npm WITHOUT a shell. On Windows npm is a .cmd file, which current Node refuses to start without `shell: true`, and `shell: true` joins the
