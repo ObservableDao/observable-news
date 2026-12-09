@@ -440,7 +440,7 @@ test('P5A-27 no route in the program reaches the real run with a test transport,
   assert.deepEqual(importers('real-run'), [], 'nothing in src imports the real run: the command line, the server and the builder cannot start one');
   assert.deepEqual(importers('real-transport').sort(), ['src/personal/app/real-run.mjs'], 'only the real run imports the transport');
   assert.deepEqual(importers('run-plan').sort(), ['src/personal/app/project-policy.mjs', 'src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs'], 'the project policy imports only the plan error type');
-  assert.deepEqual(importers('operator-id').sort(), ['src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs']);
+  assert.deepEqual(importers('operator-id').sort(), ['src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs', 'src/personal/inspect/easa-structure.mjs'], 'the identifier is read by the real run, its transport and the EASA structure inspection (which refuses unless it is active), nothing else');
   const run = read(join(ROOT, 'src/personal/app/real-run.mjs')), tr = read(join(ROOT, 'src/personal/app/real-transport.mjs'));
   assert.ok(!/FixtureTransport|previewTransport|feeds\.mjs/.test(run + tr), 'no fixture transport is imported');
   assert.equal((run.match(/__executeWithTransportFactory/g) || []).length, 1, 'the test seam is declared once and used nowhere in the program');
