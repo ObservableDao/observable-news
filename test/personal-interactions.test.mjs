@@ -340,7 +340,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await scenario('an open deletion confirmation is not replaced by the page\'s own automatic update, which waits until it is answered or cancelled (repeated)', async () => {
       const REPEATS = 5, trace = [];
       const doc = p => p.evaluate(() => performance.timeOrigin);
-      const state = p => p.evaluate(() => { const o = document.querySelector('[data-confirm-open]'); const g = o && document.getElementById(o.getAttribute('aria-controls')); return { t: performance.timeOrigin, open: !!g && !g.hidden, expanded: o ? o.getAttribute('aria-expanded') : null, applying: document.documentElement.classList.contains('obs-applying'), note: [...document.querySelectorAll('.pnote')].map(n => n.textContent).join(' | ') }; });
+      const state = p => p.evaluate(() => { const open = [...document.querySelectorAll('[data-confirm]')].filter(g => !g.hidden), exp = [...document.querySelectorAll('[data-confirm-open][aria-expanded="true"]')]; return { t: performance.timeOrigin, open: open.length > 0, expanded: exp.length ? 'true' : 'false', applying: document.documentElement.classList.contains('obs-applying'), note: [...document.querySelectorAll('.pnote')].map(n => n.textContent).join(' | ') }; });
       for (let i = 1; i <= REPEATS; i++) {
         await go(page, '/subscriptions/'); const before = await doc(page);
         await subRow(page).getByRole('button', { name: /^Subscribed$/ }).click();                       // a change: the pages are rebuilt, and the page will replace itself when they are ready
