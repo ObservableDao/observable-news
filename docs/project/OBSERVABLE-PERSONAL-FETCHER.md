@@ -31,7 +31,7 @@ These are the rules the fetcher is designed to follow. They are design commitmen
 - It is run manually by one person on one computer, not on a schedule and not from a server.
 - It sends a conditional request (using the validators a publisher supplies) so unchanged feeds are not downloaded again.
 - It respects `Retry-After` and rate-limit responses, stops on HTTP 429 for the period given, and never retries sooner.
-- It keeps requests infrequent. **To confirm:** the minimum interval between requests to one publisher; this is a project policy that has not been set, and no figure is stated here.
+- It keeps requests infrequent. The project's approved initial direction (9 December 2026, a project policy that a publisher's stricter requirement always overrides): at least 60 minutes between requests to one feed, one collection batch per publisher site per 60 minutes, and at least 2 seconds between requests. **To confirm:** that these figures are what is finally published here once this page takes effect.
 - It honours a publisher's robots directives and any stated bot or automated-access policy.
 - It uses time limits and a size limit on every response, and follows no redirects: if a feed address redirects, the fetcher stops for that source and the redirect is left for a person to review.
 - It sends nothing about the person using it.
@@ -46,6 +46,12 @@ These are the rules the fetcher is designed to follow. They are design commitmen
 3. it satisfies any publisher's archived requirements for a contact.
 
 No email address is listed here because none has been created, and none will be invented.
+
+## Reporting a problem
+
+If the fetcher causes a problem for your site, or you want it to stop, change how it behaves or answer a question, open an issue on the project's public repository at `https://github.com/ObservableDao/observable-news/issues`. Say which site and which feed address is affected, and what you would like to happen. Nothing in your report needs to include personal information, and the project will not ask for any beyond what you choose to give. Reports are taken as requests to stop that source first and investigate afterwards.
+
+**To confirm before this page takes effect (the owner's decision, not assumed here):** that this Issues page exists and accepts reports from people who need to use it; that someone monitors it and will act promptly; and that it meets each publisher's own requirement for a contact. No email address, form or other contact route has been created, and none is invented.
 
 ## Changes
 
