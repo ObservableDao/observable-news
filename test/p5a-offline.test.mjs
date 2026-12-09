@@ -22,6 +22,7 @@ import { rssOf } from '../src/personal/app/feeds.mjs';
 import { guardedFetch } from '../src/ingest/fetcher.mjs';
 import { captureShell, assertShellContentFree, verifyStoredShell, loadVerifiedShell, readShellAsset, readShellTemplate, retainedNeedles, shellFileList, ShellNotContentFree, MAIN_MARK } from '../src/personal/app/shell.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
+import { currentGeneration } from '../src/personal/app/build.mjs';
 import { previewTransport } from '../src/personal/app/feeds.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
 import { excerptLimit, MAX_EXCERPT_CHARS } from '../src/personal/permissions.mjs';
@@ -957,4 +958,36 @@ test('P5A-69 (A) an excerpt is never longer than the project cap, whatever a sou
   assert.equal(excerptLimit({ scope: { maxExcerptChars: 1000 } }), 240); assert.equal(excerptLimit({ scope: { maxExcerptChars: 100 } }), 100);
   for (const bad of [0, -1, 1.5, '300', null, undefined]) assert.equal(excerptLimit({ scope: { maxExcerptChars: bad } }), null);
   assert.equal(excerptLimit({}), null); assert.equal(MAX_EXCERPT_CHARS, 240);
+});
+
+// ================= item D (second review): a failed build leaves a recoverable interface =================
+const currentGenerationIdOf = ctx => { const g = currentGeneration(ctx); return (g && g.id) || null; };
+function flakyRunner() { const inner = fakeRunner(); const r = async (step, cwd) => { if (r.fail && step === 'astro') { const e = new Error('simulated build failure'); e.code = 'simulated-build-failure'; throw e; } return inner(step, cwd); }; r.fail = false; return r; }
+const withdrawKeeperStore = ctx => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); c.sources.find(x => x.id === 'sample-local-keeper').permissions.store.status = 'withdrawn'; atomicWrite(ctx, rel.config, c); };
+test('P5A-70 (D) a failed FIRST build is not an unhandled rejection: the interface answers, says what happened, and recovers on the next build', async () => {
+  installNetworkGuard(); const rejections = []; const onRej = e => rejections.push(e); process.on('unhandledRejection', onRej);
+  const ctx = newCtx(), runner = flakyRunner(); runner.fail = true; const s = await boot(ctx, { runner });
+  try {
+    await s.refresh(); await s.idle().catch(() => {}); await new Promise(r => setTimeout(r, 20));
+    assert.deepEqual(rejections, [], 'no unhandled rejection'); assert.equal(currentGenerationIdOf(ctx), null, 'no generation was made');
+    const st = JSON.parse((await getFrom(s.port, '/api/state')).text); assert.match(st.error, /could not be rebuilt/); assert.match(st.error, /Nothing was shown from before/); assert.equal(st.generation, null);
+    for (const p of ['/subscriptions/', '/api/state']) assert.equal((await getFrom(s.port, p)).status, 200, `${p} still answers`);
+    { const home = await getFrom(s.port, '/'); assert.equal(home.status, 503); assert.match(home.text, /data-build-failed/, 'the page says the build failed, not that it is still rebuilding'); assert.ok(!/data-rebuilding/.test(home.text)); }
+    runner.fail = false; await s.rebuild(); await s.idle();
+    assert.ok(currentGenerationIdOf(ctx), 'the next build succeeded'); assert.equal(JSON.parse((await getFrom(s.port, '/api/state')).text).error, null);
+  } finally { process.off('unhandledRejection', onRej); await s.close(); }
+});
+test('P5A-71 (D) a failed REBUILD keeps a still-permitted site, a later success replaces it, and a withdrawn permission retires the site even while builds fail', async () => {
+  installNetworkGuard(); const rejections = []; const onRej = e => rejections.push(e); process.on('unhandledRejection', onRej);
+  const ctx = newCtx(), runner = flakyRunner(), s = await boot(ctx, { runner });
+  try {
+    await s.refresh(); await s.idle(); const g1 = currentGenerationIdOf(ctx); assert.ok(g1, 'a first generation exists');
+    runner.fail = true; await s.rebuild().catch(() => {}); await s.idle().catch(() => {});
+    assert.equal(currentGenerationIdOf(ctx), g1, 'the permitted site was kept when the rebuild failed');
+    assert.match(JSON.parse((await getFrom(s.port, '/api/state')).text).error, /pages shown are from before your last change/);
+    runner.fail = false; await s.rebuild(); await s.idle(); const g2 = currentGenerationIdOf(ctx); assert.ok(g2 && g2 !== g1, 'a later success made a new generation');
+    runner.fail = true; withdrawKeeperStore(ctx); s.reconcile && await s.reconcile(); await getFrom(s.port, '/'); await s.idle().catch(() => {});
+    assert.equal(currentGenerationIdOf(ctx), null, 'the withdrawn permission retired the generation although the rebuild failed');
+    assert.deepEqual(rejections, []);
+  } finally { process.off('unhandledRejection', onRej); await s.close(); }
 });

@@ -88,6 +88,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     return st;
   }
   const invalidate = () => { cache = null; };
+  // `currentGeneration` is null before a first successful build; a failed first build must leave a recoverable page, not an unhandled rejection.
+  const liveGenerationId = () => { try { const g = currentGeneration(ctx); return (g && g.id) || null; } catch { return null; } };
   let buildPromise = null;
   function scheduleBuild({ force = false } = {}) {
     if (buildPromise) return buildPromise;
@@ -97,7 +99,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       try {
         for (let i = 0; i < 3; i++) { const r = await builder(ctx, { now: now(), clock: now, runner }); if (!r || !r.superseded) break; }
         session.lastError = null; session.buildFailedAt = 0;
-      } catch (e) { session.lastError = `The site could not be rebuilt (${e.code || 'error'}). ${currentGeneration(ctx).id ? 'The pages shown are from before your last change; they are still permitted.' : 'Nothing was shown from before the change.'}`; session.buildFailedAt = Date.now(); logSafe(`build failed: ${e.code || 'error'}`); }
+      } catch (e) { session.lastError = `The site could not be rebuilt (${e.code || 'error'}). ${liveGenerationId() ? 'The pages shown are from before your last change; they are still permitted.' : 'Nothing was shown from before the change.'}`; session.buildFailedAt = Date.now(); logSafe(`build failed: ${e.code || 'error'}`); }
       finally { session.building = false; buildPromise = null; invalidate(); }
     })();
     return buildPromise;
@@ -111,7 +113,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       const fetched = new Set(Object.entries(r.sources).filter(([, v]) => v.status === 'ok').map(([k]) => k));
       session.transient = session.transient.filter(x => !fetched.has(x.source)).concat(r.transient);
       session.refreshInfo = r.sources; session.lastRefresh = r.at; session.lastError = null; invalidate();
-      if (Object.values(r.sources).some(v => v.status === 'ok') || !currentGeneration(ctx).id) await scheduleBuild({ force: true });   // nothing was read, nothing to rebuild
+      if (Object.values(r.sources).some(v => v.status === 'ok') || !liveGenerationId()) await scheduleBuild({ force: true });   // nothing was read, nothing to rebuild
       return { status: 'ok', sources: r.sources, transient: r.transient.length };
     } catch (e) { session.lastError = `The refresh could not finish (${e.code || 'error'}).`; logSafe(`refresh failed: ${e.code || 'error'}`); return { status: 'error', error: session.lastError }; }
     finally { session.refreshing = false; }
@@ -176,7 +178,10 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/_personal/first-run.css"><script src="/_personal/first-run.js"></script>${extraHead}</head><body>${main}</body></html>`, st);
   }
   // The page asks the browser to try again by itself in two ways: its script watches the program (see patches.mjs) and a meta refresh covers a browser without scripts.
-  const updatingPage = st => shell(st, 'Updating', '<p class="body-s" role="status" data-rebuilding>Observable Personal is rebuilding after a change to what may be shown. Nothing from before the change is shown. This page updates by itself as soon as it is ready; there is nothing to do.</p>', '<meta http-equiv="refresh" content="4">');
+  // While no site exists the page says so truthfully: rebuilding, or (after a failed build) that the build failed and will be tried again.
+  const updatingPage = st => session.lastError && !session.building
+    ? shell(st, 'Updating', `<p class="body-s c-red" role="alert" data-build-failed>${esc(session.lastError)} Nothing from before the change is shown. It is tried again automatically every few seconds while this page is open; if it keeps failing, close and reopen Observable Personal.</p>`, '<meta http-equiv="refresh" content="6">')
+    : shell(st, 'Updating', '<p class="body-s" role="status" data-rebuilding>Observable Personal is rebuilding after a change to what may be shown. Nothing from before the change is shown. This page updates by itself as soon as it is ready; there is nothing to do.</p>', '<meta http-equiv="refresh" content="4">');
 
   function sourceChips(s, O) {
     const cap = capabilities(s, O); const names = { 'read-headlines': 'Reads', 'auto-refresh': 'Refreshes', 'local-retention': 'Keeps', 'show-excerpts': 'Excerpts', categorise: 'Categorises', group: 'Groups', analyse: 'Analyses' };
