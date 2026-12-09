@@ -65,7 +65,7 @@ const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedA
 <article class="grid g-75 ai-feature bt2-none">
 {fimg && fimg.img && <Figure img={fimg.img} ratio="3/2" eager />}
 <div class="stack gap10">
-<Kicker section="ai" extra={coverageInline(feature)} />
+<Kicker section="ai" extra={coverageInline(feature)} quiet />
 <Headline item={fi} group={feature} class="hA" tag="h2" />
 {fi.excerpt && <><p class="dek-s" data-pub data-attr-excerpt={isAttributed(fi) ? fi.id : undefined} data-pagefind-ignore={isAttributed(fi) ? '' : undefined}>{fi.excerpt}</p><Credit item={fi} mode="label" /></>}
 {fi.evidence && library.get(fi.evidence) ? <Evidence level={library.get(fi.evidence)!.level} by={library.get(fi.evidence)!.by} /> : <span class="meta">Not classified: automated coverage, not yet checked by an editor.</span>}
@@ -87,7 +87,7 @@ const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedA
 <div class="grid g-84">
 <div class="stack gap18 min0">
 {isAI && <h2 class="sech pt4">All AI coverage</h2>}
-<Feed groupIds={idx.groups} showSection={false} sectionSelect={false} emptyText={`Nothing in ${s.name} yet. Stories appear here as permitted sources report them.`} />
+<Feed groupIds={idx.groups} showSection={false} sectionSelect={false} quiet emptyText={`Nothing in ${s.name} yet. Stories appear here as permitted sources report them.`} />
 </div>
 <div class="stack gap26 min0">
 <FeedAside section={s.id} />

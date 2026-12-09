@@ -10,7 +10,7 @@ const sec = section ? sectionsById.get(section) : null;
 const cat = sec ? sec.name : '', tok = sec ? sec.token : '';
 ---
 {variant === 'icon' ? (
-  <button type="button" class="save-icon js-only" data-pagefind-ignore aria-pressed="false" aria-label={`Save for later: ${plain}`} data-save={id} data-title={title} data-href={href} data-section={section ?? ''} data-cat={cat} data-tok={tok} data-meta={meta}><Icon name="bookmark" size={size} /></button>
+  <button type="button" class="save-icon js-only" aria-pressed="false" aria-label={`Save for later: ${plain}`} data-save={id} data-title={title} data-href={href} data-section={section ?? ''} data-cat={cat} data-tok={tok} data-meta={meta}><Icon name="bookmark" size={size} /></button>
 ) : (
   <button type="button" class="save js-only" data-pagefind-ignore aria-pressed="false" data-save={id} data-title={title} data-href={href} data-section={section ?? ''} data-cat={cat} data-tok={tok} data-meta={meta}><Icon name="bookmark" size={16} /><span data-save-label>Save</span><span class="sr">: {plain}</span></button>
 )}

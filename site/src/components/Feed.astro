@@ -6,8 +6,8 @@
 import FeedItem from './FeedItem.astro';
 import { NOW, group as getGroup, newsSections, type Group } from '../lib/data';
 import { hm, londonDay, weekday, dayMonth } from '../lib/format';
-interface Props { groupIds: string[]; showSection?: boolean; sectionSelect?: boolean; emptyText?: string }
-const { groupIds, showSection = true, sectionSelect = true, emptyText = 'No stories match this filter right now. New stories appear here as they arrive.' } = Astro.props;
+interface Props { groupIds: string[]; showSection?: boolean; sectionSelect?: boolean; emptyText?: string; quiet?: boolean }
+const { groupIds, showSection = true, sectionSelect = true, emptyText = 'No stories match this filter right now. New stories appear here as they arrive.', quiet = false } = Astro.props;
 const list: Group[] = groupIds.map(getGroup).sort((a, b) => (a.firstSeen < b.firstSeen ? 1 : -1));
 const nowIso = new Date(NOW).toISOString();
 const today = londonDay(nowIso);
@@ -34,7 +34,7 @@ const hasToday = bands.some(b => !b.older);
 const count = (n: number) => `${n} ${n === 1 ? 'story' : 'stories'}`;
 ---
 <div class="stack gap18 min0" data-feed>
-<div class="feedbar js-flex js-only" data-pagefind-ignore>
+<div class="feedbar js-flex js-only" data-pagefind-ignore={quiet ? '' : undefined}>
 <div role="group" aria-label="Show" class="tabs"><button type="button" class="tab" aria-pressed="true" data-filter="all">All stories</button><button type="button" class="tab" aria-pressed="false" data-filter="mine">My topics</button></div>
 {sectionSelect && <label class="row gap8 body-s">Section<select class="select" data-section-filter><option value="">All sections</option>{newsSections.map(s => <option value={s.id}>{s.name}</option>)}</select></label>}
 <div role="group" aria-label="Sort" class="row gap18 mla"><span class="meta">Sort</span><button type="button" class="tab" aria-pressed="true" data-sort="new">Newest</button><button type="button" class="tab" aria-pressed="false" data-sort="sources">Most sources</button></div>
@@ -45,7 +45,7 @@ const count = (n: number) => `${n} ${n === 1 ? 'story' : 'stories'}`;
 {bands.map(b => (
 <section class="feed-sec" aria-labelledby={`b-${b.key}`} data-feed-group>
 <h2 id={`b-${b.key}`} class="kk"><span>{b.label}</span><span class="c" data-group-count>{count(b.groups.length)}</span></h2>
-<ol>{b.groups.map(g => <FeedItem group={g} showSection={showSection} data-extra={b.older && hasToday ? '1' : undefined} />)}</ol>
+<ol>{b.groups.map(g => <FeedItem group={g} showSection={showSection} quiet={quiet} data-extra={b.older && hasToday ? '1' : undefined} />)}</ol>
 </section>
 ))}
 <section class="feed-sec" aria-labelledby="b-sorted" data-sorted hidden><h2 id="b-sorted" class="kk"><span>Sorted by number of sources</span><span class="c" data-sorted-count></span></h2><ol></ol></section>

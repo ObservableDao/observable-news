@@ -164,7 +164,7 @@ const verb = (it: Item, k: number) => {
 <section aria-labelledby="rel-h" class="stack">
 <h2 id="rel-h" class="kk c-ink3 mb4">Related</h2>
 <ul class="rel">{related.map(r => (
-<li><Kicker section={r.section} size="s" /><Headline item={item(r.lead)} group={r} class="hD" /><span class="meta-s">{coverageInline(r)} · <Time iso={r.lastSeen} /></span></li>
+<li><Kicker section={r.section} size="s" quiet /><Headline item={item(r.lead)} group={r} class="hD" /><span class="meta-s">{coverageInline(r)} · <Time iso={r.lastSeen} /></span></li>
 ))}</ul>
 </section>
 )}

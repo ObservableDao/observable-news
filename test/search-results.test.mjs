@@ -79,6 +79,9 @@ test('S7 every indexed page template declares its kind, no Save button invents a
   assert.ok(indexed.length >= 5, `found the indexed templates (${indexed.length})`);
   for (const f of indexed) assert.match(readFileSync(f, 'utf8'), /data-pagefind-filter=(?:"kind:[a-z]+"|\{`kind:)/, `${f.slice(root.length)} declares its kind`);
   const save = readFileSync(join(root, 'components/SaveButton.astro'), 'utf8');
-  assert.ok(!/sectionName/.test(save) && /data-tok=\{tok\}/.test(save) && (save.match(/data-pagefind-ignore/g) || []).length === 2, 'Save keeps the section name and colour, or nothing; both buttons stay out of the index');
-  assert.match(readFileSync(join(root, 'components/Kicker.astro'), 'utf8'), /data-pagefind-ignore/);
+  assert.ok(!/sectionName/.test(save) && /data-tok=\{tok\}/.test(save) && (save.match(/data-pagefind-ignore/g) || []).length === 1, 'Save keeps the section name and colour, or nothing; the button with a text label stays out of the index');
+  assert.match(readFileSync(join(root, 'components/Kicker.astro'), 'utf8'), /data-pagefind-ignore=\{quiet/);
+  // Labels are kept out of the index only where a page is indexed, so the pages that are not (the full-volume latest list) carry no extra markup.
+  assert.match(readFileSync(join(root, 'pages/[section].astro'), 'utf8'), /<Feed [^>]*\bquiet\b/, 'the section page asks its feed to stay quiet');
+  assert.ok(!/quiet/.test(readFileSync(join(root, 'pages/latest/index.astro'), 'utf8')), 'the latest list, which is not indexed, adds nothing');
 });
