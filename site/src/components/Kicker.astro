@@ -6,4 +6,4 @@ const { section, extra = null, fresh = false, size = 'l', link = false } = Astro
 const s = section ? sectionsById.get(section) : null;
 const cls = size === 's' ? 'kk-s' : size === 'm' ? 'kk' : 'kk-l';
 ---
-<span class={cls}>{s && (link ? <a class={`hl k-${s.token}`} href={`/${s.id}/`}>{s.name}</a> : <span class={`k-${s.token}`}>{s.name}</span>)}{extra && <span class={fresh ? 'c-vert' : 'c-ink3'}>{s ? ' · ' : ''}{extra}</span>}</span>
+<span class={cls} data-pagefind-ignore>{s && (link ? <a class={`hl k-${s.token}`} href={`/${s.id}/`}>{s.name}</a> : <span class={`k-${s.token}`}>{s.name}</span>)}{extra && <span class={fresh ? 'c-vert' : 'c-ink3'}>{s ? ' · ' : ''}{extra}</span>}</span>

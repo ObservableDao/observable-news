@@ -20,6 +20,7 @@ import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from '
 import { join, relative, extname, dirname } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { checkCredit, checkIndex } from './credit-checks.mjs';
+import { checkSearchPage, checkSearchFragments } from './search-checks.mjs';
 import { findRetiredPhrases, findCorrectionPromises, checkStoryCount, findUnapprovedCorrectionWording, checkCorrectionLabels } from '../../src/site/wording.mjs';
 import { snapshotBoundaryProblems } from '../src/lib/boundary.mjs';
 
@@ -81,6 +82,11 @@ if (CREDIT && CREDIT.items.size) {
   const forbidden = [...new Set([...CREDIT.items.values()].map(i => i.credit?.by).filter(Boolean))].map(b => b.split(/\s*&\s*/)[0]).concat(Object.values(CREDIT.attribution).flatMap(a => a.notices));
   for (const e of checkIndex(texts, { forbidden, control: 'observatory' })) errs.push(e);
 }
+// The search index: every indexed page says what kind it is, has a title, and holds no interface wording (search-checks.mjs).
+{
+  const frags = files.filter(f => f.includes(`${'/'}pagefind${'/'}fragment${'/'}`)).map(f => { try { return gunzipSync(readFileSync(f)).toString('utf8'); } catch { return ''; } });
+  for (const e of checkSearchFragments(frags)) errs.push(`search index: ${e}`);
+}
 const resolveLink = (from, href) => {
   const u = new URL(href, 'http://site' + rel(from).replace(/index\.html$/, ''));
   let p = decodeURIComponent(u.pathname);
@@ -130,6 +136,7 @@ for (const f of html) {
     catch (e) { errs.push(`${r}: ${e.message}`); }
   }
   for (const e of checkCorrectionLabels(s)) errs.push(`${r}: ${e}`);
+  for (const e of checkSearchPage(s)) errs.push(`${r}: ${e}`);
   if (CREDIT && !r.startsWith('/pagefind/')) {
     for (const e of checkCredit(s, CREDIT)) errs.push(`${r}: ${e}`);
     const nb = (s.match(/\bdata-credit-item=/g) || []).length; creditStats.blocks += nb; if (nb) creditStats.pagesWithCredit++; creditStats.excerptLabels += (s.match(/\bdata-credit-mod=/g) || []).length;

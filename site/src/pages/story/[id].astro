@@ -51,14 +51,15 @@ const verb = (it: Item, k: number) => {
 ---
 <Base title={pageTitle(lead)} section={g.section} description={`${g.coverage.replace(/\.$/, '')} on this story. Headlines are the publishers’ own.`}>
 <main id="main" class="stack gap30 page-pad" data-pagefind-body>
+<span hidden data-pagefind-filter="kind:story"></span>{g.section && <span hidden data-pagefind-filter={`section:${g.section}`}></span>}
 <header class="wrap story-head">
 <div class="hr2"></div>
-<span class="kk pt4">{sec && <a class={`hl k-${sec.token}`} href={`/${sec.id}/`}>{sec.name}</a>}<span class="c-ink3"> · Grouped automatically · <span data-story-count>{coverageInline(g)}</span></span></span>
+<span class="kk pt4" data-pagefind-ignore>{sec && <a class={`hl k-${sec.token}`} href={`/${sec.id}/`}>{sec.name}</a>}<span class="c-ink3"> · Grouped automatically · <span data-story-count>{coverageInline(g)}</span></span></span>
 <h1 class="h1p h1s story-h1" data-pub data-attr-item={isAttributed(lead) ? lead.id : undefined} data-pagefind-ignore={isAttributed(lead) ? '' : undefined}>{lead.title}</h1>
 <Credit item={lead} />
-<p class="meta">Headline as published by <b class="c-ink2 w6">{source(lead.src).name}</b>{lead.src !== first.src ? `, the highest-tier source on this story` : ''}. <a class="hl c-blu w6" href={lead.url} rel="noopener">Read it there<Icon name="ext" size={12} class="ext" /><span class="sr"> (opens {source(lead.src).name}’s site)</span></a></p>
+<p class="meta" data-pagefind-ignore>Headline as published by <b class="c-ink2 w6">{source(lead.src).name}</b>{lead.src !== first.src ? `, the highest-tier source on this story` : ''}. <a class="hl c-blu w6" href={lead.url} rel="noopener">Read it there<Icon name="ext" size={12} class="ext" /><span class="sr"> (opens {source(lead.src).name}’s site)</span></a></p>
 {lead.excerpt && <><p class="dek story-dek" data-attr-excerpt={isAttributed(lead) ? lead.id : undefined} data-pagefind-ignore={isAttributed(lead) ? '' : undefined}>{lead.excerpt}</p><Credit item={lead} mode="label" /></>}
-<div class="metabar">
+<div class="metabar" data-pagefind-ignore>
 <div class="metaline">
 {g.updated && <span class="upd"><span class="dot" aria-hidden="true"></span>New reports {when(g.lastSeen)}, <Time iso={g.lastSeen} /></span>}
 <span>First reported by <b class="c-ink2 w6">{source(first.src).name}</b> at {when(first.at)} · {dayMonth(first.at)}</span>
@@ -69,7 +70,7 @@ const verb = (it: Item, k: number) => {
 <button type="button" class="lnk c-ink2 js-only js-flex" data-copy><Icon name="link" size={16} /><span data-copy-label>Copy link</span></button>
 </div>
 </div>
-<p class="label-auto">These reports were grouped automatically because they appear to describe the same event. Grouping does not mean they agree. <a href="/about/sources/#grouping">How grouping works</a></p>
+<p class="label-auto" data-pagefind-ignore>These reports were grouped automatically because they appear to describe the same event. Grouping does not mean they agree. <a href="/about/sources/#grouping">How grouping works</a></p>
 </header>
 
 <div class="wrap grid g-84">
@@ -81,7 +82,7 @@ const verb = (it: Item, k: number) => {
 <section aria-labelledby="wk-h" class="stack gap12 wwk">
 <h2 id="wk-h" class="kk c-ink3">What we know</h2>
 {bp.whatWeKnow.map((p: string) => <p>{p}</p>)}
-<span class="lib-label">Written by Observable’s editors from the reports below · reviewed {bp.reviewedAt}</span>
+<span class="lib-label" data-pagefind-ignore>Written by Observable’s editors from the reports below · reviewed {bp.reviewedAt}</span>
 </section>
 )}
 </div>
@@ -90,24 +91,24 @@ const verb = (it: Item, k: number) => {
 
 <section id="compare" aria-labelledby="cmp-h" class="stack">
 <div class="hr2"></div>
-<div class="sec-head pt10 pb6"><div><h2 id="cmp-h" class="sech">How the coverage compares</h2></div>
+<div class="sec-head pt10 pb6" data-pagefind-ignore><div><h2 id="cmp-h" class="sech">How the coverage compares</h2></div>
 {cols.length > 0 && diffCount > 0 && <div role="group" aria-label="Rows to show" class="tabs js-only js-flex"><button type="button" class="tab" aria-pressed="true" data-cmp="all">All {g.articles} articles</button><button type="button" class="tab" aria-pressed="false" data-cmp="diff">Only where they differ</button></div>}
 </div>
-<p class="meta mb10" data-cmp-note data-all={`Showing all ${g.articles} articles, grouped by publisher. Links open the original articles.`} data-diff={`Showing the ${diffCount} articles that differ from most others on ${cols.join(' or ').toLowerCase()}.`}>Showing all {g.articles} articles, grouped by publisher. Links open the original articles.</p>
+<p class="meta mb10" data-pagefind-ignore data-cmp-note data-all={`Showing all ${g.articles} articles, grouped by publisher. Links open the original articles.`} data-diff={`Showing the ${diffCount} articles that differ from most others on ${cols.join(' or ').toLowerCase()}.`}>Showing all {g.articles} articles, grouped by publisher. Links open the original articles.</p>
 {unhealthy.length > 0 && <div class="notice ink" role="status"><span class="msg"><Icon name="unclear" size={16} />{unhealthy.length} of {g.feeds} feeds couldn’t be reached at the last check. Their reports are shown as last collected.</span></div>}
 <table class="tbl" data-cmp-table>
-<caption class="sr">How {g.coverage.replace(/\.$/, '').toLowerCase()} covered this story, grouped by publisher: publish time, headline as written{cols.length ? `, and what each says about ${cols.join(' and ').toLowerCase()}` : ''}, with a link to the original</caption>
-<thead><tr><th scope="col">Feed</th><th scope="col">Published</th><th scope="col">How they put it</th>{cols.map(c => <th scope="col">{c}</th>)}<th scope="col">Original</th></tr></thead>
+<caption class="sr" data-pagefind-ignore>How {g.coverage.replace(/\.$/, '').toLowerCase()} covered this story, grouped by publisher: publish time, headline as written{cols.length ? `, and what each says about ${cols.join(' and ').toLowerCase()}` : ''}, with a link to the original</caption>
+<thead data-pagefind-ignore><tr><th scope="col">Feed</th><th scope="col">Published</th><th scope="col">How they put it</th>{cols.map(c => <th scope="col">{c}</th>)}<th scope="col">Original</th></tr></thead>
 {ownerGroups.map(o => (
 <tbody class="og">
 <tr class="ogh"><th scope="rowgroup" colspan={colCount}><span data-pub>{o.label}</span><span class="meta-s"> · {o.rows.length === 1 ? 'one article' : `${o.rows.length} articles`}</span></th></tr>
 {o.rows.map(it => { const s = source(it.src); return (
 <tr class={cols.length ? (differs(it) ? 'diff' : 'same') : undefined}>
-<td data-l="Feed"><b class="w7">{s.name}</b><br><span class="meta-s">{s.typeLabel || typeWord[s.sourceType]} · {typeWord[s.sourceType]}</span></td>
+<td data-l="Feed"><b class="w7">{s.name}</b><br><span class="meta-s" data-pagefind-ignore>{s.typeLabel || typeWord[s.sourceType]} · {typeWord[s.sourceType]}</span></td>
 <td class="inl tnum nowrap" data-l="Published">{when(it.at)}</td>
 <td data-l="How they put it"><span class="hw" data-pub data-attr-item={isAttributed(it) ? it.id : undefined} data-pagefind-ignore={isAttributed(it) ? '' : undefined}>“{it.title}”</span><HeadlineNotes item={it} />{it.excerpt && <span class="exc" data-pub data-attr-excerpt={isAttributed(it) ? it.id : undefined} data-pagefind-ignore={isAttributed(it) ? '' : undefined}>{it.excerpt}</span>}<Credit item={it} /><Credit item={it} mode="label" />{it.evidence && library.get(it.evidence) && <span class="exc"><Evidence level={library.get(it.evidence)!.level} by={library.get(it.evidence)!.by} /></span>}</td>
 {cols.map((_, c) => { const v = rows[it.src]?.[c]; const m = v ? CL[v] : null; return <td class="inl" data-l={cols[c]}>{m ? <span class={`cl ${m[2]}`}><Icon name={m[1]} size={11} />{m[0]}</span> : <span class="meta">Not assessed</span>}</td>; })}
-<td class="inl" data-l="Original"><a class="extlink t44" href={it.url} rel="noopener"><span class="hl">Read</span><span class="sr"> the original at {s.name} (opens the publisher’s site)</span><Icon name="ext" size={13} /></a></td>
+<td class="inl" data-l="Original" data-pagefind-ignore><a class="extlink t44" href={it.url} rel="noopener"><span class="hl">Read</span><span class="sr"> the original at {s.name} (opens the publisher’s site)</span><Icon name="ext" size={13} /></a></td>
 </tr>
 ); })}
 </tbody>
@@ -118,11 +119,11 @@ const verb = (it: Item, k: number) => {
 
 <section id="timeline" aria-labelledby="tl-h" class="stack">
 <div class="hr2"></div>
-<h2 id="tl-h" class="sech tl-title">How the coverage developed</h2>
-<ol class="tline">{its.map((it, k) => (
+<h2 id="tl-h" class="sech tl-title" data-pagefind-ignore>How the coverage developed</h2>
+<ol class="tline" data-pagefind-ignore>{its.map((it, k) => (
 <li class={k === its.length - 1 && its.length > 1 ? 'last' : undefined}><span class="d" aria-hidden="true"></span><span class="t tnum">{hm(it.at)}</span><div class="stack gap2"><span class="tl-e">{verb(it, k)}</span><span class="meta">{k === 0 ? 'First report' : k === its.length - 1 ? 'Latest report' : 'Further report'}{londonDay(it.at) !== londonDay(g.firstSeen) ? ` · ${dayMonth(it.at)}` : ''}</span></div></li>
 ))}</ol>
-<p class="meta-s mt8">Built from publication times. It records when each outlet reported, not what happened.</p>
+<p class="meta-s mt8" data-pagefind-ignore>Built from publication times. It records when each outlet reported, not what happened.</p>
 </section>
 
 {(bg || ctx || defs.length > 0) && (

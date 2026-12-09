@@ -34,7 +34,7 @@ const hasToday = bands.some(b => !b.older);
 const count = (n: number) => `${n} ${n === 1 ? 'story' : 'stories'}`;
 ---
 <div class="stack gap18 min0" data-feed>
-<div class="feedbar js-flex js-only">
+<div class="feedbar js-flex js-only" data-pagefind-ignore>
 <div role="group" aria-label="Show" class="tabs"><button type="button" class="tab" aria-pressed="true" data-filter="all">All stories</button><button type="button" class="tab" aria-pressed="false" data-filter="mine">My topics</button></div>
 {sectionSelect && <label class="row gap8 body-s">Section<select class="select" data-section-filter><option value="">All sections</option>{newsSections.map(s => <option value={s.id}>{s.name}</option>)}</select></label>}
 <div role="group" aria-label="Sort" class="row gap18 mla"><span class="meta">Sort</span><button type="button" class="tab" aria-pressed="true" data-sort="new">Newest</button><button type="button" class="tab" aria-pressed="false" data-sort="sources">Most sources</button></div>
