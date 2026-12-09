@@ -3,9 +3,14 @@
 export class TransportRefused extends Error { constructor(code) { super(code); this.code = code; } }
 const esc = s => String(s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 
+// An item may carry the organisation the item policy reads, written into the field that policy reads (the author, or a category carrying the policy's
+// prefix): `org: { from: 'author' | 'category', values: [...], prefix }`. The shared collector then decides the item exactly as it decides a fetched one.
+const orgCarrier = o => !o || !Array.isArray(o.values) || !o.values.length ? ''
+  : o.from === 'author' ? `<author>${esc(o.values[0])}</author>`
+  : o.from === 'category' ? o.values.map(v => `<category>${esc(`${o.prefix || ''}${v}`)}</category>`).join('') : '';
 export function rssOf(source, items) {
   return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${esc(source.name)}</title><link>${esc(source.homepage || `https://${source.id}.example/`)}</link>` +
-    items.map(it => `<item><title>${esc(it.title)}</title><link>${esc(it.link)}</link><guid isPermaLink="true">${esc(it.link)}</guid><pubDate>${new Date(it.published).toUTCString()}</pubDate><description>${esc(it.summary || '')}</description></item>`).join('') + '</channel></rss>';
+    items.map(it => `<item><title>${esc(it.title)}</title><link>${esc(it.link)}</link><guid isPermaLink="true">${esc(it.link)}</guid><pubDate>${new Date(it.published).toUTCString()}</pubDate><description>${esc(it.summary || '')}</description>${orgCarrier(it.org)}</item>`).join('') + '</channel></rss>';
 }
 
 // `feeds` maps a feed address to its body (a string or Buffer), or to { error: code } to model a failing feed, or to { raw: body } for hostile bodies.
