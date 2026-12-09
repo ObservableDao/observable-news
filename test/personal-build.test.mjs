@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { gunzipSync, gzipSync, brotliCompressSync, constants as zc } from 'node:zlib';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,7 @@ import { REPO_ROOT } from '../src/product/context.mjs';
 import { previewTransport } from '../src/personal/app/feeds.mjs';
 import { buildGeneration, currentGeneration, listGenerations, personalSnapshot, realRunner } from '../src/personal/app/build.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
+import { captureShell, verifyStoredShell } from '../src/personal/app/shell.mjs';
 
 const ON = process.env.PERSONAL_BUILD === '1';
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -51,6 +52,20 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     const all = files.map(textOf).join('\n');
     assert.ok(kept.some(h => all.includes(h)), 'kept headlines are in the generated site');
     for (const t of transientTitles) assert.ok(!all.includes(t), `reading-only wording is absent from the generated site: ${t}`);
+    // P5A runtime safeguard, against THIS real output: the shell cut from the real build passes the check, and a copy of the real site whose
+    // layout page also carries a kept headline (or whose stylesheet does) is refused, with the stored shell left exactly as it was
+    {
+      const stored = join(ctx.home, rel.shell, 'shell.html'), before = readFileSync(stored, 'utf8');
+      assert.deepEqual(verifyStoredShell(ctx), { ok: true, present: true }, 'the shell cut from the real build passes the runtime check');
+      const headline = kept.find(h => h && h.length >= 12); assert.ok(headline, 'a kept headline to plant');
+      const copy = () => { const d = join(mkdtempSync(join(tmpdir(), 'obs-p5a-shell-')), 'dist'); cpSync(root, d, { recursive: true }); return d; };
+      const d1 = copy(), p404 = join(d1, '404.html'); writeFileSync(p404, readFileSync(p404, 'utf8').replace('</body>', () => `<p>${headline}</p></body>`));
+      assert.throws(() => captureShell(ctx, d1), e => e.name === 'ShellNotContentFree', 'a headline in the real layout page is refused');
+      const d2 = copy(), css = readdirSync(join(d2, '_astro')).find(f => f.endsWith('.css')); assert.ok(css, 'the real build has a stylesheet to plant in');
+      writeFileSync(join(d2, '_astro', css), `/* ${headline} */` + readFileSync(join(d2, '_astro', css), 'utf8'));
+      assert.throws(() => captureShell(ctx, d2), e => e.name === 'ShellNotContentFree', 'a headline in a real stylesheet is refused');
+      assert.equal(readFileSync(stored, 'utf8'), before, 'the stored shell is unchanged by the refusals');
+    }
     // the persistent application shell, cut from THIS real Astro output, is content-free (P4 follow-up verification, not a new feature)
     {
       const shellRoot = join(ctx.home, rel.shell), shellAll = walk(shellRoot), shellHtml = readFileSync(join(shellRoot, 'shell.html'), 'utf8');
@@ -69,7 +84,7 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
       assert.ok(needles.length >= 10, 'the check has real headlines, addresses and publisher names to look for');
       const names = [];
       for (const f of shellAll) {
-        const r = asRel(f); if (r === '/shell.html') continue; names.push(r);
+        const r = asRel(f); if (r === '/shell.html' || r === '/shell.json') continue;   // the template, and the integrity record of exactly these files names.push(r);
         assert.ok(r.startsWith('/files/') && layout.test(r), `only layout files: ${r}`);
         assert.ok(!/pagefind\/(index|fragment|filter|pagefind\.pf_|pagefind-entry)|\.pf_(meta|index|fragment|filter)|snapshot|\/data\//i.test(r), `no search index, fragment or data page: ${r}`);
         const twin = join(root, r.slice('/files/'.length)); assert.ok(existsSync(twin), `a layout file of the generation: ${r}`);

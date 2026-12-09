@@ -97,6 +97,53 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+  home-layout:
+    # Refined homepage direction C: builds the FICTIONAL snapshot in four layout variants (default, no imagery, no Bigger Picture,
+    # sparse day) and checks and photographs the homepage in real Chrome at four widths in both themes. Fictional data only; read-only.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install dependencies from the lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Build each homepage variant and check it
+        env:
+          LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'home-' || '' }}
+        run: |
+          rc=0
+          for v in default no-imagery no-bigger-picture sparse; do
+            echo "::group::homepage variant $v"
+            if [ "$v" = default ]; then unset OBS_HOME_VARIANT; else export OBS_HOME_VARIANT="$v"; fi
+            npm run data
+            npx astro build --outDir "dist-$v"
+            if [ -n "$LOG_SHOTS" ]; then
+              node scripts/home-layout-checks.mjs --dist "dist-$v" --variant "$v" --shots shots-home --log-shots "$LOG_SHOTS" || rc=1
+            else
+              node scripts/home-layout-checks.mjs --dist "dist-$v" --variant "$v" --shots shots-home || rc=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $rc
+      - name: Keep the homepage screenshots and reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: home-layout-${{ github.run_id }}
+          path: |
+            site/shots-home
+            site/home-layout-*.json
+          retention-days: 14
+          if-no-files-found: warn
+
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 60

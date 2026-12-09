@@ -10,7 +10,8 @@ import { admit, sweep, guardPersist } from '../retention.mjs';
 import { viewItem, featureStatus } from '../permissions.mjs';
 import { derivedRegister, opts } from './register.mjs';
 import { decisionDigest } from './decision.mjs';
-import { atomicWrite, loadConfig, loadStore, loadUser, loadHealth, rel, withLock } from './home.mjs';
+import { atomicWrite, loadConfig, loadStore, loadUser, loadHealth, readJson, rel, withLock } from './home.mjs';
+import { FETCH_STATE_FILE, emptyFetchState } from './fetch-state.mjs';
 
 export const NO_SIGNALS = loadSignals({ version: 1, sources: {} });
 export const isoDate = ms => new Date(ms).toISOString().slice(0, 10);
@@ -26,16 +27,39 @@ export function persistStore(ctx, store, cfg, O) {
   atomicWrite(ctx, rel.store, store);
 }
 
+// Validators (ETag, Last-Modified) are kept only for a source that keeps its stories and holds some right now: a "not modified" answer is only
+// useful if there is a kept copy to fall back on. A reading-only source (its stories are shown, never kept), a source whose keeping was withdrawn
+// or has expired, and one whose kept stories were deleted therefore have none, and are fetched in full every time. `pend` holds the validators the
+// transport saw on 200 answers in this refresh; they are kept only for a source that was read successfully and now keeps stories. Called under the
+// state lock, so a deletion cannot interleave. Returns true if the file changed.
+export function syncValidators(ctx, { store, cfg, O, result = {}, pend = {} }) {
+  const S = byId(cfg), keeps = id => !!S[id] && featureStatus(S[id], 'local-retention', O).available && store.items.some(i => i.source === id);
+  const st = readJson(ctx, FETCH_STATE_FILE, null) || emptyFetchState(); st.sources ||= {};
+  let changed = false;
+  for (const [id, v] of Object.entries(st.sources)) if (v && (v.etag !== undefined || v.lastModified !== undefined) && !keeps(id)) { delete v.etag; delete v.lastModified; changed = true; }
+  for (const [id, v] of Object.entries(pend)) {
+    const r = result.sources && result.sources[id];
+    if (!(r && r.status === 'ok' && r.fetched > 0 && keeps(id))) continue;
+    const cur = st.sources[id] || (st.sources[id] = {});
+    if (v.etag) cur.etag = v.etag; else delete cur.etag;
+    if (v.lastModified) cur.lastModified = v.lastModified; else delete cur.lastModified;
+    changed = true;
+  }
+  if (changed) atomicWrite(ctx, FETCH_STATE_FILE, st);
+  return changed;
+}
+
 // Apply the permissions as they stand on `now` to everything retained, and persist. Returns the sweep report.
 export function reconcileStore(ctx, now = Date.now()) {
   const cfg = loadConfig(ctx), store = loadStore(ctx), O = opts(cfg, isoDate(now));
   const rep = sweep(store, byId(cfg), O);
   persistStore(ctx, store, cfg, O);
+  syncValidators(ctx, { store, cfg, O });
   return rep;
 }
 
 // `force` asks for an update now; it can never override a source's minimum retrieval interval (a mandatory publisher condition).
-export async function refresh(ctx, { transport, now = Date.now() } = {}) {
+export async function refresh(ctx, { transport, now = Date.now(), only = null, clock = null } = {}) {   // `only`: a Set of source ids, so a run can be limited to the sources of an approved plan
   if (!transport || typeof transport.get !== 'function') throw new Error('refresh needs an injected transport (P3 allows only fictional fixtures)');
   return withLock(ctx, 'refresh', async () => {
     // Phase 1: decide from the current configuration, fetch and collect. Nothing is written. The decisions used are remembered as a digest.
@@ -43,7 +67,7 @@ export async function refresh(ctx, { transport, now = Date.now() } = {}) {
     const D0 = decisionDigest(cfg, user, asOf);
     const O = opts(cfg, asOf), S = byId(cfg);
     const result = { at: new Date(now).toISOString(), sources: {}, transient: [] };
-    const subscribed = cfg.sources.filter(s => user.subscriptions[s.id] === true);
+    const subscribed = cfg.sources.filter(s => user.subscriptions[s.id] === true && (!only || only.has(s.id)));
     const canFetch = new Set();
     for (const s of subscribed) {
       const st = featureStatus(s, 'auto-refresh', O);
@@ -55,12 +79,16 @@ export async function refresh(ctx, { transport, now = Date.now() } = {}) {
     }
     const register = derivedRegister(cfg, asOf, canFetch);
     const scratch = emptyState(ctx.stamp());   // never persisted: the store is the only retained record
-    const r = await collect({ register, state: scratch, fetchSource: async src => transport.get(src.feeds[0].url), now, itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
+    const r = await collect({ register, state: scratch, fetchSource: async src => transport.get(src.feeds[0].url), now, itemPolicy: cfg.itemPolicy || NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
     // Phase 2: commit, under the state lock, only if the decisions are still the ones the content was produced under. Otherwise nothing is
     // written and the person's later change (a withdrawal, a deletion, a subscription change) stands.
     return withLock(ctx, 'state', async () => {
       const cfg2 = loadConfig(ctx), user2 = loadUser(ctx);
-      if (decisionDigest(cfg2, user2, asOf) !== D0) return { superseded: true, at: result.at, sources: {}, transient: [] };
+      // Collection can take time, and permission or retention dates end at midnight: the commit is decided as of the time it happens, not of the run's start.
+      // If the date has moved on and anything that decides what may be kept differs, nothing is written; otherwise it is committed under the later date.
+      const commitAt = Math.max(now, typeof clock === 'function' ? Number(clock()) || now : now), asOf2 = isoDate(commitAt);
+      if (decisionDigest(cfg2, user2, asOf) !== D0 || decisionDigest(cfg2, user2, asOf2) !== D0) return { superseded: true, at: result.at, sources: {}, transient: [] };
+      const O = opts(cfg2, asOf2), S = byId(cfg2);
       const store = loadStore(ctx), health = loadHealth(ctx);
       result.swept = sweep(store, S, O);
       const perSource = {};
@@ -81,6 +109,7 @@ export async function refresh(ctx, { transport, now = Date.now() } = {}) {
         result.sources[id] = ok ? { status: 'ok', ...(perSource[id] || { fetched: 0, stored: 0, transient: 0 }) } : { status: 'error', reason: meta.lastError || 'no response' };
       }
       persistStore(ctx, store, cfg2, O);
+      syncValidators(ctx, { store, cfg: cfg2, O, result, pend: typeof transport.takeValidators === 'function' ? transport.takeValidators() : {} });
       if ([...canFetch].some(id => result.sources[id].status === 'ok')) health.lastSuccessfulRefresh = result.at;
       atomicWrite(ctx, rel.health, health);
       result.quarantine = r.state.quarantine;

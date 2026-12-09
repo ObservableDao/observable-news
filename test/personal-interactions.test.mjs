@@ -39,7 +39,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     // the page reloads itself after a refresh or a change; wait for that to settle and retry a navigation that it interrupted
     let r, last;
     for (let i = 0; i < 4; i++) {
-      try { await page.waitForLoadState('load'); r = await page.goto(s.url + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); return r; }
+      try { await page.waitForLoadState('load'); r = await page.goto(s.url + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready); if (r === null && i < 3) { await sleep(400); continue; } return r; }   // a null response means the page's own reload replaced this navigation; ask again for a real response
       catch (e) { last = e; if (!/interrupted by another navigation|Execution context was destroyed|ERR_ABORTED/.test(String(e && e.message))) throw e; await sleep(400); }
     }
     throw last;
@@ -194,12 +194,30 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await row().getByRole('button', { name: /^Subscribed$/ }).click(); await until(() => loadUser(ctx).subscriptions['sample-local-keeper'] === false, 'unsubscribed');
       await s.idle(); await go(page, '/'); assert.ok(!(await text(page)).includes(keeperHeadline), 'an unsubscribed source disappears from the site');
       await go(page, '/subscriptions/'); await row().getByRole('button', { name: /^Subscribe$/ }).click(); await until(() => loadUser(ctx).subscriptions['sample-local-keeper'] === true, 'subscribed again'); await s.idle();
-      await go(page, '/subscriptions/'); await row().getByRole('button', { name: /Delete kept stories/ }).click();
+      await go(page, '/subscriptions/'); await row().getByRole('button', { name: /^Delete kept stories$/ }).click(); await row().getByRole('button', { name: /^Yes, delete these kept stories$/ }).click();
       await until(() => !loadStore(ctx).items.some(i => i.source === 'sample-local-keeper'), 'that source\'s kept stories deleted'); await s.idle();
-      await go(page, '/subscriptions/'); await page.getByRole('button', { name: /Delete all kept stories/ }).click();
+      await go(page, '/subscriptions/'); await page.getByRole('button', { name: /^Delete all kept stories$/ }).click(); await page.getByRole('button', { name: /^Yes, delete all kept stories$/ }).click();
       await until(() => loadStore(ctx).items.length === 0, 'everything deleted'); await s.idle();
       const r = await go(page, '/'); assert.equal(r.status(), 200, 'the site still opens with nothing kept');
       clock += 61 * 60_000; await clickRefresh(page); await until(() => loadStore(ctx).items.length > 0, 'stories fetched again');
+    });
+
+    await scenario('deleting kept stories asks first: opening, Escape and Cancel change nothing and send no request; only the confirm button deletes', async () => {
+      const files = () => JSON.stringify([loadStore(ctx), loadUser(ctx)]), deletes = []; page.on('request', r => { if (/\/api\/delete-/.test(r.url())) deletes.push(r.url()); });
+      await go(page, '/subscriptions/'); const before = files(), keptBefore = loadStore(ctx).items.length; assert.ok(keptBefore > 0, 'stories are kept');
+      const row = () => page.locator('.saved-row', { hasText: 'Sample Local Keeper' }), opener = () => row().getByRole('button', { name: /^Delete kept stories$/ }), region = () => row().getByRole('group');
+      assert.equal(await opener().getAttribute('aria-expanded'), 'false'); assert.ok(!(await region().isVisible()), 'the confirmation is closed to begin with');
+      await opener().click(); assert.equal(await opener().getAttribute('aria-expanded'), 'true'); assert.ok(await region().isVisible());
+      const said = await region().innerText(); for (const re of [/cannot be recovered/, /does not unsubscribe/, /does not remove your saved links/, /does not stop a later refresh/]) assert.match(said, re);
+      assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.textContent), 'Cancel', 'focus moves to the safe choice');
+      await page.keyboard.press('Escape'); assert.ok(!(await region().isVisible()), 'Escape closes it'); assert.equal(await opener().getAttribute('aria-expanded'), 'false');
+      assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.textContent), 'Delete kept stories', 'focus returns to the opener');
+      await opener().click(); await region().getByRole('button', { name: 'Cancel' }).click(); assert.ok(!(await region().isVisible()), 'Cancel closes it');
+      const all = page.getByRole('button', { name: /^Delete all kept stories$/ }); await all.click(); assert.ok(await page.locator('#confirm-all').isVisible());
+      await page.locator('#confirm-all').getByRole('button', { name: 'Cancel' }).click(); assert.ok(!(await page.locator('#confirm-all').isVisible()));
+      await new Promise(r => setTimeout(r, 400)); assert.deepEqual(deletes, [], 'no delete request was sent'); assert.equal(files(), before, 'nothing changed in the home'); assert.equal(loadStore(ctx).items.length, keptBefore);
+      await go(page, '/subscriptions/'); assert.ok(!(await page.locator('#confirm-all').isVisible()), 'a reload starts closed');
+      await snapshot(page, 'ia-delete-confirm-closed'); await opener().click(); await snapshot(page, 'ia-delete-confirm-open');
     });
 
     await scenario('permission withdrawal while the app is open: the page stops showing the material and recovers without it', async () => {
@@ -308,9 +326,9 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await Promise.all([page.waitForURL(u => u.pathname.startsWith('/go/')), page.locator(`a[href="${href}"]`).first().click()]); await until(() => loadUser(ctx).history.length > 0, 'a read recorded');
       await go(page, '/history/'); await page.getByRole('button', { name: /Clear reading history/ }).click();
       styled(await watch(page, async x => x.h1 === 'Reading history' && loadUser(ctx).history.length === 0 && /Nothing read yet/.test(await text(page))), 'clear history');
-      await go(page, '/subscriptions/'); await subRow(page).getByRole('button', { name: /Delete kept stories/ }).click();
+      await go(page, '/subscriptions/'); await subRow(page).getByRole('button', { name: /^Delete kept stories$/ }).click(); await subRow(page).getByRole('button', { name: /^Yes, delete these kept stories$/ }).click();
       const a = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && !loadStore(ctx).items.some(i => i.source === 'sample-local-keeper')); styled(a, 'delete one source'); assert.ok(a.some(x => x.building), 'the rebuild was observed');
-      await page.getByRole('button', { name: /Delete all kept stories/ }).click();
+      await page.getByRole('button', { name: /^Delete all kept stories$/ }).click(); await page.getByRole('button', { name: /^Yes, delete all kept stories$/ }).click();
       const b = await watch(page, async x => !x.building && x.h1 === 'Subscriptions' && loadStore(ctx).items.length === 0); styled(b, 'delete everything');
       assert.equal((await go(page, '/')).status(), 200, 'the site opens again with nothing kept');
       clock += 61 * 60_000; await clickRefresh(page); await until(() => loadStore(ctx).items.length > 0, 'stories fetched again'); assert.deepEqual(page.__errors, [], 'no page errors');
@@ -378,6 +396,33 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       writeFileSync(join(REPORT, 'personal-visual-baseline.candidate.json'), JSON.stringify(fps, null, 1) + '\n'); for (const [k, v] of Object.entries(fps)) console.log(`VRFP ${k} ${JSON.stringify(v)}`);
       assert.deepEqual(lows, [], `links or buttons below 4.5:1 contrast: ${lows.slice(0, 8).join('; ')}`); assert.deepEqual(problems, [], problems.slice(0, 8).join('; '));
       if (!baseline) done.push('note: no committed visual baseline yet; the fingerprints of this run are in personal-visual-baseline.candidate.json');
+    });
+
+    // ---- Thin days on the homepage (refined direction C): with one source subscribed, and with nothing kept, the shared layout holds in both
+    // themes at desktop and phone widths (no empty block, no sideways scrolling, the Personal banner and navigation kept), and screenshots are kept.
+    await scenario('thin days: the homepage with one subscribed source, and with nothing kept, keeps the shared layout in both themes at desktop and phone widths', async () => {
+      // earlier scenarios withdraw permissions, so the one source kept subscribed is whichever still has kept stories now
+      const subscribed = Object.entries(loadUser(ctx).subscriptions).filter(([, v]) => v === true).map(([k]) => k);
+      const keep = loadStore(ctx).items.map(i => i.source).find(id => subscribed.includes(id)); assert.ok(keep, 'a subscribed source with kept stories to keep');
+      for (const id of subscribed.filter(k => k !== keep)) { await post('/api/subscribe', { sourceId: id, on: false }); await s.idle(); }
+      const thin = async (label, expectStories) => {
+        for (const [view, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) for (const scheme of ['light', 'dark']) {
+          const p = await newPage(vp, scheme);
+          try {
+            await go(p, '/');
+            const r = await p.evaluate(() => { const kids = [...document.querySelectorAll('.home-main > *, .home-rail > *')].filter(e => getComputedStyle(e).display !== 'none');
+              return { cols: !!document.querySelector('.home-cols'), h1: document.querySelectorAll('h1').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth, empties: kids.filter(e => !e.textContent.trim() && !e.querySelector('img,svg')).length, stories: document.querySelectorAll('.home-main a.hl').length, banner: !!document.querySelector('.pbar'), text: document.querySelector('.home-main') ? document.querySelector('.home-main').textContent.replace(/\s+/g, ' ').trim() : '' }; });
+            const tag = `${label} ${view} ${scheme}`;
+            assert.ok(r.cols && r.banner, `${tag}: the shared homepage layout and the Personal banner are present`);
+            assert.equal(r.h1, 1, `${tag}: exactly one h1`); assert.ok(r.over <= 1, `${tag}: no sideways scrolling`); assert.equal(r.empties, 0, `${tag}: no empty block`);
+            if (expectStories) assert.ok(r.stories > 0, `${tag}: the one subscribed source still shows its stories`); else { assert.equal(r.stories, 0, `${tag}: nothing is shown`); assert.match(r.text, /No stories to show yet/, `${tag}: a plain explanation`); }
+            await snapshot(p, `vr-home-${label}-${view}-${scheme}`);
+          } finally { await p.context().close(); }
+        }
+      };
+      await thin('thin', true);
+      await post('/api/delete-retained', {}); await post('/api/subscribe', { sourceId: keep, on: false }); await s.idle();
+      await thin('empty', false);
     });
 
     if (page.__errors.length) failures.push('page errors: ' + [...new Set(page.__errors)].join(' ; ').slice(0, 600));

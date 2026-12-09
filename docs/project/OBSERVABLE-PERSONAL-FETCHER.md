@@ -33,7 +33,7 @@ These are the rules the fetcher is designed to follow. They are design commitmen
 - It respects `Retry-After` and rate-limit responses, stops on HTTP 429 for the period given, and never retries sooner.
 - It keeps requests infrequent. The project's approved initial direction (9 December 2026, a project policy that a publisher's stricter requirement always overrides): at least 60 minutes between requests to one feed, one collection batch per publisher site per 60 minutes, and at least 2 seconds between requests. **To confirm:** that these figures are what is finally published here once this page takes effect.
 - It honours a publisher's robots directives and any stated bot or automated-access policy.
-- It uses time limits and a size limit on every response, and refuses redirects to anywhere not approved.
+- It uses time limits and a size limit on every response, and follows no redirects: if a feed address redirects, the fetcher stops for that source and the redirect is left for a person to review.
 - It sends nothing about the person using it.
 - It is stopped at once, and the source removed, if a publisher asks.
 

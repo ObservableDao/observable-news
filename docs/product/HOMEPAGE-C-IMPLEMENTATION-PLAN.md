@@ -76,3 +76,16 @@ Sparse-news variants are built from the existing fictional fixtures by a test-on
 ## Order of work and effort
 
 One draft pull request, separate from PR #48 and from P5A, not merged automatically. Claude Sonnet 5.5 at medium effort.
+
+## Recorded for later review: mobile header (not part of this pull request)
+
+The measured headline position on a 390 px phone is about **689 px with imagery and 448 px without** (before any Bigger Picture). On both, the chrome above the lead (the Personal or demonstration banner, masthead, briefing banner and navigation) takes a large share of the first screen. A narrowly scoped refinement is recorded here for a later, separate review:
+
+* **Scope:** only how much vertical space the header and the briefing banner take on phone widths, for example a more compact banner, a single-line masthead or a collapsed briefing banner on the homepage. Candidate measure: the lead headline within the first viewport (about 844 px) on the 390 px phone with imagery.
+* **Out of scope:** any redesign of navigation, the tab bar, the menu, or the desktop header; no change to the homepage composition, ranking or wording.
+* **How to review it:** measure the same positions again on the fictional variants in both products and both themes, and compare screenshots with this pull request's as the baseline.
+* **Not done here** so that this pull request does not grow. No code in this pull request changes the header.
+
+## Personal wording about when the briefing is selected (second review)
+
+Public says the briefing is selected each morning, the same for every reader. Personal's briefing is built on this computer when the person refreshes, from a rolling 24-hour window, and is shaped by their topics, so that claim is replaced in Personal's own copy of every surface that carried it: the menu entry, the briefing page description, the "Get the briefing" note, the short-edition and Bigger Picture notes, the about page and the briefing-method paragraph on the sources page. Public wording is not changed. `test/p4-briefing-rules.test.mjs` (R17) applies the patches to those files and fails if the Public claim survives in the Personal copy, or if Public loses its own wording. The "This morning" label above the briefing link on the home page is a time-of-day label, not a claim about scheduling or sameness, and was left as it is.
