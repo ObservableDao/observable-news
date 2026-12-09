@@ -51,7 +51,7 @@ The question: when a policy narrows or excludes an item, does that stay true thr
 
 **Condition recorded until fixed:** do not grant categorise, group or analyse at source level to a `policy-required` source, and treat a tightened item policy as needing a manual store review. 
 
-**Proposed fix (not started; needs Dream's decision, and would be a separate small draft pull request).** Keep `org` and `orgFrom` (or a compact record of the narrowed rights) on the stored item, add them to the retention field list, re-decide stored items in the reconcile sweep, and let the build apply per-item narrowing. This changes the retention schema, so it is held for review rather than folded into this documentation.
+**Fix (approved 9 December; implemented in draft pull request #54, head `3fcf042`, not merged).** The proposal was: keep `org` and `orgFrom` (or a compact record of the narrowed rights) on the stored item, add them to the retention field list, re-decide stored items in the reconcile sweep, and let the build apply per-item narrowing. It changes the retention schema, so it is a separate pull request rather than part of this documentation. What was built is described in `docs/product/PERSONAL-ITEM-LEVEL-PROVENANCE.md` on that pull request; this document is not changed by it.
 
 ## 3. RUSI Publications and Commentary: `none-declared`
 
