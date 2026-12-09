@@ -191,7 +191,7 @@ None of the nine documents asks for a postal address or a named person. ONS asks
 
 * They settle that **EASA** is the only source whose archived wording contains a general reproduction grant, and that **RUSI** states clear, narrow feed terms.
 * They do **not** settle ONS (the OGL text and bot guidance are missing), BBC (the RSS and metadata pages are missing), Guardian (no feed terms), Mongabay (item-level licences) or ESA (compilation ban, separate image terms).
-* They do not contain any robots rules, rate limits or feed addresses beyond those named above. These remain evidence gaps (archive record, section 5).
+* They contain no robots rules and no rate limits. They do contain link destinations that the printed text does not show: the EASA newsroom and press-release feed addresses and RUSI's two feed addresses (archive record, section 6). Those are archived hyperlink destinations; whether they currently answer is untested. Robots rules and limits remain evidence gaps (archive record, section 5).
 
 ## 10. Project limits proposed (project policy, not publisher conditions)
 

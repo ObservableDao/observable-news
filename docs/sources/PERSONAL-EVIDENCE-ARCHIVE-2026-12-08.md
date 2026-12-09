@@ -26,7 +26,7 @@ Total: 63 pages. One correction to the covering note: it gives the creation wind
 
 ## 3. What the capture does not show
 
-* **The PDFs carry the page title and a creation time, but no page address.** The title and the visible text identify each document; the exact address the owner captured it from is not in the file. The path-free manifest should record each address when the originals are filed (section 4).
+* **The PDFs carry the page title and a creation time, but no page address as text** (the embedded link destinations are a separate matter: section 6). The title and the visible text identify each document; the exact address the owner captured it from is not in the file. The path-free manifest should record each address when the originals are filed (section 4).
 * **Mongabay's capture contains a browser notice reading "you're currently offline"** (a service-worker message printed with the page). It does not change the terms text, which is complete in the capture, but the page was evidently rendered from the browser's own copy. Recorded as a capture artefact, not as an error.
 * **The ONS bot guidance (`developer.ons.gov.uk/bots/`) could not be captured.** The archive set does not include it (an earlier reading recorded the page as unavailable); it remains a layer A reading only (`PERSONAL-ONS-BOTS-READING-2026-12-06.md`). Automated collection from ONS therefore stays pending. This project has not repeated the request.
 * **The manifest supplied with the zip contains the owner's personal filesystem paths.** It must not be committed. A path-free manifest (file name, size, pages, SHA-256) is kept in the private desk repository instead.
@@ -45,8 +45,43 @@ Total: 63 pages. One correction to the covering note: it gives the creation wind
 | ONS bot guidance (`developer.ons.gov.uk/bots/`) | The fair use policy requires adherence to it. | not in the archive; layer A reading only |
 | BBC RSS page (`bbc.co.uk/news/10628494`) and the BBC metadata-licence page | The Terms of Use send readers to both for the actual feed conditions. | to archive |
 | EASA `robots.txt` and any bot or automated-access policy | Neither supplied page mentions one. | to archive or to read at first permitted run |
-| RUSI feed addresses ("Latest publications", "Latest Commentary") | The capture shows the channel names but not their addresses. | to record from the live page links |
-| EASA feed addresses | The RSS page gives site-relative paths; the absolute form is an inference. | to confirm from the live page links |
+| RUSI feed addresses ("Latest publications", "Latest Commentary") | The capture shows the channel names; the addresses are in the PDF's embedded hyperlinks (section 6). | **recorded 9 December 2026** from the archived hyperlink destinations; whether they currently answer is untested |
+| EASA feed addresses | The RSS page text gives site-relative paths; the absolute form is in the PDF's embedded hyperlinks (section 6). | **recorded 9 December 2026** from the archived hyperlink destinations; whether they currently answer is untested |
 | ESA images and videos terms | The ESA terms send image use to a separate page. | to archive if images ever matter (V1 fetches none) |
 | Guardian feed or syndication terms | The open licence page says nothing about feeds. | to find and archive |
 | Mongabay feed or syndication terms | The terms mention an RSS link in the footer only. The existing Public archive of the Creative Commons page (28 November 2026) is a different document; do not capture it again. | to find if wanted |
+
+## 6. Embedded hyperlink annotations (added 9 December 2026)
+
+The page text of a PDF shows only what was printed (for EASA, site-relative paths such as `/newsroom-and-events/news/feed.xml`). The link **destinations** are stored separately, as annotations on each page, and survive print-to-PDF. They were extracted from the original bytes of the nine files held in the private desk repository (hashes re-verified first: 9 of 9 match), by two independent methods that agree: (1) `pypdf` reading each page's `/Annots` with a `/URI` action; (2) `qpdf --qdf --object-streams=disable` followed by a count of `/URI` occurrences (exactly twice the number of annotations, because each annotation carries `/S /URI` and `/URI (...)`). The files were not modified. **No request was made to any address listed here.**
+
+| Archive (SHA-256 prefix) | Page | Printed label | Embedded destination |
+|---|---|---|---|
+| `EASA-RSS.pdf` (f4a27ce7) | 2 | News (`/newsroom-and-events/news/feed.xml`) | `https://www.easa.europa.eu/newsroom-and-events/news/feed.xml` |
+| `EASA-RSS.pdf` (f4a27ce7) | 2 | Press Releases (`/newsroom-and-events/press-releases/feed.xml`) | `https://www.easa.europa.eu/newsroom-and-events/press-releases/feed.xml` |
+| `RUSI-RSS-Terms.pdf` (6144196e) | 2 | Latest publications | `https://www.rusi.org/rss/latest-publications.xml` |
+| `RUSI-RSS-Terms.pdf` (6144196e) | 2 | Latest Commentary | `https://www.rusi.org/rss/latest-commentary.xml` |
+
+This matches the four addresses read independently by the owner's reviewer. Annotation counts per file (pypdf): BBC 88, EASA Copyright 98, EASA RSS 131, ESA 229, Guardian 3, Mongabay 52, ONS fair use 15, ONS terms 31, RUSI 4.
+
+**What this establishes and what it does not.** It establishes the address each archived page linked to on the capture date. It does not establish that the address currently exists, answers, serves a feed, or is the endpoint a publisher intends for automated use: that is **untested**, and stays so until a first permitted run (P5C), which needs separate approval. The proposals therefore describe these as "archived hyperlink destinations", never as verified endpoints.
+
+Other feed-like destinations present in the archive, **not proposed**: EASA's page also links 25 further `feed.xml` destinations (document-library feeds such as regulations, certification specifications and agency decisions, an events feed, calls for tender and suspected unapproved parts) and the index `https://www.easa.europa.eu/rss`, which the proposal leaves out for the reason in the proposals document (the "save where otherwise stated" reservation is likelier to apply to documents); Mongabay's terms link `https://news.mongabay.com/feed`, which is outside the Personal pilot. RUSI's page also links a third-party directory of news readers and `mailto:web@rusi.org`, neither a feed.
+
+## 7. Capture provenance, for the owner's confirmation
+
+The PDFs do not contain the page address they were printed from (Chromium's header and footer were not printed), only the page title and a creation time. The original terms-page addresses were supplied during the manual archiving instructions and are recorded in `PERSONAL-ARCHIVING-CHECKLIST.md`; they are listed here for each file so that the owner can confirm or correct them in one pass, instead of re-archiving. **Nothing below is confirmed until the owner says so.**
+
+| File | Embedded title | PDF created (UTC) | Address expected from the archiving checklist | Owner confirms |
+|---|---|---|---|---|
+| `ONS-Terms-and-Conditions.pdf` | Terms and conditions - Office for National Statistics | 8 Dec 22:42:38 | `https://www.ons.gov.uk/help/terms-conditions` | to confirm |
+| `ONS-Fair-Use-Policy.pdf` | Fair use policy - Office for National Statistics | 8 Dec 22:43:47 | `https://www.ons.gov.uk/help/fair-use-policy` | to confirm |
+| `BBC-Terms-of-Use.pdf` | Terms of Use for the BBC's digital services | 8 Dec 22:45:54 | not listed in the checklist; the BBC Terms of Use page | to confirm |
+| `Guardian-Open-Licence.pdf` | Open Licence Terms \| Information \| The Guardian | 8 Dec 22:46:37 | `https://www.theguardian.com/info/2022/nov/01/open-licence-terms` | to confirm |
+| `EASA-Copyright.pdf` | Copyright, Disclaimer and Confidentiality \| EASA | 8 Dec 22:46:54 | `https://www.easa.europa.eu/en/copyright-disclaimer` (or `.../en/node/16456`); the footer links inside `EASA-RSS.pdf` point to `https://www.easa.europa.eu/copyright-disclaimer` | to confirm which |
+| `EASA-RSS.pdf` | RSS - Machine-readable format - Really Simple Syndication \| EASA | 8 Dec 22:47:13 | `https://www.easa.europa.eu/en/rss` (the capture's own links also point to `https://www.easa.europa.eu/rss`) | to confirm which |
+| `RUSI-RSS-Terms.pdf` | RUSI RSS Feeds \| Royal United Services Institute | 8 Dec 22:48:17 | `https://rusi.org/rusi-rss-feeds` | to confirm |
+| `Mongabay-Site-Terms.pdf` | Terms of Service | 8 Dec 22:50:02 | `https://news.mongabay.com/terms/` | to confirm |
+| `ESA-Terms-and-Conditions.pdf` | Terms and conditions | 8 Dec 22:51:30 | `https://www.esa.int/Services/Terms_and_conditions` | to confirm |
+
+Reply with "confirmed" for the whole table, or list the rows that differ. After that, each source's `termsArchive` can be recorded as archived with its hash, address and date.

@@ -64,3 +64,7 @@ A first Personal starter set, if a real-collection approval is later given, coul
 It does not authorise any feed fetch, probe, archive, hash, correspondence, account or collection; it does not release the Global Voices hold, restore NASA text rights, enable GOV.UK profiles, or contact any publisher or the MOD; and it does not state that any source is lawful to use. Each of those stays a separate decision, and the first step of any acquisition is Dream's approval of a named source.
 
 Update, 8 December 2026: nine documents are archived and read; see `PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md` for what remains. ONS automated collection stays pending.
+
+## Update, 9 December 2026
+
+The starter-set sentence above is superseded: the first limited pilot candidates are **EASA** (news and press releases, two feed-level sources) and **RUSI** (latest publications and latest commentary, two feed-level sources, narrow). ONS waits on its access conditions; BBC is a narrowly scoped pass-through proposal only; Guardian and Mongabay wait on their outstanding evidence questions; ESA is secondary. See `PERSONAL-P5B-SOURCE-PROPOSALS.md` section 0. The shortest practical route from here to a first-collection proposal is in the pull request description for the source evidence (documentation only: nothing here authorises a request).

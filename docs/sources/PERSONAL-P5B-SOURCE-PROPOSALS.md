@@ -2,6 +2,18 @@
 
 **Status: documentation and proposed inactive configuration only.** This is the P5B preparation Dream authorised on 8 December 2026. It activates nothing: no source is added to any real configuration, no permission is recorded, no feed is requested, no one is contacted, and no collection plan is approved. P5C (the first real collection) needs separate explicit approval. Findings are in `PERSONAL-SOURCE-FINDINGS-2026-12-08.md` and evidence in `PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md`.
 
+## 0. Decisions recorded on 9 December 2026
+
+These are Dream's decisions on the first version of this document. They activate nothing and authorise no collection; each is a direction for the P5B work.
+
+* **EASA:** the RSS page's documented news-reader workflow supports ordinary automatic RSS retrieval by Observable Personal (interpretation accepted in principle).
+* **RUSI:** Dream's private, individual, non-commercial use fits RUSI's individual-user provision (accepted in principle). RUSI stays narrow: headline display, a functional link, attribution and ordinary retrieval with only the necessary rendering operations. No storage, excerpt, grouping or analytical right is inferred.
+* **Project policy, approved as the initial direction** (a project policy; a stricter publisher requirement always prevails): 60-minute minimum interval per feed; one collection batch per origin per 60 minutes, allowing the reviewed feeds of that origin within the batch; initially 2 seconds between outbound requests; 14-day maximum retention where permitted; 240-character maximum excerpts where permitted; no publisher imagery; no article-body retrieval; no external AI processing. The origin batch time and the spacing are kept in the home's fetch state, so they hold across separate runs and restarts and are not an in-memory delay (pull request 50, `project-policy.mjs`).
+* **Permissions marked I** are not automatically prohibitions, but I alone is not enough for unrestricted runtime eligibility. Each is recorded with its precise interpretation, and any material expansion is submitted for Dream's review.
+* **Pilot priority:** EASA and RUSI are the first limited pilot candidates. ONS waits on its access conditions. BBC: a narrowly scoped pass-through proposal only. Guardian and Mongabay wait on their outstanding evidence questions. ESA is secondary.
+* **Operator contact:** the repository Issues page remains the preferred route in principle, but it has **not** been confirmed as monitored or as satisfying every publisher's requirement. The identifier stays inactive; no infrastructure is created and no contact URL is assumed to satisfy ONS.
+* **Feed addresses** (section 3, and the archive record section 6): the four newsroom and RUSI feed addresses are the hyperlink destinations embedded in the archived PDFs. Their current availability is untested; no request was made.
+
 ## 1. Four records, kept apart
 
 | Record | What it holds | Where this document puts it |
@@ -23,23 +35,26 @@ These are project choices, not publisher conditions, and they activate nothing. 
 | Publisher images | none initially | V1 fetches no images in any case |
 | Article bodies | never retrieved | Feeds only |
 | External AI | none | No item text leaves the computer |
-| Per-origin limit | **proposed:** one refresh of an origin's approved feeds per 60 minutes, so two EASA feeds are fetched together at most once an hour, plus a robots check | A decision for Dream; stricter than per-feed alone, and needed where one origin serves several feeds |
+| Per-origin limit | One collection batch per origin per 60 minutes: the reviewed feeds of one origin (two for EASA, two for RUSI) are fetched together at most once an hour, plus a robots check | **Approved as the initial direction (section 0).** Enforced in code from pull request 50 and kept across runs |
+| Spacing | At least 2 seconds between outbound requests | Approved initially (section 0) |
 
 ## 3. Source proposals
 
-The two detailed proposals are in `docs/sources/proposed-inactive/personal-p5b-proposed-inactive.json`. The file has `kind: proposed-inactive-configuration`, so the loader (`loadPersonalPermissions`, which requires `personal-permissions` and a home binding) refuses it. It is a proposal that can be reviewed, diffed and later promoted by Dream, not a configuration.
+The detailed proposals are in `docs/sources/proposed-inactive/personal-p5b-proposed-inactive.json`: **four feed-level sources** (`easa-news`, `easa-press-releases` with the shared `ownerGroup` `easa`; `rusi-latest-publications`, `rusi-latest-commentary` with `rusi`), because the shared pipeline fetches one feed per source and a source's id and counts cannot be split. Each organisation counts once wherever publishers are counted. The file has `kind: proposed-inactive-configuration`, so the loader (`loadPersonalPermissions`, which requires `personal-permissions` and a home binding) refuses it. It is a proposal that can be reviewed, diffed and later promoted by Dream, not a configuration.
 
 ### 3.1 EASA: first detailed proposal
 
 * **Feeds proposed:** news and press releases only. The document-library feeds (regulations, certification specifications and similar) are left out because the "save where otherwise stated" reservation is more likely to bite there. Events, calls for tender and suspected unapproved parts feeds could follow after review.
 * **Permissions as proposed:** read-display, store and excerpt as `confirmed` on the general reproduction authorisation with acknowledgement (D). Fetch is left `pending` until Dream accepts the interpretation (feeds offered for news readers) and `robots.txt` has been read (I). Transient, categorise, group and analyse stay `pending` (N). Images stay `pending`.
-* **Scope:** the two feed addresses (absolute forms inferred from the page's site-relative paths, **to confirm** from the live links), link host `www.easa.europa.eu`, 60 minutes, 14 days, 240 characters, attribution line.
+* **Scope:** one feed address per source, taken from the hyperlink destinations embedded in the archived `EASA-RSS.pdf` (page 2; archive record section 6; current availability untested), link host `www.easa.europa.eu`, 60 minutes, 14 days, 240 characters, attribution line.
+* **Item-level restrictions:** the copyright page authorises reproduction "save where otherwise stated", so the permission cannot automatically cover every item. Before activation one of two findings must be recorded (pull request 50, item B): `none-declared`, with the reviewer's reason that a news or press-release feed item is EASA's own text and that no image, attachment or body is ever retrieved; or `policy-required`, with an organisation field observed in the real feed. Unknown restrictions fail closed, and the proposal leaves the mode `to-be-decided`.
 * **Evidence status is left `pending` deliberately.** The configuration's rule is that a confirmed purpose counts only with archived evidence that includes a hash, a page address and a date. The page addresses are not in the PDFs, so the owner must record them first. Until then **no feature is effective**.
 
 ### 3.2 RUSI: narrow reading-only
 
 * Read-display `confirmed` (D), everything else `pending`. Fetch `pending` pending Dream's acceptance of the interpretation (I).
-* **Feed addresses are empty** because the capture shows the channel names only; they must be recorded from the live links.
+* **Two feed-level sources** from the archived hyperlink destinations on page 2 of `RUSI-RSS-Terms.pdf` (current availability untested), sharing the organisation `rusi`.
+* **Narrow by decision (section 0):** headline, functional link, attribution and ordinary retrieval with only the necessary rendering operations. The only retained-state purpose touched is none: the headlines are shown from memory and never kept.
 * Scope carries the three conditions (non-commercial, immediate headline and working link, attribution) and the right to ask for cessation.
 
 ### 3.3 Other sources (no configuration proposed yet)
@@ -77,15 +92,14 @@ This is a calculation, not a state. Nothing was written to any configuration.
 
 ## 6. Outstanding evidence gaps and decisions
 
-**Evidence to obtain** (see the archive record, section 5): OGL v3 text; ONS bot guidance; BBC RSS and metadata-licence pages; EASA `robots.txt` and any bot policy; RUSI and EASA feed addresses from the live links; page addresses for all nine captures; ESA image terms; Guardian and Mongabay feed terms.
+**Evidence to obtain** (see the archive record, section 5): OGL v3 text; ONS bot guidance; BBC RSS and metadata-licence pages; EASA `robots.txt` and any bot policy; confirmation of the capture addresses (archive record, section 7: one pass, no re-archiving); ESA image terms; Guardian and Mongabay feed terms.
 
-**Decisions for Dream** (none has been assumed):
-1. Accept or reject the interpretation that feeds offered for readers support automatic retrieval by Observable Personal (EASA, RUSI).
-2. Whether the project's Issues page exists, is monitored and meets each publisher's contact requirement (ONS wants a contact in the user-agent). The identifier stays inactive.
-3. Whether the per-origin limit in section 2 is wanted.
-4. Whether RUSI's "individual user or non-profit organisation" covers the way Observable Personal is operated.
-5. Whether the BBC pass-through lane is worth pursuing.
-6. Whether any of the I-marked purposes should be promoted after review, and who should review them (no lawyer has).
+**Decisions for Dream.** Resolved on 9 December 2026 (section 0): the fetch interpretation for EASA and RUSI, RUSI's individual-user fit, the per-origin batch, the project policy, the pilot priority. **Still open:**
+1. Whether the project's Issues page exists, is monitored and meets each publisher's contact requirement (ONS wants a contact in the user-agent). The identifier stays inactive.
+2. Confirmation of the capture addresses (archive record, section 7).
+3. For EASA and RUSI, the item-level mode (`none-declared` with a recorded reason, or `policy-required`), required before P5C.
+4. Whether any I-marked purpose beyond the interpretations above should be promoted, and who reviews it (no lawyer has).
+5. Whether the BBC pass-through proposal is worth preparing in detail (a narrow proposal only; nothing is enabled).
 
 ## 7. Not covered here
 
