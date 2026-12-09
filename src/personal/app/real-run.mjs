@@ -76,11 +76,14 @@ export function validatorsAllowed(ctx, clock) {
   };
 }
 
+// Items dropped by the item-level policy (item-restrictions.mjs), as a count by reason only: nothing of an excluded item is kept.
+const excludedOf = result => { const q = result.quarantine || {}; const o = Object.fromEntries(Object.entries(q).filter(([k, n]) => k.startsWith('excluded:') && Number.isInteger(n)).map(([k, n]) => [k.slice(9), n])); return Object.keys(o).length ? o : null; };
+
 // The run record: counts, status classes and the plan hash, kept in the home. No headline, summary or address of the person's own.
 function writeRunRecord(ctx, { at, plan, nonce, userAgent, result, stats }) {
   const record = { at, planHash: planHash(plan), approval: nonce, applicationVersion: programVersion(), userAgent, requests: stats.requests,
     sources: Object.fromEntries(Object.entries(result.sources || {}).map(([id, r]) => [id, { status: r.status, ...(r.reason ? { reason: r.reason } : {}), ...(r.fetched !== undefined ? { fetched: r.fetched, stored: r.stored, transient: r.transient } : {}) }])),
-    superseded: !!result.superseded };
+    superseded: !!result.superseded, ...(excludedOf(result) ? { excluded: excludedOf(result) } : {}) };
   atomicWrite(ctx, `${RUNS_DIR}/${at.replace(/[:.]/g, '-')}.json`, record);
   return record;
 }
@@ -97,7 +100,7 @@ async function execute(ctx, { plan, nonce, now }, makeTransport) {
   const transport = makeTransport({ plan, userAgent, now: clock, load: () => readJson(ctx, FETCH_STATE_FILE, emptyFetchState()), save: s => atomicWrite(ctx, FETCH_STATE_FILE, s), isPermitted: permitNow(ctx, plan, nonce, clock), mayUseValidators: validatorsAllowed(ctx, clock) });
   const result = await refresh(ctx, { transport, now: t0, only });
   const record = writeRunRecord(ctx, { at: new Date(t0).toISOString(), plan, nonce, userAgent, result, stats: transport.stats() });
-  return { record, sources: result.sources, superseded: !!result.superseded, retainedCount: Object.values(result.sources).reduce((n, r) => n + (r.stored || 0), 0) };
+  return { record, excluded: excludedOf(result), sources: result.sources, superseded: !!result.superseded, retainedCount: Object.values(result.sources).reduce((n, r) => n + (r.stored || 0), 0) };
 }
 
 // The real entry. Exactly these options; any other key is refused, so a transport, a fetch function, a mode or a CLOCK cannot be passed in:

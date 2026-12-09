@@ -79,7 +79,7 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null } 
     }
     const register = derivedRegister(cfg, asOf, canFetch);
     const scratch = emptyState(ctx.stamp());   // never persisted: the store is the only retained record
-    const r = await collect({ register, state: scratch, fetchSource: async src => transport.get(src.feeds[0].url), now, itemPolicy: NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
+    const r = await collect({ register, state: scratch, fetchSource: async src => transport.get(src.feeds[0].url), now, itemPolicy: cfg.itemPolicy || NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
     // Phase 2: commit, under the state lock, only if the decisions are still the ones the content was produced under. Otherwise nothing is
     // written and the person's later change (a withdrawal, a deletion, a subscription change) stands.
     return withLock(ctx, 'state', async () => {

@@ -14,6 +14,6 @@ export function decisionDigest(cfg, user, asOf, { withPreferences = true } = {})
   // P4: topic levels change what is shown first, so a changed level makes the running generation stale and it is rebuilt. Only when set, so a home
   // with no preferences keeps the digest it always had.
   const prefs = withPreferences && user.preferences && user.preferences.topics && Object.keys(user.preferences.topics).length ? { prefs: stable(user.preferences.topics) } : {};
-  const payload = stable({ sources: cfg.sources, publicRecords: cfg.publicRecords || [], caps: capsOf(cfg, asOf), subs, epoch: user.epoch || 0, ...prefs });
+  const payload = stable({ sources: cfg.sources, publicRecords: cfg.publicRecords || [], caps: capsOf(cfg, asOf), subs, epoch: user.epoch || 0, ...(cfg.itemPolicyDigest ? { itemPolicy: cfg.itemPolicyDigest } : {}), ...prefs });
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 20);
 }

@@ -23,6 +23,11 @@ import { guardedFetch } from '../src/ingest/fetcher.mjs';
 import { captureShell, assertShellContentFree, verifyStoredShell, loadVerifiedShell, readShellAsset, readShellTemplate, retainedNeedles, shellFileList, ShellNotContentFree, MAIN_MARK } from '../src/personal/app/shell.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
 import { currentGeneration } from '../src/personal/app/build.mjs';
+import { PermissionRefused, featureStatus } from '../src/personal/permissions.mjs';
+import { validatePersonalConfig } from '../src/personal/config.mjs';
+import { decisionDigest } from '../src/personal/app/decision.mjs';
+import { reconcileStore } from '../src/personal/app/refresh.mjs';
+import { opts as regOpts } from '../src/personal/app/register.mjs';
 import { previewTransport } from '../src/personal/app/feeds.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
 import { excerptLimit, MAX_EXCERPT_CHARS } from '../src/personal/permissions.mjs';
@@ -990,4 +995,56 @@ test('P5A-71 (D) a failed REBUILD keeps a still-permitted site, a later success 
     assert.equal(currentGenerationIdOf(ctx), null, 'the withdrawn permission retired the generation although the rebuild failed');
     assert.deepEqual(rejections, []);
   } finally { process.off('unhandledRejection', onRej); await s.close(); }
+});
+
+// ================= item B (second review): item-level restrictions fail closed =================
+// A permission recorded for a feed cannot grant what the publisher withholds from particular items. A source whose feed may carry such items is declared
+// `policy-required`; without a current item policy (the A4 format) it is unusable, and with one every item is decided by organisation, unknown meaning excluded.
+const KEEP = 'sample-local-keeper';
+const featureStatusOf = (ctx, feature, asOf = '2026-12-05') => { const cfg = loadConfig(ctx); return featureStatus(cfg.sources.find(x => x.id === KEEP), feature, regOpts(cfg, asOf)); };
+const ipEntry = over => ({ requires: 'profile', organisation: { from: 'author', status: 'resolved', evidence: 'fictional: observed in the fictional feed on 2026-12-01' }, profiles: [
+  { id: 'alpha', match: ['Alpha Agency'], action: 'allow', evidence: { ref: 'fictional terms note A', reviewedAt: '2026-12-01' }, rights: { fetch: 'confirmed', headline: 'confirmed', analyse: 'confirmed', group: 'confirmed', excerpt: 'confirmed' } },
+  { id: 'beta', match: ['Beta Office'], action: 'exclude', reason: 'fictional: the terms withhold this body\'s items' }], ...over });
+const policyRaw = over => ({ version: 1, sources: { [KEEP]: ipEntry(over) } });
+function policyCtx({ policy = policyRaw(), mode = 'policy-required' } = {}) {
+  const ctx = newCtx(), cfg = readJson(ctx, rel.config, null), s = cfg.sources.find(x => x.id === KEEP); s.scope.feedUrls = [B];
+  if (mode) s.scope.itemRestrictions = { mode, basis: 'fictional review: the feed carries items of several bodies, one of which the terms withhold' }; atomicWrite(ctx, rel.config, cfg);
+  if (policy) atomicWrite(ctx, rel.itemPolicy, policy); return ctx;
+}
+const mixedFeed = () => { const it = [['Alpha Agency', 'allowed-one'], ['Beta Office', 'withheld-body'], ['Gamma Unit', 'unmatched-body'], [null, 'no-organisation'], ['Alpha Agency; Beta Office', 'joint-with-withheld']].map(([a, t], i) => `<item><title>Sample: ${t}</title><link>https://sample-local-keeper.example/m${i}</link><pubDate>${new Date(NOW - (i + 1) * 60_000).toUTCString()}</pubDate><description>fictional summary ${t}</description>${a ? `<dc:creator>${a}</dc:creator>` : ''}</item>`).join('');
+  return `<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>Sample Local Keeper</title><link>https://sample-local-keeper.example/</link><description>fictional</description>${it}</channel></rss>`; };
+const mixedPublisher = () => publisher({ feed: (req, res) => { res.writeHead(200, { ...XML }); res.end(mixedFeed()); } });
+const keeperPlan = over => ({ sources: [{ sourceId: KEEP, feedUrl: B, minIntervalMinutes: 30 }], ...over });
+test('P5A-72 (B) a mixed-permission feed: only the item of the one resolved, allowed organisation is kept; unknown, unmatched, withheld and joint items are dropped before anything is stored', async () => {
+  const ctx = policyCtx(), s = await setup(mixedPublisher(), { ctx, planOver: keeperPlan() }); const res = await s.run();
+  assert.equal(res.sources[KEEP].status, 'ok'); const kept = loadStore(ctx).items.filter(i => i.source === KEEP);
+  assert.deepEqual(kept.map(i => i.headline), ['Sample: allowed-one'], 'only the allowed organisation\'s item');
+  const everything = [JSON.stringify(readJson(ctx, rel.store, {})), JSON.stringify(readJson(ctx, rel.health, {})), JSON.stringify(readJson(ctx, FETCH_STATE_FILE, {})), ...readdirSync(join(ctx.home, RUNS_DIR)).map(f => readFileSync(join(ctx.home, RUNS_DIR, f), 'utf8'))].join('\n');
+  for (const w of ['withheld-body', 'unmatched-body', 'no-organisation', 'joint-with-withheld']) assert.ok(!everything.includes(w), `${w} is not retained anywhere`);
+  assert.ok(res.excluded && Object.values(res.excluded).reduce((a, b) => a + b, 0) >= 3, 'only a count by reason survives'); assert.deepEqual(Object.keys(res.record.excluded), Object.keys(res.excluded), 'and the run record holds the same counts');
+  });
+test('P5A-73 (B) a source declared policy-required with no item policy is unusable: a plan naming it is refused before any request, and nothing it held is kept', async () => {
+  const ctx = policyCtx({ policy: null }); atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE); const f = await fiction(mixedPublisher()); const plan = mkPlan(ctx, keeperPlan());
+  assert.equal(featureStatusOf(ctx, 'auto-refresh').available, false); assert.equal(featureStatusOf(ctx, 'auto-refresh').missing[0].reason, 'item-level-policy-required');
+  const nonce = recordApproval(ctx, plan, { typedHash: planHash(plan), now: NOW, validForMinutes: 60 });
+  await rejects(__executeWithTransportFactory(ctx, { plan, nonce, now: RUN_AT }, a => createTransportCore({ ...a, fetchImpl: f.connect })), PlanRefused); assert.equal(f.hits.length, 0, 'no request');
+});
+test('P5A-74 (B) a lapsed profile blocks the whole source and the sweep removes what it kept; restoring a current policy restores nothing already removed', async () => {
+  const ctx = policyCtx(), s = await setup(mixedPublisher(), { ctx, planOver: keeperPlan() }); await s.run(); assert.equal(loadStore(ctx).items.filter(i => i.source === KEEP).length, 1);
+  const lapsed = policyRaw(); lapsed.sources[KEEP].profiles[0].expires = '2026-12-06'; atomicWrite(ctx, rel.itemPolicy, lapsed);
+  assert.equal(featureStatusOf(ctx, 'local-retention', '2026-12-05').available, true, 'in date'); assert.equal(featureStatusOf(ctx, 'local-retention', '2026-12-07').available, false, 'lapsed');
+  const rep = reconcileStore(ctx, Date.UTC(2026, 11, 7, 12)); assert.ok(rep.removedItems >= 1); assert.equal(loadStore(ctx).items.filter(i => i.source === KEEP).length, 0);
+  atomicWrite(ctx, rel.itemPolicy, policyRaw()); assert.equal(loadStore(ctx).items.filter(i => i.source === KEEP).length, 0, 'nothing returns by itself');
+});
+test('P5A-75 (B) an item policy that is not understood, or that names a source needing none, makes the configuration unusable; a policy change changes the decision digest', () => {
+  for (const [label, raw, code] of [['bad version', { version: 9, sources: {} }, 'item-policy-invalid'], ['unknown source', { version: 1, sources: { 'no-such': ipEntry() } }, 'item-policy-invalid'], ['unresolved org beside an allow', policyRaw({ organisation: { from: 'author', status: 'unresolved' } }), 'item-policy-invalid']]) { const ctx = policyCtx({ policy: raw }); refuses(() => loadConfig(ctx), PermissionRefused, code); }
+  const ctx = policyCtx({ mode: 'none-declared' }); refuses(() => loadConfig(ctx), PermissionRefused, 'item-policy-for-a-source-that-does-not-require-one');
+  const c1 = policyCtx(), c2 = policyCtx({ policy: policyRaw({ profiles: ipEntry().profiles.slice(0, 1) }) }); const dg = c => decisionDigest(loadConfig(c), loadUser(c), '2026-12-05');
+  assert.notEqual(dg(c1), dg(c2), 'a changed policy supersedes work done under the old one');
+});
+test('P5A-76 (B) a live configuration must declare, with a basis, whether items may be restricted: undeclared or malformed is refused', () => {
+  const live = () => { const c = JSON.parse(readFileSync(PREVIEW_PACK, 'utf8')); c.fictional = false; c.homeId = 'a'.repeat(24); delete c.publicRecords; c.sources = c.sources.slice(0, 1); const x = c.sources[0]; delete x.fictional; delete x.items; delete x.case; delete x.sharedWithPublic; delete x.reusePublicEvidence; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: 'https://terms.example/x', retrievedAt: '2026-10-01' } }; return c; };
+  refuses(() => validatePersonalConfig(live(), { today: '2026-12-05' }), PermissionRefused, 'item-restrictions-undeclared');
+  for (const [v, code] of [[{ mode: 'unknown', basis: 'x' }, 'bad-item-restrictions-mode'], [{ mode: 'none-declared' }, 'item-restrictions-need-a-basis'], [{ mode: 'none-declared', basis: '  ' }, 'item-restrictions-need-a-basis'], ['none-declared', 'bad-item-restrictions']]) { const c = live(); c.sources[0].scope.itemRestrictions = v; refuses(() => validatePersonalConfig(c, { today: '2026-12-05' }), PermissionRefused, code); }
+  const ok = live(); ok.sources[0].scope.itemRestrictions = { mode: 'none-declared', basis: 'fictional review note' }; validatePersonalConfig(ok, { today: '2026-12-05' });
 });

@@ -12,13 +12,15 @@ import { randomBytes } from 'node:crypto';
 import { initPersonalHome, createProductContext } from '../../product/context.mjs';
 import { loadPersonalPermissions, validatePersonalConfig } from '../config.mjs';
 import { emptyStore } from '../retention.mjs';
+import { PermissionRefused } from '../permissions.mjs';
+import { compileItemPolicy } from '../item-restrictions.mjs';
 import { REPO_ROOT } from '../../product/context.mjs';
 
 export const PREVIEW_PACK = join(REPO_ROOT, 'fixtures/personal/preview-pack.json');
 export const PREVIEW_FEEDS = join(REPO_ROOT, 'fixtures/personal/preview-feeds.json');
 export const rel = {
   config: 'config/permissions.json', store: 'state/store.json', user: 'state/user.json', health: 'state/health.json',
-  current: 'build/current.json', generations: 'build/generations', shell: 'build/shell', workspace: 'build/site', lock: 'state/.refresh.lock',
+  current: 'build/current.json', generations: 'build/generations', shell: 'build/shell', workspace: 'build/site', lock: 'state/.refresh.lock', itemPolicy: 'config/item-policy.json',
 };
 export const pathIn = (ctx, r) => join(ctx.home, r);
 
@@ -53,7 +55,12 @@ export function withLock(ctx, name, fn) {
   return next;
 }
 
-export const loadConfig = ctx => loadPersonalPermissions(ctx, { path: pathIn(ctx, rel.config), allowFictionalPreview: true });
+export function loadConfig(ctx) {
+  const cfg = loadPersonalPermissions(ctx, { path: pathIn(ctx, rel.config), allowFictionalPreview: true });
+  // The home's per-item policy, if any (src/personal/item-restrictions.mjs). A file that is not understood makes the whole configuration unusable.
+  const ip = compileItemPolicy(readJson(ctx, rel.itemPolicy, null), cfg, (code, detail) => new PermissionRefused(code, detail));
+  return { ...cfg, itemPolicy: ip.policy, itemPolicyReady: ip.ready, itemPolicyDigest: ip.digest };
+}
 export const defaultUser = () => ({ subscriptions: {}, customFeeds: [], history: [], epoch: 0 });
 export const loadUser = ctx => ({ ...defaultUser(), ...readJson(ctx, rel.user, {}) });
 export const saveUser = (ctx, u) => atomicWrite(ctx, rel.user, u);
