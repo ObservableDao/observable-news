@@ -31,7 +31,7 @@ test('P6-B1 Saved, Search, Reading history and Reading now name the publisher an
   const settle = async () => { await s.idle(); await s.idle(); await sleep(300); };
   try {
     // sources whose only reviewed section is a subject (their unclassified stories carry it as the source's own), and a reading-only source with a subject section
-    editConfig(get => { get('sample-excerpt-friendly').sections = ['space']; get('sample-categorise-only').sections = ['technology']; get('sample-aero-desk').sections = ['aerospace']; get('sample-lapsed').sections = ['economy']; get('sample-reading-only').sections = ['defence']; });
+    editConfig(get => { get('sample-excerpt-friendly').sections = ['science-space'];   // a launch name: the build gives a single-section source's unclassified stories that section, as the source's own get('sample-reading-only').sections = ['defence']; });
     await s.refresh(); await settle();
     const store = loadStore(ctx), basis = mapsOf().sectionBasis, sec = mapsOf().sectionOf;
     const mine = id => store.items.filter(i => i.source === id);
