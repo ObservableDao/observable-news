@@ -107,7 +107,7 @@ test('P2-6 configuration fails closed: missing, malformed, inconsistent and wron
 
 const liveConfig = homeId => {
   const c = clone(pack); c.fictional = false; c.homeId = homeId; delete c.publicRecords;
-  for (const x of c.sources) { delete x.fictional; delete x.items; delete x.case; delete x.sharedWithPublic; delete x.reusePublicEvidence; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: `https://terms.example/${x.id}`, retrievedAt: '2026-10-01' } }; }
+  for (const x of c.sources) { delete x.fictional; delete x.items; delete x.case; delete x.sharedWithPublic; delete x.reusePublicEvidence; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: `https://terms.example/${x.id}`, retrievedAt: '2026-10-01' } }; x.scope = { ...(x.scope || {}), itemRestrictions: { mode: 'none-declared', basis: 'fictional test declaration: the feed carries only the publisher\'s own items' } }; }
   return c;
 };
 test('P2-7 Personal configuration loads only through a Personal home bound to it; a Public context and a fictional pack are refused', () => {
@@ -211,7 +211,7 @@ test('P2-11 evidence structure: a live source needs a real archive or granted pe
 });
 function liveConfigFor(homeId) {
   const c = clone(pack); c.fictional = false; c.homeId = homeId; delete c.publicRecords;
-  for (const x of c.sources) { delete x.fictional; delete x.items; delete x.case; delete x.sharedWithPublic; delete x.reusePublicEvidence; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: `https://terms.example/${x.id}`, retrievedAt: '2026-10-01' } }; }
+  for (const x of c.sources) { delete x.fictional; delete x.items; delete x.case; delete x.sharedWithPublic; delete x.reusePublicEvidence; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: `https://terms.example/${x.id}`, retrievedAt: '2026-10-01' } }; x.scope = { ...(x.scope || {}), itemRestrictions: { mode: 'none-declared', basis: 'fictional test declaration: the feed carries only the publisher\'s own items' } }; }
   return c;
 }
 

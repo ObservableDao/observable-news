@@ -61,6 +61,8 @@ export function validatePersonalConfig(cfg, { today = todayUtc() } = {}) {
       if (!(realDate(a.reviewedAt) && a.reviewedAt <= today)) throw new PermissionRefused('review-date-missing-malformed-or-in-the-future', `${s.id}.${a.purpose}`);
     }
     if (s.scope !== undefined) validateScope(s);
+    // Unknown item-level restrictions fail closed: a live source says, with a basis, whether its feed carries items the permission does not reach.
+    if (cfg.fictional !== true && !(s.scope && s.scope.itemRestrictions)) throw new PermissionRefused('item-restrictions-undeclared', s.id);
     if (s.evidence !== undefined) validateEvidence(s, cfg, today);
   }
   const pubIds = new Set();
@@ -79,8 +81,17 @@ export function validatePersonalConfig(cfg, { today = todayUtc() } = {}) {
 function validateScope(s) {
   const sc = s.scope;
   if (!isObj(sc)) throw new PermissionRefused('bad-scope', s.id);
-  only(sc, ['feedUrls', 'linkHosts', 'minRefreshMinutes', 'maxRetentionDays', 'defaultRetentionPermitted', 'analysisText', 'maxExcerptChars', 'attribution', 'conditions'], `${s.id}.scope`);
+  only(sc, ['feedUrls', 'linkHosts', 'minRefreshMinutes', 'maxRetentionDays', 'defaultRetentionPermitted', 'analysisText', 'maxExcerptChars', 'attribution', 'conditions', 'itemRestrictions'], `${s.id}.scope`);
+  if (sc.itemRestrictions !== undefined) {
+    const r = sc.itemRestrictions; if (!isObj(r)) throw new PermissionRefused('bad-item-restrictions', s.id);
+    only(r, ['mode', 'basis'], `${s.id}.scope.itemRestrictions`);
+    if (!['none-declared', 'policy-required'].includes(r.mode)) throw new PermissionRefused('bad-item-restrictions-mode', s.id);
+    if (typeof r.basis !== 'string' || !r.basis.trim() || r.basis.length > 400) throw new PermissionRefused('item-restrictions-need-a-basis', s.id);
+  }
   if (sc.feedUrls !== undefined && (!Array.isArray(sc.feedUrls) || sc.feedUrls.some(u => typeof u !== 'string' || !HTTPS.test(u)))) throw new PermissionRefused('bad-scope-feed-url', s.id);
+  // One source is one feed: the shared pipeline fetches a source's first feed only, and a second address under one id would be silently ignored. Several feeds of one
+  // organisation are separate sources that share an ownerGroup (so they count as one publisher), each with its own permissions, interval and attribution.
+  if (Array.isArray(sc.feedUrls) && sc.feedUrls.length > 1) throw new PermissionRefused('one-feed-per-source', `${s.id}: list each feed as its own source with the same ownerGroup`);
   if (sc.linkHosts !== undefined && (!Array.isArray(sc.linkHosts) || sc.linkHosts.some(h => typeof h !== 'string' || !/^[a-z0-9.-]+$/.test(h)))) throw new PermissionRefused('bad-scope-link-hosts', s.id);
   for (const k of ['minRefreshMinutes', 'maxRetentionDays', 'maxExcerptChars']) if (sc[k] !== undefined && !(Number.isInteger(sc[k]) && sc[k] > 0)) throw new PermissionRefused('bad-scope-limit', `${s.id}.${k}`);
   if (sc.defaultRetentionPermitted !== undefined && typeof sc.defaultRetentionPermitted !== 'boolean') throw new PermissionRefused('bad-scope-limit', `${s.id}.defaultRetentionPermitted`);
