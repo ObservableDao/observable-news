@@ -46,7 +46,9 @@ test('P6-B1 Saved, Search, Reading history and Reading now name the publisher an
     assert.ok(storyLevel && basis[storyLevel.id] === 'story' && sec[storyLevel.id] === 'defence', 'a story the build classified itself as Defence');
     assert.ok(sourceLevel, `a story that carries a subject only as its source's own (${diag})`);
     const srcLabel = `${nameOf(sec[sourceLevel.id])} source`, srcPub = pubName(sourceLevel.source);
-    const word = sourceLevel && (sourceLevel.headline.match(/[A-Za-z]{7,}/g) || []).find(w => !/^(Invented|Fictional|Imaginary|Sample)$/i.test(w)); assert.ok(word, 'a distinctive word to search for');
+    // Search finds a story by words the page lets it index. A source's own headline wording is kept out of the index when the source's permission does not allow it, so the source-level search
+    // looks for the publisher's name (it is on the story page as the publisher of the story), which is exactly the attribution this test is about.
+    const word = srcPub.split(/\s+/).filter(w => w.length >= 5 && !/^sample$/i.test(w)).pop(); assert.ok(word, 'a distinctive word of the publisher\'s name to search for');
     assert.ok(noLabel && basis[noLabel.id] === 'source' && sec[noLabel.id] === 'uk', 'a story whose only label would be the publisher\'s location (UK)');
     assert.ok(mapsOf().sectionOf[storyLevel.id], 'the map is read from the live generation');
 
