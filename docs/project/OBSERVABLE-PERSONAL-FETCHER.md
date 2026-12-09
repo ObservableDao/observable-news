@@ -16,11 +16,13 @@ To retrieve, on request, the news feeds that a publisher itself offers (for exam
 
 ## How it identifies itself
 
-Every request carries one fixed identification string of the form:
+How a request identifies the program is decided per source, from that source's reviewed terms (decided 9 December 2026):
 
-`ObservablePersonal/<version> (+<address of this page>)`
+- **product-only:** `ObservablePersonal/<version>`, for example `ObservablePersonal/0.5.0`, where the publisher's archived conditions ask for no contact route;
+- **contact-url:** `ObservablePersonal/<version> (+<address of this page>)`, where they ask for a means of contact;
+- **monitored-contact:** the same, only where they make a monitored route a condition. The project does not operate a monitored route, so such a source is not used.
 
-**To confirm:** the final address of this page. Until it is published at a stable address, the identification string is not used and the fetcher makes no requests.
+A source whose requirement is not settled is not requested at all.
 
 ## How it behaves
 
@@ -35,17 +37,14 @@ These are the rules the fetcher is designed to follow. They are design commitmen
 - It honours a publisher's robots directives and any stated bot or automated-access policy.
 - It uses time limits and a size limit on every response, and follows no redirects: if a feed address redirects, the fetcher stops for that source and the redirect is left for a person to review.
 - It sends nothing about the person using it.
-- It is stopped at once, and the source removed, if a publisher asks.
+- If a publisher answers with HTTP 401, 403, 410 or 451, the source is suspended and not requested again until the owner reviews it; for 401, 403 and 451 every reviewed feed at that address stops too.
+- It is stopped at once if a publisher asks and the owner learns of the request (see below for the limitation).
 
 ## How to reach the project
 
-**To confirm:** the contact route. The intended route is the project's existing public repository issue tracker at `https://github.com/ObservableDao/observable-news/issues`, which is not yet confirmed as monitored for this purpose. A publisher who wants the fetcher to stop, to change how it behaves, or to ask a question should be able to use it. Before this page takes effect the owner must confirm that:
+The project's public issue tracker, `https://github.com/ObservableDao/observable-news/issues`, is available. **It is not routinely monitored.** A request posted there is seen when the owner next looks, which may not be soon. No email address is listed because none has been created, and none will be invented.
 
-1. the route exists and accepts reports from people without accounts where a publisher needs that, or an alternative is named;
-2. someone monitors it and will act on a request promptly;
-3. it satisfies any publisher's archived requirements for a contact.
-
-No email address is listed here because none has been created, and none will be invented.
+**Limitation, stated plainly.** The fetcher stops by itself only on what it can see in the publisher's own answers: a robots.txt rule or a refusing HTTP status. It cannot detect an objection sent separately (by post, email or a message elsewhere). Such a request is acted on immediately once the owner knows of it, but there is no promise of prompt detection. A source whose terms require a monitored contact route is not used.
 
 ## Changes
 
