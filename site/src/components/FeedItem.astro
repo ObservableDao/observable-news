@@ -9,21 +9,23 @@ import SaveButton from './SaveButton.astro';
 import Time from './Time.astro';
 import { item as getItem, source, storyHref, othersLine, coverageInline, isAttributed, plainTitle, type Group } from '../lib/data';
 import { hm } from '../lib/format';
-interface Props { group: Group; showSection?: boolean; 'data-extra'?: string }
-const { group: g, showSection = true, 'data-extra': extra } = Astro.props;
+interface Props { group: Group; showSection?: boolean; quiet?: boolean; 'data-extra'?: string }
+const { group: g, showSection = true, quiet = false, 'data-extra': extra } = Astro.props;
+// On a page the search index reads, the labels around a story are kept out of the search text (quiet); elsewhere nothing is added.
+const ig = quiet ? '' : undefined;
 const first = getItem(g.first);
 const shown = first.excerpt ? first : getItem(g.lead);
 const href = storyHref(g, first).href;
 ---
 <li class="fi" data-extra={extra} data-item data-sec={g.section ?? ''} data-srcs={g.publishers} data-at={g.firstSeen}>
-<div class="fi-t tnum"><Time iso={g.firstSeen} fmt="hm" class="t" freshClass /><Time iso={g.firstSeen} class="a" /></div>
+<div class="fi-t tnum" data-pagefind-ignore={ig}><Time iso={g.firstSeen} fmt="hm" class="t" freshClass /><Time iso={g.firstSeen} class="a" /></div>
 <div class="fi-b">
-<Kicker section={showSection ? g.section : null} extra={g.updated ? `New reports ${hm(g.lastSeen)}` : null} size="s" fresh={g.updated} />
+<Kicker section={showSection ? g.section : null} extra={g.updated ? `New reports ${hm(g.lastSeen)}` : null} size="s" fresh={g.updated} quiet={quiet} />
 <Headline item={first} group={g} class="hC" />
 {shown.excerpt && <><p class="body comfy-only" data-pub data-attr-excerpt={isAttributed(shown) ? shown.id : undefined} data-pagefind-ignore={isAttributed(shown) ? '' : undefined}>{shown.excerpt}{shown !== first && <span class="meta"> ({source(shown.src).name})</span>}</p>{shown !== first && <Credit item={shown} class="comfy-only" />}<Credit item={shown} mode="label" class="comfy-only" /></>}
 <div class="meta row gap-m">
-<span>First reported by <b class="c-ink2 w6">{source(first.src).name}</b> at <Time iso={first.at} fmt="hm" /></span>
-{g.page ? <a class="compare t44" href={`/story/${g.id}/#compare`}><span class="hl">Compare coverage</span></a> : <span>{g.coverage}</span>}
+<span><span data-pagefind-ignore={ig}>First reported by </span><b class="c-ink2 w6">{source(first.src).name}</b><span data-pagefind-ignore={ig}> at <Time iso={first.at} fmt="hm" /></span></span>
+{g.page ? <a class="compare t44" data-pagefind-ignore={ig} href={`/story/${g.id}/#compare`}><span class="hl">Compare coverage</span></a> : <span data-pagefind-ignore={ig}>{g.coverage}</span>}
 </div>
 </div>
 <SaveButton id={g.id} title={plainTitle(first)} href={href} section={g.section} meta={othersLine(g)} />

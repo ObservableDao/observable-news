@@ -9,6 +9,7 @@ const { ed } = Astro.props;
 ---
 <Base title={`The Daily Briefing, ${dateLong(`${ed.date}T12:00:00Z`)}`} dest="Briefing" menuCurrent="The Daily Briefing">
 <main id="main" class="wrap page-pad stack gap30" data-pagefind-body>
+<span hidden data-pagefind-filter="kind:briefing"></span>
 <Edition ed={ed} isLatest={latestEdition?.date === ed.date} />
 </main>
 </Base>

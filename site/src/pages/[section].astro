@@ -51,12 +51,13 @@ const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedA
 </div>
 ) : null}
 <main id="main" class="wrap page-pad stack gap22" data-pagefind-body>
+<span hidden data-pagefind-filter="kind:section"></span><span hidden data-pagefind-filter={`section:${s.id}`}></span>
 {!isAI && (
 <header class={`ph bc-${s.token}`}>
 <div class="rule-k"></div>
 <div class="ph-row">
-<div><span class={`kk k-${s.token}`}>{launch && launch !== s.name ? `Section · part of ${launch}` : 'Section'}</span><h1 class="h1p">{s.name}</h1><p class="dek">{s.dek}</p></div>
-<p class="meta lh16">{todayCount} {todayCount === 1 ? 'story' : 'stories'} today{last ? ` · page updated ${hm(last)}` : ''}<br><span class="label-auto">Selected automatically · <a href="/about/sources/#tagging">how stories are sorted</a></span></p>
+<div><span class={`kk k-${s.token}`} data-pagefind-ignore>{launch && launch !== s.name ? `Section · part of ${launch}` : 'Section'}</span><h1 class="h1p">{s.name}</h1><p class="dek">{s.dek}</p></div>
+<p class="meta lh16" data-pagefind-ignore>{todayCount} {todayCount === 1 ? 'story' : 'stories'} today{last ? ` · page updated ${hm(last)}` : ''}<br><span class="label-auto">Selected automatically · <a href="/about/sources/#tagging">how stories are sorted</a></span></p>
 </div>
 </header>
 )}
@@ -64,7 +65,7 @@ const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedA
 <article class="grid g-75 ai-feature bt2-none">
 {fimg && fimg.img && <Figure img={fimg.img} ratio="3/2" eager />}
 <div class="stack gap10">
-<Kicker section="ai" extra={coverageInline(feature)} />
+<Kicker section="ai" extra={coverageInline(feature)} quiet />
 <Headline item={fi} group={feature} class="hA" tag="h2" />
 {fi.excerpt && <><p class="dek-s" data-pub data-attr-excerpt={isAttributed(fi) ? fi.id : undefined} data-pagefind-ignore={isAttributed(fi) ? '' : undefined}>{fi.excerpt}</p><Credit item={fi} mode="label" /></>}
 {fi.evidence && library.get(fi.evidence) ? <Evidence level={library.get(fi.evidence)!.level} by={library.get(fi.evidence)!.by} /> : <span class="meta">Not classified: automated coverage, not yet checked by an editor.</span>}
@@ -86,7 +87,7 @@ const hpieces = hsub ? piecesOf(hsub).sort((a, b) => (a.reviewedAt < b.reviewedA
 <div class="grid g-84">
 <div class="stack gap18 min0">
 {isAI && <h2 class="sech pt4">All AI coverage</h2>}
-<Feed groupIds={idx.groups} showSection={false} sectionSelect={false} emptyText={`Nothing in ${s.name} yet. Stories appear here as permitted sources report them.`} />
+<Feed groupIds={idx.groups} showSection={false} sectionSelect={false} quiet emptyText={`Nothing in ${s.name} yet. Stories appear here as permitted sources report them.`} />
 </div>
 <div class="stack gap26 min0">
 <FeedAside section={s.id} />

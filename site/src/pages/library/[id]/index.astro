@@ -19,6 +19,7 @@ const subj = isHist && x.subject ? subjectById.get(x.subject) : null;
 ---
 <Base title={x.title} section={isHist ? 'history-impact' : x.section} description={x.standfirst}>
 <main id="main" class="wrap page-pad stack gap30" data-pagefind-body>
+<span hidden data-pagefind-filter={`kind:${isHist ? 'history' : 'library'}`}></span>{x.section && <span hidden data-pagefind-filter={`section:${x.section}`}></span>}
 <header class={`story-head bc-${tok}`}>
 <div class="rule-k"></div>
 {isHist ? (
@@ -28,7 +29,7 @@ const subj = isHist && x.subject ? subjectById.get(x.subject) : null;
 )}
 <h1 class="h1p h1s story-h1">{x.title}</h1>
 <p class="dek story-dek">{x.standfirst}</p>
-<p class="meta metabar">Written by Observable’s editors · reviewed on {x.reviewedAt}{x.nextReviewAt ? ` · next review due ${x.nextReviewAt}` : ''} · {x.references.length} reference{x.references.length === 1 ? '' : 's'}</p>
+<p class="meta metabar" data-pagefind-ignore>Written by Observable’s editors · reviewed on {x.reviewedAt}{x.nextReviewAt ? ` · next review due ${x.nextReviewAt}` : ''} · {x.references.length} reference{x.references.length === 1 ? '' : 's'}</p>
 </header>
 <div class="grid g-84">
 <article class="stack gap22 min0 lib-body">

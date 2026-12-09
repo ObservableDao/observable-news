@@ -20,6 +20,7 @@ import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from '
 import { join, relative, extname, dirname } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { checkCredit, checkIndex } from './credit-checks.mjs';
+import { checkSearchPage, checkSearchFragments } from './search-checks.mjs';
 import { findRetiredPhrases, findCorrectionPromises, checkStoryCount, findUnapprovedCorrectionWording, checkCorrectionLabels } from '../../src/site/wording.mjs';
 import { snapshotBoundaryProblems } from '../src/lib/boundary.mjs';
 
@@ -36,6 +37,15 @@ const NOT_TODAY = /today[’']s (?:reporting|coverage|headlines|news on)|In the 
 const MAX_FILES = 15000, MAX_HTML = 500_000, MAX_HTML_GZ = 80_000, MAX_JS = 40_000, MAX_CSS = 60_000;
 const errs = [], warn = [];
 const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+// Pagefind writes its index files gzip-compressed, and the decompressed bytes begin with a short marker ("pagefind_dcd"); read them
+// whichever way round a version puts the two, or neither.
+const MARKER = Buffer.from('pagefind_dcd');
+const unmark = b => (b.subarray(0, MARKER.length).equals(MARKER) ? b.subarray(MARKER.length) : b);
+const unpack = buf => {
+  let b = unmark(buf);
+  try { b = gunzipSync(b); } catch { /* not gzip */ }
+  return unmark(b);
+};
 const files = walk(dir);
 const rel = p => '/' + relative(dir, p).split('\\').join('/');
 const exists = new Set(files.map(rel));
@@ -47,7 +57,7 @@ if (files.length >= MAX_FILES) errs.push(`file count ${files.length} reaches the
 // Canary: text files, plus Pagefind's compressed index.
 for (const f of files) {
   let buf = readFileSync(f);
-  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { try { buf = gunzipSync(buf); } catch { /* not gzip */ } }
+  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { buf = unpack(buf); }
   if (buf.includes(CANARY)) errs.push(`canary found in ${rel(f)}`);
   if (buf.includes(ITEM_CANARY)) errs.push(`item-policy canary found in ${rel(f)}`);
   if (buf.includes(HISTORY_CANARY)) errs.push(`history canary found in ${rel(f)}`);
@@ -71,15 +81,20 @@ if (synthetic) { const W = await import('../../fixtures/site/world.mjs'); credit
 for (const f of files) {
   if (!creditExcluded.length) break;
   let buf = readFileSync(f);
-  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { try { buf = gunzipSync(buf); } catch { /* not gzip */ } }
+  if (f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)) { buf = unpack(buf); }
   for (const u of creditExcluded) if (buf.includes(u)) errs.push(`an item left out for want of credit appears in ${rel(f)}: ${u}`);
 }
 // The search index never holds attributed text: author names and notices are words that appear only in credit blocks. A control word
 // that must be indexed proves the method can see the index.
 if (CREDIT && CREDIT.items.size) {
-  const texts = files.filter(f => f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)).map(f => { try { return gunzipSync(readFileSync(f)).toString('utf8'); } catch { return ''; } });
+  const texts = files.filter(f => f.includes(`${'/'}pagefind${'/'}`) && /\.pf_/.test(f)).map(f => unpack(readFileSync(f)).toString('utf8'));
   const forbidden = [...new Set([...CREDIT.items.values()].map(i => i.credit?.by).filter(Boolean))].map(b => b.split(/\s*&\s*/)[0]).concat(Object.values(CREDIT.attribution).flatMap(a => a.notices));
   for (const e of checkIndex(texts, { forbidden, control: 'observatory' })) errs.push(e);
+}
+// The search index: every indexed page says what kind it is, has a title, and holds no interface wording (search-checks.mjs).
+{
+  const frags = files.filter(f => f.includes(`${'/'}pagefind${'/'}fragment${'/'}`)).map(f => unpack(readFileSync(f)).toString('utf8'));
+  for (const e of checkSearchFragments(frags)) errs.push(`search index: ${e}`);
 }
 const resolveLink = (from, href) => {
   const u = new URL(href, 'http://site' + rel(from).replace(/index\.html$/, ''));
@@ -130,6 +145,7 @@ for (const f of html) {
     catch (e) { errs.push(`${r}: ${e.message}`); }
   }
   for (const e of checkCorrectionLabels(s)) errs.push(`${r}: ${e}`);
+  for (const e of checkSearchPage(s)) errs.push(`${r}: ${e}`);
   if (CREDIT && !r.startsWith('/pagefind/')) {
     for (const e of checkCredit(s, CREDIT)) errs.push(`${r}: ${e}`);
     const nb = (s.match(/\bdata-credit-item=/g) || []).length; creditStats.blocks += nb; if (nb) creditStats.pagesWithCredit++; creditStats.excerptLabels += (s.match(/\bdata-credit-mod=/g) || []).length;
