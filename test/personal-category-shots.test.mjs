@@ -18,6 +18,7 @@ const ON = process.env.PERSONAL_BUILD === '1' && process.env.PERSONAL_BROWSER ==
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const REPORT = process.env.PERSONAL_REPORT_DIR || mkdtempSync(join(tmpdir(), 'obs-p6-shots-'));
 const NAV = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-user': '?1', 'sec-fetch-site': 'none' };
+const LOG = (process.env.LOG_SHOTS_IA || '').split('|').filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 test('P6-B1 Saved, Search, Reading history and Reading now name the publisher and tell a story\'s own category from the source\'s subject, in both themes', { skip: !ON, timeout: 900_000 }, async () => {
@@ -73,7 +74,10 @@ test('P6-B1 Saved, Search, Reading history and Reading now name the publisher an
     for (const [view, vp] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) for (const scheme of ['light', 'dark']) {
       const p = await newPage(vp, scheme), tag = `${view} ${scheme}`;
       try {
-        const shot = async name => p.screenshot({ path: join(shots, `cat-${name}-${view}-${scheme}.jpg`), type: 'jpeg', quality: 70, fullPage: false });
+        const shot = async name => {
+          const key = `cat-${name}-${view}-${scheme}`, f = join(shots, `${key}.jpg`); await p.screenshot({ path: f, type: 'jpeg', quality: 70, fullPage: false });
+          if (LOG.some(x => key.startsWith(x))) { const b = readFileSync(f).toString('base64'); for (let o = 0, n = 0; o < b.length; o += 3000, n++) console.log(`SHOT ${key}.jpg ${n} ${b.slice(o, o + 3000)}`); console.log(`SHOTEND ${key}.jpg ${b.length}`); }   // only when the pull request carries the log-screenshots label
+        };
         const over = async () => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         await check(tag, 'saved', async () => {
           await go(p, '/saved/'); const t = (await text(p)).toLowerCase();
