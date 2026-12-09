@@ -1192,6 +1192,8 @@ test('P5A-97 robots.txt disallowing the feed prevents the request; a 429 still b
   const ctx = newCtx(), t = await setup(publisher({ feed: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(429, { 'retry-after': '3600' }); return res.end(); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
   await t.run(); const st = readJson(ctx, FETCH_STATE_FILE, null);
   assert.equal(st.sources['sample-reading-only'].hold, undefined, 'a 429 is a request to wait, not a refusal'); assert.ok(st.origins['https://sample-reading-only.example'].blockedUntil > RUN_AT, 'and is honoured as a back-off');
+});
+
 // ================= hand-over wiring (9 December, 20:58): an approved run's result adopted by the session, once (fictional, local servers only) =================
 test('P5A-90 an approved run over a local fictional publisher is adopted by the running session through its one-shot hand-over: shown, re-decided per request, never written', async () => {
   installNetworkGuard(); const s = await setup(), res = await s.run();
