@@ -8,14 +8,37 @@
 // The interface (the server's session) holds them in memory and re-decides them at every request against the current permissions (reassessTransient in
 // server.mjs). They are never written to the store, state, health, run record, snapshot, generated pages, search index or any log, and a restart ends them.
 //
-// P5C (not started) calls `adoptTransient(session, fetchedIds, run.takeTransient())` after an approved run; the preview refresh path uses the same function.
+// After an approved run, the session adopts the result with `adoptRun(session, result)` (below), which takes the stories through the one-shot
+// `takeTransient()` and hands them to `adoptTransient`; the preview refresh path uses `adoptTransient` directly. Nothing here starts a run: the real
+// entry (real-run.mjs, runApprovedRefresh) stays inactive until P5C is approved, and the server does not import it.
 export function holdTransient(items) {
-  let held = Array.isArray(items) ? items.slice() : [];
-  return () => { const out = held; held = []; return out; };
+  let held = Array.isArray(items) ? items.slice() : [], taken = false;
+  const take = () => { taken = true; const out = held; held = []; return out; };
+  Object.defineProperty(take, 'taken', { get: () => taken, enumerable: false });
+  return take;
 }
 // Stories of a source that was just fetched replace that source's earlier ones; other sources' stories are untouched.
 export function adoptTransient(session, fetchedIds, items) {
   const ids = new Set(fetchedIds);
   session.transient = session.transient.filter(x => !ids.has(x.source)).concat(items);
+  return session.transient.length;
+}
+
+// Adopt an approved run's result into the session, once. Returns a COUNT only.
+//   - A result that is not a run result (no one-shot hand-over), or whose hand-over was already taken, is refused: a second adoption cannot clear or
+//     replace what the first one showed, and a copy of a result (JSON, a log) carries no hand-over at all.
+//   - A superseded run hands over nothing, and its hand-over is spent.
+//   - Only sources the run actually read (status "ok") are replaced, and only stories of those sources are adopted.
+// What is adopted is decided again on every request against the current permissions (server.mjs, reassessTransient): a withdrawal, an unsubscription,
+// a changed address or the end of the program ends it. Nothing is written.
+export class HandoverRefused extends Error { constructor(code) { super(code); this.code = code; } }
+export function adoptRun(session, result) {
+  const take = result && result.takeTransient;
+  if (typeof take !== 'function') throw new HandoverRefused('not-a-run-result');
+  if (take.taken) throw new HandoverRefused('hand-over-already-taken');
+  const items = take();
+  if (result.superseded) return 0;
+  const ok = new Set(Object.entries(result.sources || {}).filter(([, v]) => v && v.status === 'ok').map(([k]) => k));
+  adoptTransient(session, ok, items.filter(x => x && ok.has(x.source)));
   return session.transient.length;
 }
