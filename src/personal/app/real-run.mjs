@@ -6,6 +6,7 @@
 //
 // Nothing in this repository calls runApprovedRefresh with a real plan: the command-line tool does not import this file, no approval exists, and
 // no identifier is active. A test-only transport cannot be selected here by any option, environment variable or file (tests/p5a pin this).
+import { checkProjectPolicy } from './project-policy.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../product/context.mjs';
@@ -104,6 +105,7 @@ async function execute(ctx, { plan, nonce, now }, makeTransport) {
 export async function runApprovedRefresh(ctx, options = {}) {
   const keys = Object.keys(options);
   if (keys.some(k => !['plan', 'nonce'].includes(k))) throw new PlanRefused('unknown-option', keys.filter(k => !['plan', 'nonce'].includes(k)).join(', '));
+  checkProjectPolicy(options.plan);   // the project's own floors (an hour per feed, an hour per origin batch, two seconds between requests), before anything else
   return execute(ctx, { plan: options.plan, nonce: options.nonce, now: () => Date.now() }, createProductionTransport);
 }
 

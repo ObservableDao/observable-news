@@ -15,6 +15,7 @@
 //   7. permission, subscription, exact endpoint, applicable conditions and the run's own validity are checked by `isPermitted` immediately before
 //      EVERY request that reaches the wire (robots.txt included), after any wait, on the real clock
 // robots.txt is honoured for every origin (shared fetcher, verification mode: a robots.txt redirect or any 4xx other than 404 and 410 means stop).
+import { randomBytes } from 'node:crypto';
 import { createFetcher, guardedFetch } from '../../ingest/fetcher.mjs';
 import { PRODUCT_TOKEN } from './operator-id.mjs';
 import { validatePlan } from './run-plan.mjs';
@@ -55,7 +56,8 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
   if (typeof userAgent !== 'string' || !userAgent.startsWith(`${PRODUCT_TOKEN}/`)) throw new RealTransportRefused('no-identifier');
   if (typeof fetchImpl !== 'function' || typeof load !== 'function' || typeof save !== 'function') throw new RealTransportRefused('incomplete-dependencies');
   const L = plan.limits, byUrl = new Map(plan.sources.map(s => [s.feedUrl, s]));
-  let requests = 0, lastWire = 0, attempted = false, refusal = null, current = null, getRequests = 0;
+  const runId = randomBytes(8).toString('hex');   // this transport's run: the reviewed feeds of one origin are one batch only within one run
+  let requests = 0, lastWire = 0, attempted = false, refusal = null, current = null, getRequests = 0, spacingLoaded = false;
   const pending429 = [];   // responses seen during one get() that ask us to back off: { origin, header }
   const pendingValidators = new Map();   // sourceId -> { etag, lastModified }: handed to the refresh, which keeps them only after the body was kept
   let state = null;
@@ -68,7 +70,7 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     const cur = current;
     const kind = !cur ? null : url === cur.href ? 'feed' : url === `${cur.origin}/robots.txt` ? 'robots' : null;
     if (!kind) throw coded('not-approved');
-    const wait = lastWire + L.globalMinSpacingMs - now();
+    const wait = Math.min(lastWire + L.globalMinSpacingMs - now(), L.globalMinSpacingMs);   // never longer than the spacing itself (a clock that went backwards cannot stall the run)
     if (wait > 0) await sleep(wait);
     const why = verdict(cur.src.sourceId, { url, kind });
     if (why) { refusal = why; throw coded(why); }
@@ -87,6 +89,7 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     const src = byUrl.get(href);
     if (!src) return { status: 'error', code: 'not-approved' };                                   // 1. exact endpoints; nothing sent
     state = load() || emptyFetchState(); state.sources ||= {}; state.origins ||= {};
+    if (!spacingLoaded) { spacingLoaded = true; lastWire = Math.max(lastWire, Number(state.lastWireAt) || 0); }   // the spacing between outbound requests also holds across runs
     const t = now(), st = state.sources[src.sourceId] || {}, origin = new URL(href).origin, ob = state.origins[origin];
     const no = verdict(src.sourceId, { url: href, kind: 'feed' });
     if (no) return { status: 'error', code: no };                                                 // 7. (checked again before each request below)
@@ -95,6 +98,9 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     if (ob && ob.blockedUntil && t < ob.blockedUntil) return { status: 'error', code: 'retry-after', until: new Date(ob.blockedUntil).toISOString() };
     const gap = src.minIntervalMinutes * 60_000;
     if (st.lastRequestAt && t - st.lastRequestAt < gap) return { status: 'error', code: 'interval-not-reached', until: new Date(st.lastRequestAt + gap).toISOString() };
+    // One collection batch per origin per originBatchMinutes: the first request of a run to an origin starts a batch, the reviewed feeds of that origin may all
+    // be collected within that run, and no other run may visit the origin until the period has passed. Kept in the home, so it holds across separate runs.
+    if (ob && ob.batchAt && ob.batchRun !== runId && t - ob.batchAt < L.originBatchMinutes * 60_000) return { status: 'error', code: 'origin-batch-interval-not-reached', until: new Date(ob.batchAt + L.originBatchMinutes * 60_000).toISOString() };
     if (requests >= L.maxRequests) return { status: 'error', code: 'request-budget-exhausted' };
     pending429.length = 0; attempted = false; refusal = null; getRequests = 0; current = { src, href, origin };
     const useValidators = !!(st.etag || st.lastModified) && mayUseValidators(src.sourceId) === true;
@@ -117,7 +123,11 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     // Written onto the CURRENT state (not the copy read at the start), so a deletion made while the request was in flight is not undone.
     const fresh = load() || emptyFetchState(); fresh.sources ||= {}; fresh.origins ||= {};
     const fs = fresh.sources[src.sourceId] || (fresh.sources[src.sourceId] = {});
-    if (attempted) fs.lastRequestAt = after;                                                       // a request left: the interval runs from now, answer or no answer
+    if (attempted) {
+      fs.lastRequestAt = after;                                                                    // a request left: the interval runs from now, answer or no answer
+      fresh.lastWireAt = lastWire;
+      const o = fresh.origins[origin] || (fresh.origins[origin] = {}); if (o.batchRun !== runId) { o.batchAt = t; o.batchRun = runId; }
+    }
     if (!useValidators && (fs.etag !== undefined || fs.lastModified !== undefined) && mayUseValidators(src.sourceId) !== true) { delete fs.etag; delete fs.lastModified; }
     if (hold) fs.hold = hold;
     for (const p of pending429) { const o = fresh.origins[p.origin] || (fresh.origins[p.origin] = {}); o.blockedUntil = Math.max(o.blockedUntil || 0, p.until); }

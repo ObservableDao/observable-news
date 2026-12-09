@@ -24,6 +24,7 @@ import { captureShell, assertShellContentFree, verifyStoredShell, loadVerifiedSh
 import { startServer } from '../src/personal/app/server.mjs';
 import { previewTransport } from '../src/personal/app/feeds.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
+import { excerptLimit, MAX_EXCERPT_CHARS } from '../src/personal/permissions.mjs';
 import { mkdirSync, writeFileSync, cpSync } from 'node:fs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,7 +38,7 @@ const UA = `ObservablePersonal/${programVersion()} (+${CONTACT})`;
 const mkPlan = (ctx, over = {}) => ({
   version: 1, homeId: ctx.homeId, createdAt: '2026-12-05T11:00:00Z', expiresAt: '2026-12-06T11:00:00Z',
   sources: [{ sourceId: 'sample-reading-only', feedUrl: A, minIntervalMinutes: 30 }, { sourceId: 'sample-local-keeper', feedUrl: B, minIntervalMinutes: 30 }],
-  limits: { maxBytes: 200_000, timeoutMs: 2000, maxRedirects: 0, maxRequests: 10, defaultBackoffMinutes: 15, globalMinSpacingMs: 0 }, ...over,
+  limits: { maxBytes: 200_000, timeoutMs: 2000, maxRedirects: 0, maxRequests: 10, defaultBackoffMinutes: 15, globalMinSpacingMs: 0, originBatchMinutes: 30 }, ...over,
 });
 const feedXml = (id, n = 2) => rssOf({ id, name: id }, Array.from({ length: n }, (_, i) => ({ title: `Sample: story ${i + 1} from ${id}`, link: `https://${id}.example/s${i + 1}`, published: NOW - (i + 1) * 60_000, summary: 'Fictional summary.' })));
 const XML = { 'content-type': 'application/rss+xml; charset=utf-8' };
@@ -139,7 +140,7 @@ test('P5A-4 the plan hash is the same for the same plan in any key order, and ch
 });
 test('P5A-5 an approval is bound to the exact plan, this home and one use; replay, expiry and substitution all fail closed', async () => {
   const ctx = newCtx(), other = newCtx(), p = mkPlan(ctx), h = planHash(p);
-  refuses(() => recordApproval(ctx, p, { typedHash: h.slice(0, 63) + '0', now: NOW }), PlanRefused, 'typed-hash-does-not-match');
+  refuses(() => recordApproval(ctx, p, { typedHash: h.slice(0, 63) + (h.endsWith('0') ? '1' : '0'), now: NOW }), PlanRefused, 'typed-hash-does-not-match');
   refuses(() => recordApproval(ctx, p, { now: NOW }), PlanRefused, 'typed-hash-does-not-match');
   refuses(() => recordApproval(other, p, { typedHash: h, now: NOW }), PlanRefused, 'plan-is-for-another-home');
   refuses(() => recordApproval(ctx, p, { typedHash: h, now: NOW, validForMinutes: 0 }), PlanRefused, 'bad-approval-lifetime');
@@ -233,7 +234,7 @@ test('P5A-11 no redirect is ever followed: exactly one feed request, the answer 
     assert.deepEqual(f.hits.map(h => `${h.host}${h.path}`), ['sample-reading-only.example/robots.txt', 'sample-reading-only.example/feed.xml'], `${loc}: robots.txt and one feed request, nothing sent anywhere else`);
     assert.equal(t.stats().requests, 2, `${loc}: the wire count is exact`);
     assert.equal(f.hits.filter(h => h.host !== 'sample-reading-only.example').length, 0, `${loc}: no request to the destination, so no validator can have been sent to it`);
-    assert.ok(JSON.stringify(t.state().sources['sample-reading-only'].hold).includes('redirect'), 'the source is held for manual review'); assert.ok(!JSON.stringify(t.state()).includes(String(loc).slice(0, 12)) || loc === A, 'the destination is not written down');
+    assert.ok(JSON.stringify(t.state().sources['sample-reading-only'].hold).includes('redirect'), 'the source is held for manual review'); assert.ok(!JSON.stringify(t.state()).includes(String(loc)) || loc === A, 'the destination is not written down');
     clock += 2 * 3600_000; const again = await t.get(A); assert.deepEqual([again.code, again.reason], ['manual-review-required', 'redirect']); assert.equal(t.stats().requests, 2, 'a held source is not requested again, however long the wait');
     assert.equal(clearHold(ctx, { sourceId: 'sample-reading-only' }), false, 'nothing to clear in this home (the transport test keeps its state in memory)');
   }
@@ -431,7 +432,7 @@ test('P5A-27 no route in the program reaches the real run with a test transport,
   const importers = name => srcFiles.filter(f => new RegExp(`from\\s+['"][^'"]*${name}(\\.mjs)?['"]`).test(read(f))).map(f => f.slice(ROOT.length + 1));
   assert.deepEqual(importers('real-run'), [], 'nothing in src imports the real run: the command line, the server and the builder cannot start one');
   assert.deepEqual(importers('real-transport').sort(), ['src/personal/app/real-run.mjs'], 'only the real run imports the transport');
-  assert.deepEqual(importers('run-plan').sort(), ['src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs']);
+  assert.deepEqual(importers('run-plan').sort(), ['src/personal/app/project-policy.mjs', 'src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs'], 'the project policy imports only the plan error type');
   assert.deepEqual(importers('operator-id').sort(), ['src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs']);
   const run = read(join(ROOT, 'src/personal/app/real-run.mjs')), tr = read(join(ROOT, 'src/personal/app/real-transport.mjs'));
   assert.ok(!/FixtureTransport|previewTransport|feeds\.mjs/.test(run + tr), 'no fixture transport is imported');
@@ -893,4 +894,67 @@ test('P5A-63 (H) the package version is the accepted pre-release development ver
   const lock = join(ROOT, 'package-lock.json'); if (existsSync(lock)) { const l = JSON.parse(readFileSync(lock, 'utf8')); assert.equal(l.version, pkg.version); assert.equal((l.packages && l.packages['']) ? l.packages[''].version : pkg.version, pkg.version); }
   const doc = readFileSync(join(ROOT, 'docs/product/P5A-OFFLINE-HARDENING.md'), 'utf8'); assert.match(doc, /0\.5\.0.*pre-release development version/); assert.match(doc, /does not mean that Personal V1 or real collection is ready/);
   for (const f of ['README.md', 'docs/product/P5A-OFFLINE-HARDENING.md']) if (existsSync(join(ROOT, f))) for (const m of readFileSync(join(ROOT, f), 'utf8').matchAll(/\b(?:version|ObservablePersonal\/)\s*`?v?(\d+\.\d+\.\d+)/gi)) assert.equal(m[1], pkg.version, `${f} names another version`);
+});
+
+// ================= item A (second review): several feeds of one organisation =================
+// Two feeds of one publisher are two feed-level sources with the same ownerGroup; the origin policy still governs them as one origin.
+const twinPublisher = () => publisher({ feed: (req, res) => { const press = req.url.includes('press'); const x = feedXml('sample-local-keeper'); res.writeHead(200, { ...XML }); res.end(press ? x.replace(/\/s(\d)/g, '/p$1').replace(/story /g, 'press story ') : x); } });
+const T1 = 'https://sample-local-keeper.example/news/feed.xml', T2 = 'https://sample-local-keeper.example/press/feed.xml';
+function twinCtx() {
+  const ctx = newCtx(); const cfg = readJson(ctx, rel.config, null);
+  const a = cfg.sources.find(s => s.id === 'sample-local-keeper'); a.scope.feedUrls = [T1];
+  const b = JSON.parse(JSON.stringify(a)); b.id = 'sample-local-keeper-press'; b.name = 'Sample Local Keeper (press)'; b.scope.feedUrls = [T2];
+  cfg.sources.push(b); atomicWrite(ctx, rel.config, cfg);
+  const u = loadUser(ctx); u.subscriptions['sample-local-keeper-press'] = true; atomicWrite(ctx, rel.user, u);
+  return ctx;
+}
+const twinPlan = (ctx, ids = ['a', 'b'], over = {}) => mkPlan(ctx, { sources: [ids.includes('a') && { sourceId: 'sample-local-keeper', feedUrl: T1, minIntervalMinutes: 60 }, ids.includes('b') && { sourceId: 'sample-local-keeper-press', feedUrl: T2, minIntervalMinutes: 60 }].filter(Boolean), limits: { maxBytes: 200_000, timeoutMs: 2000, maxRedirects: 0, maxRequests: 10, defaultBackoffMinutes: 15, globalMinSpacingMs: 2000, originBatchMinutes: 60 }, ...over });
+async function twinRun(f, ctx, plan, at) {
+  const nonce = recordApproval(ctx, plan, { typedHash: planHash(plan), now: at - 60_000, validForMinutes: 120 });
+  const factory = args => createTransportCore({ ...args, fetchImpl: f.connect, sleep: async () => {} });
+  return __executeWithTransportFactory(ctx, { plan, nonce, now: () => at }, factory);
+}
+test('P5A-64 (A) two feeds of one organisation are collected in one batch: one robots read, each feed once, attributed per feed, counted as one organisation', async () => {
+  const ctx = twinCtx(); atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE); const f = await fiction(twinPublisher());
+  const res = await twinRun(f, ctx, twinPlan(ctx), RUN_AT);
+  assert.equal(res.sources['sample-local-keeper'].status, 'ok'); assert.equal(res.sources['sample-local-keeper-press'].status, 'ok');
+  assert.equal(f.robotsHits().length, 1, 'robots.txt was read once for the origin'); assert.deepEqual(f.feedHits().map(h => h.path).sort(), ['/news/feed.xml', '/press/feed.xml'], 'each reviewed feed was requested exactly once');
+  const cfg = loadConfig(ctx); const og = id => cfg.sources.find(s => s.id === id).ownerGroup; assert.equal(og('sample-local-keeper'), og('sample-local-keeper-press'), 'one publishing organisation');
+  const items = loadStore(ctx).items; assert.ok(items.some(i => i.source === 'sample-local-keeper') && items.some(i => i.source === 'sample-local-keeper-press'), 'stories are attributed to the feed they came from');
+  const st = readJson(ctx, FETCH_STATE_FILE, null); assert.ok(st.sources['sample-local-keeper'].lastRequestAt && st.sources['sample-local-keeper-press'].lastRequestAt, 'each feed has its own interval record');
+  assert.equal(Object.keys(st.origins).length, 1, 'one origin record governs both');
+});
+test('P5A-65 (A) the origin batch interval is persisted: a different run to the same origin within 60 minutes is refused before any request, and passes after', async () => {
+  const ctx = twinCtx(); atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE); const f = await fiction(publisher());
+  await twinRun(f, ctx, twinPlan(ctx, ['a']), RUN_AT); const before = f.hits.length;
+  const early = await twinRun(f, ctx, twinPlan(ctx, ['b']), RUN_AT + 10 * 60_000);
+  assert.equal(early.sources['sample-local-keeper-press'].status, 'error'); assert.equal(f.hits.length, before, 'no request at all was made to the origin');
+  assert.equal(readJson(ctx, FETCH_STATE_FILE, null).origins['https://sample-local-keeper.example'].batchAt !== undefined, true, 'the batch time is in the saved state, not in memory');
+  const later = await twinRun(f, ctx, twinPlan(ctx, ['b']), RUN_AT + 61 * 60_000);
+  assert.equal(later.sources['sample-local-keeper-press'].status, 'ok'); assert.ok(f.hits.length > before);
+});
+test('P5A-66 (A) the batch refusal names its reason at the wire and the per-feed interval is still enforced inside a batch', async () => {
+  const ctx = twinCtx(); atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE); const f = await fiction(publisher()); const plan = twinPlan(ctx);
+  let state = null, clock = NOW; const mk = (id) => createTransportCore({ plan, userAgent: UA, fetchImpl: f.connect, load: () => state, save: s => { state = JSON.parse(JSON.stringify(s)); }, now: () => clock, sleep: async () => {} });
+  const r1 = mk(); assert.equal((await r1.get(T1)).status, 200); assert.equal((await r1.get(T2)).status, 200, 'a second reviewed feed of the same origin joins the batch');
+  assert.equal((await r1.get(T1)).code, 'interval-not-reached', 'the same feed again is held by its own interval');
+  clock = NOW + 5 * 60_000; const r2 = mk(); const x = await r2.get(T2); assert.deepEqual([x.status, x.code], ['error', 'interval-not-reached']);
+  const cfgPlan = twinPlan(ctx, ['a', 'b'], {}); const p3 = { ...cfgPlan, sources: [{ sourceId: 'sample-local-keeper', feedUrl: T1, minIntervalMinutes: 1 }, { sourceId: 'sample-local-keeper-press', feedUrl: T2, minIntervalMinutes: 1 }] };
+  const r3 = createTransportCore({ plan: p3, userAgent: UA, fetchImpl: f.connect, load: () => state, save: s => { state = JSON.parse(JSON.stringify(s)); }, now: () => clock, sleep: async () => {} });
+  const y = await r3.get(T1); assert.deepEqual([y.status, y.code], ['error', 'origin-batch-interval-not-reached'], 'a short feed interval cannot defeat the origin batch interval'); assert.ok(y.until);
+});
+test('P5A-67 (A) a plan below the approved project policy is refused at the real entry before any request', async () => {
+  const ctx = twinCtx(); atomicWrite(ctx, IDENTIFIER_RECORD, ACTIVE); const f = await fiction(publisher());
+  const low = [['feed interval', p => { p.sources[0].minIntervalMinutes = 59; }], ['origin batch', p => { p.limits.originBatchMinutes = 59; }], ['spacing', p => { p.limits.globalMinSpacingMs = 1999; }]];
+  for (const [label, mut] of low) { const plan = twinPlan(ctx); mut(plan); const nonce = recordApproval(ctx, plan, { typedHash: planHash(plan), now: RUN_AT - 60_000, validForMinutes: 120 }); await rejects(runApprovedRefresh(ctx, { plan, nonce }), PlanRefused, 'below-project-policy'); }
+  assert.equal(f.hits.length, 0, 'nothing was requested');
+});
+test('P5A-68 (A) a source lists one feed; several feeds of one publisher are separate sources with the same ownerGroup', () => {
+  const ctx = twinCtx(); const cfg = readJson(ctx, rel.config, null); const a = cfg.sources.find(s => s.id === 'sample-local-keeper'); a.scope.feedUrls = [T1, T2]; atomicWrite(ctx, rel.config, cfg);
+  assert.throws(() => loadConfig(ctx), e => /one-feed-per-source/.test(String(e.code || e.message)));
+});
+test('P5A-69 (A) an excerpt is never longer than the project cap, whatever a source permits', () => {
+  assert.equal(excerptLimit({ scope: { maxExcerptChars: 1000 } }), 240); assert.equal(excerptLimit({ scope: { maxExcerptChars: 100 } }), 100);
+  for (const bad of [0, -1, 1.5, '300', null, undefined]) assert.equal(excerptLimit({ scope: { maxExcerptChars: bad } }), null);
+  assert.equal(excerptLimit({}), null); assert.equal(MAX_EXCERPT_CHARS, 240);
 });

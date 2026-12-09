@@ -10,7 +10,7 @@ export class PlanRefused extends Error { constructor(code, detail) { super(`run 
 export const APPROVALS_FILE = 'state/approvals.json';     // { approvals: { [nonce]: {...} }, used: { [nonce]: { planHash, usedAt } } }
 const stable = v => Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, stable(v[k])])) : v;
 const KEYS = ['version', 'homeId', 'createdAt', 'expiresAt', 'sources', 'limits'];
-const LIMIT_KEYS = ['maxBytes', 'timeoutMs', 'maxRedirects', 'maxRequests', 'defaultBackoffMinutes', 'globalMinSpacingMs'];
+const LIMIT_KEYS = ['maxBytes', 'timeoutMs', 'maxRedirects', 'maxRequests', 'defaultBackoffMinutes', 'globalMinSpacingMs', 'originBatchMinutes'];
 const MAX_PLAN_DAYS = 7;
 
 // The only form of feed address a plan may hold: HTTPS, a public-looking host name, the default port, no credentials, no fragment.
@@ -48,7 +48,7 @@ export function validatePlan(plan) {
   if (!L || typeof L !== 'object') throw new PlanRefused('no-limits');
   for (const k of Object.keys(L)) if (!LIMIT_KEYS.includes(k)) throw new PlanRefused('unknown-limit', k);
   const within = (k, lo, hi) => { if (!Number.isInteger(L[k]) || L[k] < lo || L[k] > hi) throw new PlanRefused('bad-limit', `${k} must be a whole number from ${lo} to ${hi}`); };
-  within('maxBytes', 1024, MAX_FEED_BYTES); within('timeoutMs', 1000, 60_000); within('maxRedirects', 0, 3); if (L.maxRedirects !== 0) throw new PlanRefused('redirects-not-supported', 'the initial real-run design follows no feed redirect: a redirect is reported for manual review (maxRedirects must be 0)'); within('maxRequests', 1, 100); within('defaultBackoffMinutes', 1, 1440); within('globalMinSpacingMs', 0, 60_000);
+  within('maxBytes', 1024, MAX_FEED_BYTES); within('timeoutMs', 1000, 60_000); within('maxRedirects', 0, 3); if (L.maxRedirects !== 0) throw new PlanRefused('redirects-not-supported', 'the initial real-run design follows no feed redirect: a redirect is reported for manual review (maxRedirects must be 0)'); within('maxRequests', 1, 100); within('defaultBackoffMinutes', 1, 1440); within('globalMinSpacingMs', 0, 60_000); within('originBatchMinutes', 1, 10_080);
   // Every feed needs at most one robots.txt request per origin, so the budget must at least cover the plan itself.
   const origins = new Set([...urls].map(u => new URL(u).origin));
   if (L.maxRequests < urls.size + origins.size) throw new PlanRefused('request-budget-too-small', `needs at least ${urls.size + origins.size}`);

@@ -53,7 +53,8 @@ export function retentionDays(source) {
   if (own !== null) return Math.min(own, DEFAULT_RETENTION_DAYS);
   return sc.defaultRetentionPermitted === true ? DEFAULT_RETENTION_DAYS : null;
 }
-export const excerptLimit = source => { const n = source.scope && source.scope.maxExcerptChars; return Number.isInteger(n) && n > 0 ? n : null; };
+export const MAX_EXCERPT_CHARS = 240;   // the project limit; a shorter source limit prevails
+export const excerptLimit = source => { const n = source.scope && source.scope.maxExcerptChars; return Number.isInteger(n) && n > 0 ? Math.min(n, MAX_EXCERPT_CHARS) : null; };
 // Which text analysis may read: the headline alone unless the evidence names the summary too.
 export const analysisTextScope = source => (source.scope && source.scope.analysisText === 'headline-summary' ? 'headline-summary' : 'headline');
 

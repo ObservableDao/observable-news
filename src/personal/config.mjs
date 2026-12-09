@@ -81,6 +81,9 @@ function validateScope(s) {
   if (!isObj(sc)) throw new PermissionRefused('bad-scope', s.id);
   only(sc, ['feedUrls', 'linkHosts', 'minRefreshMinutes', 'maxRetentionDays', 'defaultRetentionPermitted', 'analysisText', 'maxExcerptChars', 'attribution', 'conditions'], `${s.id}.scope`);
   if (sc.feedUrls !== undefined && (!Array.isArray(sc.feedUrls) || sc.feedUrls.some(u => typeof u !== 'string' || !HTTPS.test(u)))) throw new PermissionRefused('bad-scope-feed-url', s.id);
+  // One source is one feed: the shared pipeline fetches a source's first feed only, and a second address under one id would be silently ignored. Several feeds of one
+  // organisation are separate sources that share an ownerGroup (so they count as one publisher), each with its own permissions, interval and attribution.
+  if (Array.isArray(sc.feedUrls) && sc.feedUrls.length > 1) throw new PermissionRefused('one-feed-per-source', `${s.id}: list each feed as its own source with the same ownerGroup`);
   if (sc.linkHosts !== undefined && (!Array.isArray(sc.linkHosts) || sc.linkHosts.some(h => typeof h !== 'string' || !/^[a-z0-9.-]+$/.test(h)))) throw new PermissionRefused('bad-scope-link-hosts', s.id);
   for (const k of ['minRefreshMinutes', 'maxRetentionDays', 'maxExcerptChars']) if (sc[k] !== undefined && !(Number.isInteger(sc[k]) && sc[k] > 0)) throw new PermissionRefused('bad-scope-limit', `${s.id}.${k}`);
   if (sc.defaultRetentionPermitted !== undefined && typeof sc.defaultRetentionPermitted !== 'boolean') throw new PermissionRefused('bad-scope-limit', `${s.id}.defaultRetentionPermitted`);
