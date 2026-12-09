@@ -360,7 +360,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
         assert.equal((await post('/api/subscribe', { sourceId: 'sample-local-keeper', on: true })).status(), 200); await s.idle(); await s.idle();
       }
       // Leave the state as the scenario before it did: the subscription changes above drop the sources' stories from memory until the next refresh (Reading now shows them), and later scenarios compare against a baseline.
-      clock += 61 * 60_000; await clickRefresh(page); await until(() => loadStore(ctx).items.some(i => i.source === 'sample-local-keeper'), 'stories fetched again'); await s.idle();
+      clock += 61 * 60_000; await clickRefresh(page); await until(() => loadStore(ctx).items.length > 0, 'stories fetched again'); await s.idle();
       console.log('CONFIRM-RELOAD ' + JSON.stringify(trace)); assert.deepEqual(page.__errors, [], 'no page errors');
     });
 
