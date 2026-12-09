@@ -66,3 +66,7 @@ Identifier format and refusals; inactive without a record; plan validation, incl
 2. The package version `0.5.0` is accepted as the pre-release development version. It does not mean that Personal V1 or real collection is ready.
 3. Destructive deletion now asks for confirmation (added in the corrective review; see P5A-CORRECTIVE-REVIEW.md). Cancelling changes nothing.
 4. The plan's per-source interval is taken from the plan, bounded below by the reviewed configuration's interval; there is no default interval, so a plan that omits one is refused.
+
+## Second-review additions (9 December 2026)
+
+See "Second review" in `P5A-CORRECTIVE-REVIEW.md`. In short: feed-level sources with a shared organisation; the project policy floors and a persisted per-origin batch interval (`project-policy.mjs`, `real-transport.mjs`); a reviewed `scope.itemRestrictions` declaration with the A4 item policy for sources that need one (`item-restrictions.mjs`); the one-time, in-memory hand-over of reading-only stories (`transient-handoff.mjs`); a recoverable interface after a failed build; and the boundary corrections (oversize Retry-After, commit decided at commit time, validators, shell template re-hash). 83 offline tests (P5A-1 to P5A-83). The real server path stays inactive and P5C is not started.
