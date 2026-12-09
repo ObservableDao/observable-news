@@ -2,6 +2,7 @@
 // machine's loopback and temporary Personal homes. No test makes, or is able to make, a request to a real publisher: the connection used by the
 // transport tests is a function that rewrites an https fictional address to 127.0.0.1, and the production binding is exercised only with the
 // https client replaced by a spy that records the attempt and refuses.
+import { holdTransient } from '../src/personal/app/transient-handoff.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -1191,4 +1192,35 @@ test('P5A-97 robots.txt disallowing the feed prevents the request; a 429 still b
   const ctx = newCtx(), t = await setup(publisher({ feed: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(429, { 'retry-after': '3600' }); return res.end(); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
   await t.run(); const st = readJson(ctx, FETCH_STATE_FILE, null);
   assert.equal(st.sources['sample-reading-only'].hold, undefined, 'a 429 is a request to wait, not a refusal'); assert.ok(st.origins['https://sample-reading-only.example'].blockedUntil > RUN_AT, 'and is honoured as a back-off');
+// ================= hand-over wiring (9 December, 20:58): an approved run's result adopted by the session, once (fictional, local servers only) =================
+test('P5A-90 an approved run over a local fictional publisher is adopted by the running session through its one-shot hand-over: shown, re-decided per request, never written', async () => {
+  installNetworkGuard(); const s = await setup(), res = await s.run();
+  const srv = await boot(s.ctx);
+  try {
+    assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO), 'nothing before adoption');
+    const n = srv.adoptRun(res); assert.equal(typeof n, 'number'); assert.ok(n >= 1, 'a count is returned, not the stories');
+    const live = await getFrom(srv.port, '/live/'); assert.ok(live.text.includes(RO), 'the reading-only story is shown on Reading now');
+    assert.throws(() => srv.adoptRun(res), e => e.code === 'hand-over-already-taken', 'the same result cannot be adopted twice');
+    assert.ok((await getFrom(srv.port, '/live/')).text.includes(RO), 'and the refused second adoption clears nothing');
+    assert.throws(() => srv.adoptRun(JSON.parse(JSON.stringify(res))), e => e.code === 'not-a-run-result', 'a serialised copy carries no hand-over');
+    await srv.rebuild(); await srv.idle(); assert.deepEqual(wordingIn(s.ctx.home, RO), [], 'nothing of it is in any file of the home');
+    const c = JSON.parse(readFileSync(join(s.ctx.home, rel.config), 'utf8')); c.sources.find(x => x.id === 'sample-reading-only').permissions['read-display'].status = 'withdrawn'; atomicWrite(s.ctx, rel.config, c);
+    assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO), 'a withdrawal ends it on the next request');
+  } finally { await srv.close(); }
+  const again = await boot(s.ctx); try { assert.ok(!(await getFrom(again.port, '/live/')).text.includes(RO), 'shutting down ends it'); } finally { await again.close(); }
+});
+test('P5A-91 a superseded run adopts nothing, and a run adopts only stories of sources it actually read', async () => {
+  installNetworkGuard(); const ctx = newCtx(), srv = await boot(ctx);
+  try {
+    const story = { id: 'x1', source: 'sample-reading-only', title: RO, excerpt: null, url: 'https://sample-reading-only.example/1', publishedAt: new Date(NOW).toISOString() };
+    const sup = { superseded: true, sources: {}, takeTransient: holdTransient([story]) };
+    assert.equal(srv.adoptRun(sup), 0); assert.equal(sup.takeTransient.taken, true, 'its hand-over is spent'); assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO));
+    const failed = { superseded: false, sources: { 'sample-reading-only': { status: 'error', reason: 'timeout' } }, takeTransient: holdTransient([story]) };
+    srv.adoptRun(failed); assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO), 'a source the run did not read hands nothing over');
+  } finally { await srv.close(); }
+});
+test('P5A-92 the session adopts runs only through the hand-over, and the server and the command line still do not reach the real run entry', () => {
+  const server = readFileSync(join(ROOT, 'src/personal/app/server.mjs'), 'utf8'), cli = readFileSync(join(ROOT, 'src/personal/app/cli.mjs'), 'utf8');
+  assert.ok(!/runApprovedRefresh|real-run/.test(server + cli), 'the real entry stays inactive');
+  assert.ok(/adoptRun: result =>/.test(server), 'the session method exists');
 });
