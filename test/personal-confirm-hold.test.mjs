@@ -29,7 +29,7 @@ test('P3-B5 a held page update does not hold back server-side withdrawal, genera
   const gen = () => (currentGeneration(ctx) || {}).id || null;
   try {
     await s.refresh(); await s.idle(); await s.idle();
-    const withdrawn = loadStore(ctx).items.find(i => i.source === 'sample-grouping-ok');
+    const kept = loadStore(ctx).items, withdrawn = kept.find(i => i.source === 'sample-grouping-ok' && /^[A-Za-z0-9 :.,-]+$/.test(i.headline) && !kept.some(o => o.source !== i.source && o.headline === i.headline));   // a headline no other source also published
     assert.ok(withdrawn, 'a kept story from the source whose permission will be withdrawn');
 
     const pw = createRequire(join(ctx.home, 'build/site/package.json'))('playwright-core');
