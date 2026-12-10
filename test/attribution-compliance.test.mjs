@@ -129,7 +129,7 @@ test('HOLD-6 the NASA narrowing is applied in the register: only text rights nar
   assert.equal(nasa.rights.embed.status, 'not-permitted');
   assert.deepEqual(validateRegister(REAL).errors, []);
   const hist = readFileSync(new URL('../docs/sources/register-history/nasa-2026-12-02-text-rights-narrowed.md', import.meta.url), 'utf8');
-  const prev = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(hist)[1]);
+  const prev = JSON.parse(/```json\r?\n([\s\S]*?)\r?\n```/.exec(hist)[1]);
   for (const r of Object.keys(patch.rights)) assert.equal(prev.rights[r].status, 'confirmed', `the history record keeps the previous ${r} status`);
   if (prev.evidence) assert.deepEqual(prev.evidence, nasa.evidence, 'evidence is preserved');
   assert.ok(JSON.stringify(nasa.evidence).length > 2, 'the historical evidence stays on the record');

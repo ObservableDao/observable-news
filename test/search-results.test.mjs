@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkSearchPage, checkSearchFragments, KINDS, INTERFACE_PHRASES } from '../site/scripts/search-checks.mjs';
+import { fileURLToPath } from 'node:url';
 
 const SRC = readFileSync(new URL('../site/public/js/search.js', import.meta.url), 'utf8');
 const sandbox = { module: { exports: {} }, document: { querySelector: () => null, getElementById: () => null } };
@@ -76,7 +77,7 @@ test('S6 the index check: every fragment has a kind and a title, none holds inte
 });
 
 test('S7 every indexed page template declares its kind, no Save button invents a "News" category, and the Pagefind ignore stays on the controls', () => {
-  const root = new URL('../site/src/', import.meta.url).pathname, files = [];
+  const root = fileURLToPath(new URL('../site/src/', import.meta.url)), files = [];
   (function walk(d) { for (const e of readdirSync(d)) { const p = join(d, e); if (statSync(p).isDirectory()) walk(p); else if (/\.astro$/.test(e)) files.push(p); } })(root);
   const indexed = files.filter(f => /data-pagefind-body/.test(readFileSync(f, 'utf8')));
   assert.ok(indexed.length >= 5, `found the indexed templates (${indexed.length})`);

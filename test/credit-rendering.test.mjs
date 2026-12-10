@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, readdirSync, readFileSync as rf } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { collect, emptyState } from '../src/ingest/collect.mjs';
 import * as P from '../src/ingest/item-policy.mjs';
 import * as R from '../src/ingest/revisions.mjs';
@@ -32,7 +32,7 @@ const rss = items => `<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://p
 const run = (register, body, state, at, extra = {}) => collect({ register, state, fetchSource: async () => ({ status: 200, body: Buffer.from(body) }), now: at, itemPolicy: P.NO_ITEM_POLICY, signals: R.NO_SIGNAL_MAPPINGS, holds: NO_HOLDS, ...extra });
 const snapOf = (register, state, extra = {}) => buildSiteSnapshot({ register, state: clone(state), taxonomy: TAX, library: LIB, now: NOW, synthetic: false, itemPolicy: P.NO_ITEM_POLICY, signals: R.NO_SIGNAL_MAPPINGS, holds: NO_HOLDS, creditRendering: true, ...extra });
 const U = n => `https://wire.example/${n}`;
-const read = dir => { const out = {}; const walk = d => readdirSync(d, { withFileTypes: true }).forEach(e => (e.isDirectory() ? walk(join(d, e.name)) : (out[join(d, e.name).slice(dir.length)] = rf(join(d, e.name), 'utf8')))); walk(dir); return out; };
+const read = dir => { const out = {}; const walk = d => readdirSync(d, { withFileTypes: true }).forEach(e => (e.isDirectory() ? walk(join(d, e.name)) : (out[join(d, e.name).slice(dir.length).split(sep).join('/')] = rf(join(d, e.name), 'utf8')))); walk(dir); return out; };
 
 // ---------- the M0 renderer ----------
 test('CR-1 the M0 renderer shows an attributed item with its credit, escapes every name, and excludes an item that cannot be credited', async () => {
@@ -225,7 +225,7 @@ test('CR-11 effective readiness reflects holds and credit implementation, and th
 // ---------- NASA ----------
 test('CR-12 the NASA transition is atomic: with the register narrowed there is no hold, and removing the hold from the OLD record would have upgraded it', () => {
   const hist = readFileSync(new URL('../docs/sources/register-history/nasa-2026-12-02-text-rights-narrowed.md', import.meta.url), 'utf8');
-  const prev = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(hist)[1]);
+  const prev = JSON.parse(/```json\r?\n([\s\S]*?)\r?\n```/.exec(hist)[1]);
   const old = clone(REAL); const n = old.sources.find(s => s.id === 'nasa'); n.rights = { ...n.rights, ...prev.rights };
   const nasaHold = { ...clone(productionHolds()), holds: [{ ...clone(productionHolds().holds[0]), id: 'hold-nasa-old', source: 'nasa', rights: ['fetch', 'analyse', 'group', 'headline', 'excerpt'] }] };
   assert.deepEqual(validateHolds(nasaHold, old).errors, [], 'on the old record the hold was needed');

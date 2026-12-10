@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, symlinkSync, linkSync, readdirSync, statSync, rmSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -12,6 +12,7 @@ import { loadEffectivePermissions, PermissionsUnavailable } from '../internal/fi
 import { assertJsonSafe, OutputRefused } from '../internal/figures/output.mjs';
 import * as P from '../src/ingest/item-policy.mjs';
 import * as W from '../fixtures/site/world.mjs';
+import { symlinkSkip } from './symlink-support.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const NOW = Date.parse('2026-11-25T14:36:00Z');
@@ -38,7 +39,7 @@ const real = { mongabay: 'mongabay', ons: 'ons', gv: 'global-voices' };
 const realState = (...extra) => stateOf(rec('m1', real.mongabay, 'Fictional Steelworks plant loses 300 jobs'), rec('o1', real.ons, 'Fictional Steelworks plant loses 400 jobs'), ...extra);
 let seq = 0;
 const writeState = (repo, st) => { const p = join(repo, `state-${++seq}.json`); writeFileSync(p, typeof st === 'string' ? st : JSON.stringify(st)); return p; };
-const files = (dir, skip = ['.git', 'internal-out']) => readdirSync(dir, { withFileTypes: true, recursive: true }).filter(e => e.isFile()).map(e => relative(dir, join(e.parentPath ?? e.path, e.name))).filter(f => !skip.some(s => f === s || f.startsWith(s + '/') || f.startsWith('.git/'))).sort();
+const files = (dir, skip = ['.git', 'internal-out']) => readdirSync(dir, { withFileTypes: true, recursive: true }).filter(e => e.isFile()).map(e => relative(dir, join(e.parentPath ?? e.path, e.name)).split(sep).join('/')).filter(f => !skip.some(s => f === s || f.startsWith(s + '/') || f.startsWith('.git/'))).sort();
 const snapshot = dir => files(dir).map(f => `${f}:${statSync(join(dir, f)).size}`);
 
 test('A5-FIX-1 the permission loader fails closed: each missing, invalid or unappliable input stops it with a reason code', () => {
@@ -114,14 +115,40 @@ test('A5-FIX-4 the destination is checked as it is on disk: only an ordinary fil
   rmSync(repo, { recursive: true }); rmSync(outside, { recursive: true });
 });
 
-test('A5-FIX-5 links, junction-like redirects, odd file types and hard links on the path are refused', () => {
+test('A5-FIX-5 junctions, odd file types and hard links on the path are refused', () => {
   const repo = mkRepo(), st = writeState(repo, realState()), outside = mkdtempSync(join(tmpdir(), 'figout-'));
   const go = out => run(repo, ['--state', st, '--out', out]);
-  // internal-out itself a link to somewhere else (a directory junction is reported by the file system as a link too)
+  // Directory junctions need no privilege on Windows (elsewhere the type is ignored and a symbolic link is made): they run everywhere.
+  // internal-out itself a junction to somewhere else (the file system reports a junction as a link)
+  symlinkSync(outside, join(repo, 'internal-out'), 'junction');
+  let r = go('internal-out/x.json'); assert.equal(r.status, 2); assert.match(r.stderr, /symbolic-link-on-path/);
+  rmSync(join(repo, 'internal-out'));
+  // a junction inside internal-out/ to a public directory
+  mkdirSync(join(repo, 'internal-out'));
+  symlinkSync(join(repo, 'site/public'), join(repo, 'internal-out/pub'), 'junction');
+  r = go('internal-out/pub/x.json'); assert.equal(r.status, 2); assert.match(r.stderr, /symbolic-link-on-path/);
+  assert.deepEqual(readdirSync(join(repo, 'site/public')), []);
+  // the destination a directory, and a path component that is a file
+  mkdirSync(join(repo, 'internal-out/adir.json'));
+  r = go('internal-out/adir.json'); assert.equal(r.status, 2); assert.match(r.stderr, /not-an-ordinary-file/);
+  writeFileSync(join(repo, 'internal-out/afile'), 'x');
+  r = go('internal-out/afile/x.json'); assert.equal(r.status, 2); assert.match(r.stderr, /not-a-directory/);
+  // a hard link to a file that is also somewhere else
+  writeFileSync(join(repo, 'docs/shared.json'), '{}');
+  linkSync(join(repo, 'docs/shared.json'), join(repo, 'internal-out/hard.json'));
+  r = go('internal-out/hard.json'); assert.equal(r.status, 2); assert.match(r.stderr, /other-links/);
+  assert.equal(readFileSync(join(repo, 'docs/shared.json'), 'utf8'), '{}');
+  rmSync(repo, { recursive: true }); rmSync(outside, { recursive: true });
+});
+
+test('A5-FIX-5s symbolic links on the path are refused: a linked directory, a link to a file elsewhere, a dangling link', { skip: symlinkSkip() }, () => {
+  const repo = mkRepo(), st = writeState(repo, realState()), outside = mkdtempSync(join(tmpdir(), 'figout-'));
+  const go = out => run(repo, ['--state', st, '--out', out]);
+  // internal-out itself a directory symbolic link to somewhere else
   symlinkSync(outside, join(repo, 'internal-out'), 'dir');
   let r = go('internal-out/x.json'); assert.equal(r.status, 2); assert.match(r.stderr, /symbolic-link-on-path/);
   rmSync(join(repo, 'internal-out'));
-  // a link inside internal-out/ to a public directory
+  // a directory symbolic link inside internal-out/ to a public directory
   mkdirSync(join(repo, 'internal-out'));
   symlinkSync(join(repo, 'site/public'), join(repo, 'internal-out/pub'), 'dir');
   r = go('internal-out/pub/x.json'); assert.equal(r.status, 2); assert.match(r.stderr, /symbolic-link-on-path/);
@@ -135,16 +162,6 @@ test('A5-FIX-5 links, junction-like redirects, odd file types and hard links on 
   symlinkSync(join(outside, 'gone.json'), join(repo, 'internal-out/dangling.json'));
   r = go('internal-out/dangling.json'); assert.equal(r.status, 2);
   assert.ok(!existsSync(join(outside, 'gone.json')));
-  // the destination a directory, and a path component that is a file
-  mkdirSync(join(repo, 'internal-out/adir.json'));
-  r = go('internal-out/adir.json'); assert.equal(r.status, 2); assert.match(r.stderr, /not-an-ordinary-file/);
-  writeFileSync(join(repo, 'internal-out/afile'), 'x');
-  r = go('internal-out/afile/x.json'); assert.equal(r.status, 2); assert.match(r.stderr, /not-a-directory/);
-  // a hard link to a file that is also somewhere else
-  writeFileSync(join(repo, 'docs/shared.json'), '{}');
-  linkSync(join(repo, 'docs/shared.json'), join(repo, 'internal-out/hard.json'));
-  r = go('internal-out/hard.json'); assert.equal(r.status, 2); assert.match(r.stderr, /other-links/);
-  assert.equal(readFileSync(join(repo, 'docs/shared.json'), 'utf8'), '{}');
   rmSync(repo, { recursive: true }); rmSync(outside, { recursive: true });
 });
 
@@ -167,10 +184,16 @@ test('A5-FIX-7 a report is removed before a run and by --withdraw; a partial rep
   // an unreadable state removes the earlier report as well: nothing stale outlives a failed run
   run(repo, ['--state', st, '--now', new Date(NOW).toISOString()]); assert.ok(existsSync(file));
   r = run(repo, ['--state', join(repo, 'nope.json')]); assert.equal(r.status, 1); assert.ok(!existsSync(file));
-  // --withdraw does not follow a link either
+  rmSync(repo, { recursive: true });
+});
+
+test('A5-FIX-7s --withdraw does not follow a symbolic link in place of the report', { skip: symlinkSkip() }, () => {
+  const repo = mkRepo(), st = writeState(repo, realState());
+  const r0 = run(repo, ['--state', st, '--now', new Date(NOW).toISOString()]); assert.equal(r0.status, 0, r0.stderr);
+  const file = join(repo, 'internal-out/figure-flags.json'); rmSync(file);
   const outside = mkdtempSync(join(tmpdir(), 'figout-')); writeFileSync(join(outside, 'keep.json'), '{}');
   symlinkSync(join(outside, 'keep.json'), file);
-  r = run(repo, ['--withdraw']); assert.equal(r.status, 2); assert.ok(existsSync(join(outside, 'keep.json')));
+  const r = run(repo, ['--withdraw']); assert.equal(r.status, 2); assert.ok(existsSync(join(outside, 'keep.json')));
   rmSync(repo, { recursive: true }); rmSync(outside, { recursive: true });
 });
 
@@ -251,7 +274,7 @@ test('A5-FIX-11 open-ended intervals are written with explicit unbounded flags a
 });
 
 test('A5-FIX-12 no public path, workflow or artifact step can reach the report directory', () => {
-  const ignore = readFileSync(join(root, '.gitignore'), 'utf8').split('\n');
+  const ignore = readFileSync(join(root, '.gitignore'), 'utf8').split(/\r?\n/);
   assert.ok(ignore.includes('internal-out/'));
   const wf = join(root, '.github/workflows');
   for (const f of readdirSync(wf)) {

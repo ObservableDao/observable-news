@@ -21,7 +21,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // NASA feed request against today's register. These tests pin the HISTORICAL plan, so they use the register as it was then: today's
 // register with NASA's previous record restored from the preserved history file. Nothing here reads the narrowing as reversed.
 const NOW_REGISTER = JSON.parse(readFileSync(new URL('../config/sources.json', import.meta.url), 'utf8'));
-const NASA_BEFORE = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(readFileSync(new URL('../docs/sources/register-history/nasa-2026-12-02-text-rights-narrowed.md', import.meta.url), 'utf8'))[1]);
+const NASA_BEFORE = JSON.parse(/```json\r?\n([\s\S]*?)\r?\n```/.exec(readFileSync(new URL('../docs/sources/register-history/nasa-2026-12-02-text-rights-narrowed.md', import.meta.url), 'utf8'))[1]);
 const REGISTER = { ...NOW_REGISTER, sources: NOW_REGISTER.sources.map(s => (s.id === 'nasa' ? { ...s, ...NASA_BEFORE } : s)) };
 const ALLOW_RAW = JSON.parse(readFileSync(new URL('../config/verification-allowlist.json', import.meta.url), 'utf8'));
 const APPROVAL_RAW = JSON.parse(readFileSync(new URL('../config/verification-approval.json', import.meta.url), 'utf8'));

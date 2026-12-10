@@ -25,16 +25,30 @@ git log -1 --oneline
 
 The last line should show the merge commit you expect (the report names it). If `git pull --ff-only` fails, stop and run `git status` to see why. Do not assume the cause: it may be local changes, but it may also be a diverged branch, a different branch checked out, or a network problem. Nothing should be mixed into a trial, so continue only once the checkout is a clean copy of `main` at the expected commit.
 
-### 2. Install or verify the dependencies
+### 1a. Once: refresh the working tree so the protected records are checked out as committed
+
+The repository's `.gitattributes` keeps hash-pinned records (benchmark results, verification and inspection records) byte for byte, while ordinary text may be checked out with Windows line endings. A checkout made before that file existed still holds converted copies, which `git pull` does not rewrite. With `git status` reporting a clean tree:
+
+```powershell
+git status
+git rm -r --cached -q .
+git reset --hard HEAD
+git status
+git ls-files --eol docs/grouping/baseline.json
+```
+
+Both `git status` lines should report nothing to commit, and the last line should show `w/lf` and `attr/-text`. Do not run the middle two lines if the first `git status` shows any change: `git reset --hard` discards uncommitted changes.
+
+### 2. Check Node and run the offline tests
 
 ```powershell
 node --version      # v22.x or newer
-npm --version
-npm ci --no-audit --no-fund
 npm test            # offline; expect "fail 0"
 ```
 
-The first Personal build later also runs `npm ci` inside the home's own build folder (packages from the npm registry, as in the earlier Windows acceptance). No publisher is contacted by either.
+Nothing needs installing first. The repository root declares no dependencies and has no lockfile, and the tests use Node's built-in test runner only, so there is no root `npm ci`. The website's dependencies are in `site/` with their own lockfile; the first Personal build installs them itself inside the home's own build folder (packages from the npm registry, as in the earlier Windows acceptance). No publisher is contacted.
+
+On an ordinary (non-administrator) Windows account, a few security tests that must create symbolic links are reported as **skipped**, with the reason "symbolic-link assertions not run". Windows allows symbolic links only to elevated shells or in Developer Mode; you do not need either. Those assertions run in the Windows CI job, where they are mandatory, and the junction and hard-link assertions run on your computer as well.
 
 ### 3. Create the real Personal home, outside the repository
 

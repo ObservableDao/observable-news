@@ -11,7 +11,7 @@ import zlib from 'node:zlib';
 import util from 'node:util';
 import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initPreviewHome, loadConfig, loadStore, loadUser, atomicWrite, readJson, rel, PREVIEW_PACK } from '../src/personal/app/home.mjs';
 import { initPersonalHome, createProductContext } from '../src/product/context.mjs';
@@ -442,7 +442,7 @@ const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirec
 const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 test('P5A-27 no route in the program reaches the real run with a test transport, a fetch function or a mode switch', () => {
   const srcFiles = walk(join(ROOT, 'src')).filter(f => f.endsWith('.mjs')), read = f => strip(readFileSync(f, 'utf8'));
-  const importers = name => srcFiles.filter(f => new RegExp(`from\\s+['"][^'"]*${name}(\\.mjs)?['"]`).test(read(f))).map(f => f.slice(ROOT.length + 1));
+  const importers = name => srcFiles.filter(f => new RegExp(`from\\s+['"][^'"]*${name}(\\.mjs)?['"]`).test(read(f))).map(f => f.slice(ROOT.length + 1).split(sep).join('/'));   // repository paths as logical identifiers, / on every platform
   assert.deepEqual(importers('real-run'), ['src/personal/app/real-session.mjs'], 'only the real session imports the real run: the command line, the server and the builder cannot start one');
   assert.deepEqual(importers('real-session'), ['src/personal/app/cli-real.mjs'], 'only the real home\'s command line (cli-real.mjs) starts the real session; the preview command line (cli.mjs) cannot');
   assert.deepEqual(importers('real-transport').sort(), ['src/personal/app/real-run.mjs'], 'only the real run imports the transport');
@@ -471,7 +471,7 @@ test('P5A-28 no configuration, fixture or document in the repository activates a
 test('P5A-29 a temporary home holds everything a run writes, and removing it leaves nothing behind', async () => {
   const parent = mkdtempSync(join(tmpdir(), 'obs-p5a-rm-')), ctx = initPreviewHome(join(parent, 'home'), { harness: true });
   const s = await setup(null, { ctx }); await s.run();
-  const all = walk(ctx.home).map(f => f.slice(ctx.home.length + 1)); assert.ok(all.some(f => f.startsWith(RUNS_DIR)) && all.includes(FETCH_STATE_FILE) && all.includes(APPROVALS_FILE) && all.includes(IDENTIFIER_RECORD));
+  const all = walk(ctx.home).map(f => f.slice(ctx.home.length + 1).split(sep).join('/')); assert.ok(all.some(f => f.startsWith(RUNS_DIR)) && all.includes(FETCH_STATE_FILE) && all.includes(APPROVALS_FILE) && all.includes(IDENTIFIER_RECORD));
   assert.deepEqual(readdirSync(parent), ['home'], 'nothing was written beside the home');
   rmSync(ctx.home, { recursive: true, force: true }); assert.ok(!existsSync(ctx.home)); assert.deepEqual(readdirSync(parent), []);
   // initialising again gives a different home that cannot use the old home's approval or plan

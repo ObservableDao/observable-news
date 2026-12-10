@@ -17,6 +17,7 @@ import { personalSnapshot, currentGeneration } from '../src/personal/app/build.m
 import { decisionDigest } from '../src/personal/app/decision.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
+import { fileURLToPath } from 'node:url';
 
 installNetworkGuard();
 const RAW = JSON.parse(readFileSync(new URL('../config/taxonomy.json', import.meta.url), 'utf8'));
@@ -267,7 +268,7 @@ test('P4-11 the decision digest changes only when topic levels are set, so a hom
 // ---- installability: a manifest, icons and iPhone meta tags, and nothing that caches content on the device ----
 test('P4-12 installable web app preparation: manifest, icons, meta tags and safe areas, with no service worker or offline cache', async () => {
   const { readdirSync, statSync } = await import('node:fs');
-  const root = new URL('../site/', import.meta.url).pathname, pub = join(root, 'public');
+  const root = fileURLToPath(new URL('../site/', import.meta.url)), pub = join(root, 'public');
   const m = JSON.parse(readFileSync(join(pub, 'manifest.webmanifest'), 'utf8'));
   assert.equal(m.display, 'standalone'); assert.equal(m.start_url, '/'); assert.equal(m.scope, '/'); assert.ok(m.name && m.short_name);
   for (const i of m.icons) { const png = readFileSync(join(pub, i.src.replace(/^\//, ''))); assert.equal(png.subarray(1, 4).toString(), 'PNG'); assert.equal(png.readUInt32BE(16), parseInt(i.sizes, 10), `${i.src} is ${i.sizes}`); }

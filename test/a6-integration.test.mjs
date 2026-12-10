@@ -94,12 +94,12 @@ test('A6-7 the internal figure tool stays out of every public path, and its repo
   const walk = d => { for (const e of readdirSync(join(root, d), { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) walk(p); else if (/internal\/figures|internal-out|figure-flags|flagFigureDifferences/.test(read(p))) hits.push(p); } };
   for (const r of roots) if (existsSync(join(root, r))) walk(r);
   assert.deepEqual(hits.filter(h => !/^scripts\/bench-integration/.test(h)), []);
-  assert.ok(read('.gitignore').split('\n').includes('internal-out/'));
+  assert.ok(read('.gitignore').split(/\r?\n/).includes('internal-out/'));
 });
 
 test('A6-8 the acceptance matrix cites only tests and checks that exist', () => {
   const doc = read('docs/attribution/A6-INTEGRATION-AUDIT.md');
-  const rows = doc.split('\n').filter(l => /^\|.*`(test|site\/scripts|scripts)\//.test(l));
+  const rows = doc.split(/\r?\n/).filter(l => /^\|.*`(test|site\/scripts|scripts)\//.test(l));
   assert.ok(rows.length >= 25, `only ${rows.length} matrix rows cite an artifact`);
   const titles = new Map();
   for (const row of rows) {

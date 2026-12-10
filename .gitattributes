@@ -1,0 +1,14 @@
+# Line endings (10 December 2026). Text files are stored with LF. A Windows checkout may convert them to CRLF (the Git for Windows
+# default, core.autocrlf=true); the code and tests that read ordinary text accept either.
+* text=auto
+
+# Hash-pinned evidence and frozen records: checked out byte for byte on every platform, never converted. Their SHA-256 values are
+# pinned in tests and provenance files, so a line-ending conversion would change the bytes, not the record.
+research/grouping/results/** -text
+docs/grouping/baseline.json -text
+docs/grouping/baseline-supplement-a3.json -text
+docs/sources/verification-records/** -text
+docs/sources/inspection-records/** -text
+
+# Committed with CRLF on purpose (a labelling sheet as a spreadsheet saves it); kept exactly as committed.
+docs/evaluation/pilot/labeller-pack/labelling-sheet.csv -text
