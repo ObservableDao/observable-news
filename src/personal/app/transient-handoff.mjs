@@ -5,7 +5,7 @@
 //   - the CONTENT-FREE part (counts, statuses, the run record): ordinary data, safe to log or write;
 //   - the transient stories, which exist only inside the process: `takeTransient()` hands them over exactly once, as a function (so that serialising
 //     or logging the result cannot carry any wording), and a second call returns nothing.
-// The interface (the server's session) holds them in memory and re-decides them at every request against the current permissions (reassessTransient in
+// The interface (the server's session) holds them in memory and re-decides them against the current permissions whenever its state is recomputed, which every request whose inputs changed triggers (reassessTransient in
 // server.mjs). They are never written to the store, state, health, run record, snapshot, generated pages, search index or any log, and a restart ends them.
 //
 // After an approved run, the session adopts the result with `adoptRun(session, result)` (below), which takes the stories through the one-shot
@@ -29,7 +29,7 @@ export function adoptTransient(session, fetchedIds, items) {
 //     replace what the first one showed, and a copy of a result (JSON, a log) carries no hand-over at all.
 //   - A superseded run hands over nothing, and its hand-over is spent.
 //   - Only sources the run actually read (status "ok") are replaced, and only stories of those sources are adopted.
-// What is adopted is decided again on every request against the current permissions (server.mjs, reassessTransient): a withdrawal, an unsubscription,
+// What is adopted is decided again against the current permissions whenever the interface's state is recomputed (server.mjs, reconcile and reassessTransient): a withdrawal, an unsubscription,
 // a changed address or the end of the program ends it. Nothing is written.
 export class HandoverRefused extends Error { constructor(code) { super(code); this.code = code; } }
 export function adoptRun(session, result) {

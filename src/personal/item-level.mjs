@@ -63,7 +63,7 @@ export function decideStored(rec, source, regSource, policy, now) {
 }
 
 // The same decision for a reading-only (transient) story, which is never written anywhere: it lives in the interface's memory and is decided again on
-// every request against the CURRENT policy. It carries its provenance (org, orgFrom) in memory for that purpose only. Returns the story as it may be
+// time the interface's state is recomputed (server.mjs, reconcile: whenever the configuration, user choices, item policy or fetch state change, by content) against the CURRENT policy. It carries its provenance (org, orgFrom) in memory for that purpose only. Returns the story as it may be
 // shown now, or null: excluded, no longer allowed a headline, or (for a policy-required source) no usable provenance or no policy. The excerpt goes
 // when the item's own rights no longer allow it. Nothing is ever added back: the result only removes.
 export function decideTransient(x, source, regSource, policy, now) {

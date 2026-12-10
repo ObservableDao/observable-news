@@ -66,7 +66,9 @@ export async function personalSnapshot(ctx, { now = Date.now() } = {}) {
   const r = await collect({ register, state: emptyState(stamp), fetchSource: async s => transport.get(s.feeds[0].url), now, itemPolicy: policy, signals: NO_SIGNALS, holds: NO_HOLDS, stamp });
   const taxonomy = JSON.parse(readFileSync(taxonomyPath(ctx), 'utf8'));
   const topics = topicsOf(taxonomy), prefs = cleanPreferences(user.preferences, topics);   // P4: the person's topic levels, read through the reviewed topic list
-  const library = ctx.fictionalPreview ? JSON.parse(readFileSync(libraryPath(ctx), 'utf8')) : [];
+  // A real home has no reviewed library yet: an EMPTY library of the shape the shared builder reads (it was an empty array, which made every
+  // build of a real home fail; found by the real-session tests).
+  const library = ctx.fictionalPreview ? JSON.parse(readFileSync(libraryPath(ctx), 'utf8')) : { items: [] };
   const snap = buildSiteSnapshot({ register, state: r.state, taxonomy, library, imageFor: () => null, now, synthetic: ctx.fictionalPreview === true, editionDates: [asOf], itemPolicy: policy, signals: NO_SIGNALS, holds: NO_HOLDS, creditRendering: false, stamp, purposes: purposesOf(cfg, asOf), liveEdition: true, editionSelector: personalSelector({ prefs, topics, launchNames: taxonomy.launchSections, launchOfSection: id => (taxonomy.sections.find(x => x.id === id) || {}).launch || null }) });
   snap.collection = { at: new Date(now).toISOString() };
   snap.buildId = createHash('sha256').update(JSON.stringify(snap)).digest('hex').slice(0, 12);

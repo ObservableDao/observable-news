@@ -101,7 +101,8 @@ function writeRunRecord(ctx, { at, plan, nonce, userAgent, result, stats }) {
 }
 
 // `now` is a number or a function. Production passes the real clock (see runApprovedRefresh); only the offline test seam below can pass anything else.
-async function execute(ctx, { plan, nonce, now }, makeTransport) {
+async function execute(ctx, { plan, nonce, now, signal = null }, makeTransport) {
+  if (signal !== null && !(signal instanceof AbortSignal)) throw new PlanRefused('bad-signal');
   const clock = typeof now === 'function' ? now : () => now;
   const version = programVersion(), t0 = clock();
   validatePlan(plan);
@@ -110,19 +111,25 @@ async function execute(ctx, { plan, nonce, now }, makeTransport) {
   const requirement = runIdentification(ctx, plan);
   const userAgent = userAgentFor(readJson(ctx, IDENTIFIER_RECORD, null), version, requirement);  // inactive today: refuses here
   await consumeApproval(ctx, plan, nonce, t0);                                                 // spent before the first request
-  const transport = makeTransport({ plan, userAgent, now: clock, load: () => readJson(ctx, FETCH_STATE_FILE, emptyFetchState()), save: s => atomicWrite(ctx, FETCH_STATE_FILE, s), isPermitted: permitNow(ctx, plan, nonce, clock, { userAgent, version, requirement }), mayUseValidators: validatorsAllowed(ctx, clock) });
+  const transport = makeTransport({ plan, userAgent, now: clock, load: () => readJson(ctx, FETCH_STATE_FILE, emptyFetchState()), save: s => atomicWrite(ctx, FETCH_STATE_FILE, s), isPermitted: stoppable(permitNow(ctx, plan, nonce, clock, { userAgent, version, requirement }), signal), signal, mayUseValidators: validatorsAllowed(ctx, clock) });
   const result = await refresh(ctx, { transport, now: t0, only, clock });
   const record = writeRunRecord(ctx, { at: new Date(t0).toISOString(), plan, nonce, userAgent, result, stats: transport.stats() });
-  return { record, excluded: excludedOf(result), takeTransient: holdTransient(result.transient), sources: result.sources, superseded: !!result.superseded, retainedCount: Object.values(result.sources).reduce((n, r) => n + (r.stored || 0), 0) };
+  return { homeId: ctx.homeId, at: new Date(t0).toISOString(), record, excluded: excludedOf(result), takeTransient: holdTransient(result.transient), sources: result.sources, superseded: !!result.superseded, retainedCount: Object.values(result.sources).reduce((n, r) => n + (r.stored || 0), 0) };
 }
 
+// A stop signal can only STOP a run: once it fires, every later request is refused ('session-closed') and an in-flight one is aborted. It cannot
+// permit anything the run would otherwise refuse.
+const stoppable = (permit, signal) => !signal ? permit : (id, req) => (signal.aborted ? { ok: false, code: 'session-closed' } : permit(id, req));
+
 // The real entry. Exactly these options; any other key is refused, so a transport, a fetch function, a mode or a CLOCK cannot be passed in:
-// a real run always uses the real clock, for its approval and expiry checks at the start and again before every request.
+// a real run always uses the real clock, for its approval and expiry checks at the start and again before every request. `signal` (an AbortSignal,
+// optional) lets the session that started the run stop it when the session closes; it can only stop.
+const RUN_OPTIONS = ['plan', 'nonce', 'signal'];
 export async function runApprovedRefresh(ctx, options = {}) {
   const keys = Object.keys(options);
-  if (keys.some(k => !['plan', 'nonce'].includes(k))) throw new PlanRefused('unknown-option', keys.filter(k => !['plan', 'nonce'].includes(k)).join(', '));
+  if (keys.some(k => !RUN_OPTIONS.includes(k))) throw new PlanRefused('unknown-option', keys.filter(k => !RUN_OPTIONS.includes(k)).join(', '));
   checkProjectPolicy(options.plan);   // the project's own floors (an hour per feed, an hour per origin batch, two seconds between requests), before anything else
-  return execute(ctx, { plan: options.plan, nonce: options.nonce, now: () => Date.now() }, createProductionTransport);
+  return execute(ctx, { plan: options.plan, nonce: options.nonce, now: () => Date.now(), signal: options.signal || null }, createProductionTransport);
 }
 
 // For tests of the run logic against local fictional servers, with a simulated clock (a number, or a function for time that moves). Not reachable
