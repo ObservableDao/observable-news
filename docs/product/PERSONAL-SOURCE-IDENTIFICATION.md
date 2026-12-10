@@ -25,7 +25,10 @@ Proposed source decisions (to be recorded in the real configuration, not activat
 
 | Signal | Effect |
 |---|---|
-| robots.txt disallows the feed (for the product or all agents) | that request is not made (shared fetcher, unchanged) |
+| robots.txt disallows the feed (for the product or all agents) | that request is not made (shared fetcher, unchanged); not a suspension |
+| robots.txt itself answers 401, 403 or 451 | no feed request is made, and the **origin** is suspended (corrected 10 December: the shared fetcher reports only "blocked", so the Personal transport now keeps the original status) |
+| robots.txt answers 404 or 410 | "no robots.txt" under the reviewed robots policy: the feed may be requested; not a suspension and not equivalent to a feed's 410 |
+| robots.txt answers 429 or 503 | back-off, as for a feed |
 | HTTP 401, 403 or 451 | the source is **suspended** and its **origin** put under review: no reviewed feed at that origin is requested again |
 | HTTP 410 | the source is **suspended** |
 | HTTP 429 or 503, Retry-After | back-off as before (not a suspension) |
@@ -40,3 +43,9 @@ Automatic cessation covers only what the publisher's own server says. It cannot 
 ## Tests
 
 `test/p5a-offline.test.mjs` P5A-2 (rewritten), P5A-93 to P5A-97, plus the existing transport, hold and identifier tests updated for the new record.
+
+## Correction after review (10 December 2026, 01:24)
+
+**Reproduced offline on the reviewed head `76ae2f4`:** with robots.txt answering 401, 403 or 451, no feed request was made (correct), but nothing was recorded except the origin's batch time, and a later approved run asked that origin's robots.txt again. The shared fetcher turns a refusing robots.txt into a generic "blocked" result, and the suspension branch only looked at feed statuses. **Corrected** in the Personal transport only (the shared fetcher and Observable Public are unchanged): the original robots.txt status is kept and the origin is suspended persistently (`suspended-robots-http-<status>`), so sibling feeds at that origin stop too. Tests P5A-98 (persistence across a later run with a fresh transport, a sibling source at the same origin, visibility on the Sources page), P5A-99 (robots.txt 404 and 410 keep the reviewed policy; 429 is back-off, not cessation), P5A-100 (a path disallow prevents only that request and is not a suspension); P5A-14 updated.
+
+**Benchmark record.** On `76ae2f4` the site workflow's performance comparison failed once (total p95 +10.4% against the +10% budget; run 48415438436, attempt 1) and passed when re-run (attempt 2). The cause is not proven. #58 does not change the Public build, but that is not proof the deviation was noise. The budget is unchanged.

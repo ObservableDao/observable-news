@@ -61,13 +61,14 @@ export const retryAfterMs = (header, now, defaultBackoffMinutes) => parseRetryAf
 // spacing wait, and answers true, false or { ok: false, code }. `mayUseValidators(sourceId)` says whether a conditional request may be made for a
 // source now (default: never). Both are called with nothing the network supplied.
 const SUSPEND = new Set([401, 403, 410, 451]);
+const ROBOTS_REFUSAL = new Set([401, 403, 451]);
 export function createTransportCore({ plan, userAgent, fetchImpl, load, save, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), isPermitted = () => true, mayUseValidators = () => false }) {
   validatePlan(plan);
   if (typeof userAgent !== 'string' || !userAgent.startsWith(`${PRODUCT_TOKEN}/`)) throw new RealTransportRefused('no-identifier');
   if (typeof fetchImpl !== 'function' || typeof load !== 'function' || typeof save !== 'function') throw new RealTransportRefused('incomplete-dependencies');
   const L = plan.limits, byUrl = new Map(plan.sources.map(s => [s.feedUrl, s]));
   const runId = randomBytes(8).toString('hex');   // this transport's run: the reviewed feeds of one origin are one batch only within one run
-  let requests = 0, lastWire = 0, attempted = false, refusal = null, current = null, getRequests = 0, spacingLoaded = false;
+  let requests = 0, lastWire = 0, attempted = false, refusal = null, current = null, getRequests = 0, spacingLoaded = false, robotsRefusal = null;
   const pending429 = [];   // responses seen during one get() that ask us to back off: { origin, header }
   const pendingValidators = new Map();   // sourceId -> { etag, lastModified }: handed to the refresh, which keeps them only after the body was kept
   let state = null;
@@ -88,6 +89,10 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     requests++; getRequests++; attempted = true; lastWire = now();
     const res = await fetchImpl(url, o);
     if (res.status === 429 || res.status === 503) pending429.push({ origin: cur.origin, header: res.headers.get('retry-after') });
+    // The shared fetcher turns a refusing robots.txt into a plain "blocked" (no feed request is made, as before); the Personal transport keeps the
+    // original status, because 401, 403 and 451 on robots.txt refuse this program at that origin. (404 and 410 mean "no robots.txt" under the
+    // reviewed robots policy and are not refusals; 429 and 503 are back-off.)
+    if (kind === 'robots' && ROBOTS_REFUSAL.has(res.status)) robotsRefusal = res.status;
     return res;
   };
   const approved = url => { try { return !!current && (new URL(url).href === current.href || new URL(url).href === `${current.origin}/robots.txt`); } catch { return false; } };
@@ -112,7 +117,7 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     // be collected within that run, and no other run may visit the origin until the period has passed. Kept in the home, so it holds across separate runs.
     if (ob && ob.batchAt && ob.batchRun !== runId && t - ob.batchAt < L.originBatchMinutes * 60_000) return { status: 'error', code: 'origin-batch-interval-not-reached', until: new Date(ob.batchAt + L.originBatchMinutes * 60_000).toISOString() };
     if (requests >= L.maxRequests) return { status: 'error', code: 'request-budget-exhausted' };
-    pending429.length = 0; attempted = false; refusal = null; getRequests = 0; current = { src, href, origin };
+    pending429.length = 0; attempted = false; refusal = null; robotsRefusal = null; getRequests = 0; current = { src, href, origin };
     const useValidators = !!(st.etag || st.lastModified) && mayUseValidators(src.sourceId) === true;
     const headers = { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml', ...(useValidators && st.etag ? { 'If-None-Match': st.etag } : {}), ...(useValidators && st.lastModified ? { 'If-Modified-Since': st.lastModified } : {}) };
     let r;
@@ -121,6 +126,12 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     let out, hold = null, review = null;
     for (const p of pending429) { const ra = parseRetryAfter(p.header, after, L.defaultBackoffMinutes); p.until = clampUntil(after, ra.ms); if (ra.beyondBound) review = { origin: p.origin, code: 'retry-after-beyond-supported-bound' }; }
     if (refusal) out = { status: 'error', code: refusal };
+    else if (robotsRefusal) {
+      // robots.txt itself answered 401, 403 or 451: the ORIGIN is suspended persistently (every reviewed feed there stops), as for a feed answering
+      // 401, 403 or 451. Cleared only on a recorded, reviewed basis (fetch-state.mjs, clearHold).
+      out = { status: 'error', code: 'suspended-by-publisher-answer', httpStatus: robotsRefusal, at: 'robots.txt' };
+      review = { origin, code: `suspended-robots-http-${robotsRefusal}`, httpStatus: robotsRefusal, at: new Date(after).toISOString() };
+    }
     else if (r.status === 200) {
       if (!XML_TYPES.test(String(r.contentType || ''))) out = { status: 'error', code: 'wrong-content-type' };
       else { out = { status: 200, body: r.body, etag: r.etag || undefined, lastModified: r.lastModified || undefined }; if (r.etag || r.lastModified) pendingValidators.set(src.sourceId, { etag: r.etag || undefined, lastModified: r.lastModified || undefined }); }
@@ -136,7 +147,7 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
       // suspends only this source. A refresh never clears a suspension.
       out = { status: 'error', code: 'suspended-by-publisher-answer', httpStatus: r.status };
       hold = { code: `suspended-http-${r.status}`, httpStatus: r.status, at: new Date(after).toISOString() };
-      if (r.status !== 410) review = { origin, code: `suspended-http-${r.status}` };
+      if (r.status !== 410) review = { origin, code: `suspended-http-${r.status}`, httpStatus: r.status };
     }
     else out = { status: 'error', code: `http-${r.status}` };
     // Written onto the CURRENT state (not the copy read at the start), so a deletion made while the request was in flight is not undone.
@@ -150,7 +161,7 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     if (!useValidators && (fs.etag !== undefined || fs.lastModified !== undefined) && mayUseValidators(src.sourceId) !== true) { delete fs.etag; delete fs.lastModified; }
     if (hold) fs.hold = hold;
     for (const p of pending429) { const o = fresh.origins[p.origin] || (fresh.origins[p.origin] = {}); o.blockedUntil = Math.max(o.blockedUntil || 0, p.until); }
-    if (review) (fresh.origins[review.origin] || (fresh.origins[review.origin] = {})).review = { code: review.code, at: new Date(after).toISOString() };
+    if (review) (fresh.origins[review.origin] || (fresh.origins[review.origin] = {})).review = { code: review.code, ...(review.httpStatus ? { httpStatus: review.httpStatus } : {}), at: new Date(after).toISOString() };
     fresh.requests = (fresh.requests || 0) + getRequests;
     save(fresh);
     return out;
