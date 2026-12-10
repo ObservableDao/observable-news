@@ -18,6 +18,16 @@
 
 Effective features: **Read headlines and links** and **Retrieve the feed automatically**; not "Keep headlines on this computer". The source is reading-only: its stories reach Reading now in memory and are never kept. Attribution: "Source: Royal United Services Institute (RUSI)". Section labels show `Defence source`, never a claim that each item concerns defence.
 
+## 1a. Three things kept apart (recorded 10 December 2026)
+
+| | What | For RUSI |
+|---|---|---|
+| **Granted or interpreted from the archived evidence** | The purposes the reviewed configuration confirms, each with its basis and clause | `read-display` (headline and a working link, with attribution) and `fetch` (retrieval of the feed by a reader for one individual), from RUSI's RSS terms as interpreted and accepted by Dream on 9 December 2026: private, individual, non-commercial headline-and-link reading, with attribution, and cessation on request |
+| **Basic operations needed to render an ordinary RSS item** | What any feed reader does to show an item at all, and nothing more: parse the feed, select the item's title and link, check the link's host, escape the text, hold it in memory until the session ends, show it in the feed's order with attribution, and open the link | Performed under `read-display` and `fetch`; they create no stored copy and derive nothing |
+| **Unapproved analytical processing and retention** | Keeping wording (`store`), excerpts (`excerpt`), categorising or classifying items (`categorise`), grouping or deduplicating across sources (`group`), any other analysis, search indexing, briefing or ranking (`analyse`), images (`images`), and any further in-memory processing beyond rendering (`transient`) | **All pending; none granted.** Ordinary rendering does not become permission to analyse or categorise. `transient` stays pending for any processing beyond rendering: RUSI stories carry only the source's own subject label (`Defence source`), never an item-level category |
+
+RUSI remains **reading-only**. The proposed configuration is not activated.
+
 ## 2. The single-use first-run plan
 
 * Requests: `robots.txt` of `www.rusi.org`, then the two feeds. **Three requests, one run, one origin batch.**
@@ -31,7 +41,7 @@ With this exact configuration in a temporary real home, the product-only identif
 
 ## 4. Every condition still outstanding before the first real RUSI collection
 
-1. **Merges:** #58 (per-source identification and cessation) and #59 (real session), reviewed and merged; #47 reviewed.
+1. **Merges:** #58 (per-source identification and cessation) and #59 (real session, the `personal:real` command line and the Windows runbook `docs/product/PERSONAL-RUSI-TRIAL-RUNBOOK-WINDOWS.md`), reviewed and merged; #47 reviewed.
 2. **A real Personal home** created, with this configuration recorded (separate approval; not done).
 3. **The identifier activation record** in that home: an activation date and the truthful statement that the contact route is not routinely monitored. No contact URL is needed for a product-only source.
 4. **The exact plan** with the real home id and window, its hash typed by Dream, and the approval recorded.

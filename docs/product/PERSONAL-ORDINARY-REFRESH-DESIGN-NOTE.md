@@ -1,6 +1,6 @@
 # Ordinary refreshes after V1 without a run plan each time (design note, 9 December 2026)
 
-**Status: a future design note, retained by Dream (9 December, 21:43) as the intended next step after the initial controlled trial and V1 readiness review. Nothing here is implemented or authorised.** The single-use trial approval is not to become a permanent administrative requirement for every refresh. The single-use approved run (plan, hash, nonce, expiry) stays the mechanism for the first real-world trial (P5C, separately gated). No automatic background retrieval is authorised.
+**Status: a future design note, retained by Dream (9 December, 21:43) as the intended next step after the initial controlled trial and V1 readiness review. Nothing here is implemented or authorised.** The single-use trial approval is not to become a permanent administrative requirement for every refresh. **Sequencing (Dream, 10 December 2026, 01:24): after the controlled RUSI trial is accepted, this is the immediate development priority, before completing every other Personal V1 source or feature,** subject to its own review. Ordinary use: open, Refresh, read, save, close, with no plan, hash or nonce for each ordinary refresh once standing approvals exist. No background collection. The single-use approved run (plan, hash, nonce, expiry) stays the mechanism for the first real-world trial (P5C, separately gated). No automatic background retrieval is authorised.
 
 ## The problem
 

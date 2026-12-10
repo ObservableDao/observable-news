@@ -52,7 +52,9 @@ Whether showing markup-bearing descriptions as text counts as "changing the feed
 
 The archived feed addresses are **HTTP** (`http://feeds.bbci.co.uk/news/rss.xml?edition=uk`). Observable refuses non-HTTPS feed addresses (`feed-address-not-https`), and that safeguard stays. The scheme is not substituted, and no request is made to test either form.
 
-**4.1 Preferred: an official BBC reference, archived by Dream by hand.** Any current official BBC page that names the HTTPS address of the UK Top Stories feed. Candidates, in order of directness (to open and save as PDF from the original address, as before):
+> **Superseded on 10 December 2026:** Dream asked for no further manual captures and noted that a page's HTML feed-discovery metadata may not survive into a printed PDF. The proposed route is now the two-request HTTPS structure inspection in `PERSONAL-BBC-HTTPS-INSPECTION-PLAN.md` (plan only). Sections 4.1 and 4.2 are kept as the earlier record.
+
+**4.1 Preferred at the time: an official BBC reference, archived by Dream by hand.** Any current official BBC page that names the HTTPS address of the UK Top Stories feed. Candidates, in order of directness (to open and save as PDF from the original address, as before):
 
 1. `https://www.bbc.co.uk/news` (the BBC News home page): its page source usually declares its feed in a `<link rel="alternate" type="application/rss+xml">` element; the saved page's link annotations would show the scheme the BBC itself publishes. Question: what exact address does the BBC News page give for its RSS feed?
 2. `https://www.bbc.co.uk/news/10628494` re-saved today, if its links now point to HTTPS (the archived copy points to HTTP). Question: does the current RSS guidance give HTTPS addresses?
