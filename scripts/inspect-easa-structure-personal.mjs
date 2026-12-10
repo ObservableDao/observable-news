@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { PLAN, PLAN_HASH, TOOL, APPROVAL_KIND, IDENTIFICATION, loadApproval, preflight, runInspection, validateResult, InspectionRefused } from '../src/personal/inspect/easa-structure.mjs';
 import { openHome, readJson } from '../src/personal/app/home.mjs';
 import { IDENTIFIER_RECORD } from '../src/personal/app/operator-id.mjs';
+import { FETCH_STATE_FILE } from '../src/personal/app/fetch-state.mjs';
+import { HOST } from '../src/personal/inspect/easa-structure.mjs';
 import { consumeNamedApproval, namedApprovalUsed } from '../src/personal/app/run-plan.mjs';
 import { unlinkSync } from 'node:fs';
 import { guardedFetch } from '../src/ingest/fetcher.mjs';
@@ -51,7 +53,8 @@ export async function main(argv, { fetchImpl = guardedFetch, out = s => process.
   else homeWhy = 'no Personal home was given (--home)';
   const readIdentifier = () => (ctx ? readJson(ctx, IDENTIFIER_RECORD, null) : null);
   const used = !!(ctx && approval && namedApprovalUsed(ctx, APPROVAL_KIND, approval.id));
-  const why = preflight({ approval, approvalErrors: errors, identifierRecord: readIdentifier(), version: version(), now: now(), used });
+  const readOrigin = () => { if (!ctx) return null; const st = readJson(ctx, FETCH_STATE_FILE, null); return (st && st.origins && st.origins[`https://${HOST}`]) || null; };
+  const why = preflight({ approval, approvalErrors: errors, identifierRecord: readIdentifier(), version: version(), now: now(), used, homeId: ctx ? ctx.homeId : null, origin: readOrigin() });
   if (homeWhy) why.push(homeWhy);
   if (!values.run) {
     const r = { tool: TOOL, mode: 'plan-only', requestsMade: 0, planHash: PLAN_HASH, identification: IDENTIFICATION.requirement, requests: PLAN.requests.map(({ seq, kind, id, url }) => ({ seq, kind, id, url })), limits: PLAN.limits, wouldRunNow: why.length === 0, whyNot: why };
@@ -59,9 +62,9 @@ export async function main(argv, { fetchImpl = guardedFetch, out = s => process.
   }
   if (why.length) throw new InspectionRefused(why);
   const dir = prepareScratch(values['out-dir'], { repoRoot }), file = claim(dir, approval.id);
-  const consume = () => consumeNamedApproval(ctx, { kind: APPROVAL_KIND, id: approval.id, planHash: PLAN_HASH, now: now().getTime() });
+  const consume = () => { if (approval.homeId !== ctx.homeId) throw Object.assign(new Error('approval-for-another-home'), { code: 'approval-for-another-home' }); return consumeNamedApproval(ctx, { kind: APPROVAL_KIND, id: approval.id, planHash: PLAN_HASH, now: now().getTime() }); };
   let result;
-  try { result = await runInspection({ approval, identifierRecord: readIdentifier(), readIdentifier, consume, version: version(), fetchImpl, now, ...(sleep ? { sleep } : {}), ...(clock ? { clock } : {}) }); }
+  try { result = await runInspection({ approval, identifierRecord: readIdentifier(), readIdentifier, readOrigin, homeId: ctx.homeId, consume, version: version(), fetchImpl, now, ...(sleep ? { sleep } : {}), ...(clock ? { clock } : {}) }); }
   catch (e) { try { unlinkSync(file.path); } catch { /* nothing to remove */ } throw e; }
   const errs = validateResult(result); if (errs.length) throw new InspectionRefused([`the result failed its closed-shape check (${errs.length})`]);
   file.write(JSON.stringify(result, null, 2) + '\n'); out(`wrote ${file.path}\n`);

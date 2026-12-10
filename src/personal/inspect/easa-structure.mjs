@@ -8,6 +8,7 @@
 // exact approval for this plan hash and these three addresses that is in date (at most three days) and not retired, and a new, empty output folder.
 // The absence of a restriction field in a feed is NOT evidence that the articles are unrestricted; the report says so.
 //
+// Home binding: an approval names the Personal home it is for (`homeId`); any other home is refused, so the same approval cannot be spent once per home.
 // Single use: the approval is spent in the Personal home's approval ledger (run-plan.mjs, consumeNamedApproval) before the first request, whatever
 // output folder is used. Before EVERY request, after any spacing wait, the approval's validity and the identifier are checked again.
 // Identification (decided 9 December 2026, 21:43): EASA's archived pages state no identification or contact requirement, so the reviewed requirement
@@ -54,13 +55,16 @@ export function loadApproval(raw) {
   for (const k of ['at', 'validFrom', 'validUntil']) if (!validDay(a[k])) errors.push(`approval.${k} must be a real YYYY-MM-DD date`);
   if (validDay(a.validFrom) && validDay(a.validUntil) && (a.validUntil < a.validFrom || (dayMs(a.validUntil) - dayMs(a.validFrom)) / 86_400_000 + 1 > 3)) errors.push('an inspection approval lasts at most 3 days');
   if (a.planHash !== PLAN_HASH) errors.push('approval.planHash is not the reviewed plan hash');
+  if (!/^[0-9a-f]{24}$/.test(a.homeId || '')) errors.push('approval.homeId must name the Personal home the inspection is approved for');
   if (!Array.isArray(a.urls) || a.urls.length !== URLS.length || a.urls.some((u, i) => u !== URLS[i])) errors.push('approval.urls must be exactly the three planned addresses, in order');
   return { approval: errors.length ? null : a, errors };
 }
 
 // Everything that must be true before the first request. Returns reasons; empty means it may start.
-export function preflight({ approval, approvalErrors = [], identifierRecord, version, now, used = false }) {
+export function preflight({ approval, approvalErrors = [], identifierRecord, version, now, used = false, homeId = null, origin = null }) {
   const why = [...approvalErrors];
+  if (approval && approval.homeId !== homeId) why.push('the approval is for another Personal home');
+  why.push(...originRestrictions(origin, now));
   try { checkPlan(); } catch (e) { why.push(...e.reasons); }
   if (!approval) why.push('no approval is recorded');
   else {
@@ -88,12 +92,22 @@ async function one(fetchImpl, url, { userAgent, accept, timeoutMs, maxBytes }) {
   } finally { clearTimeout(timer); }
 }
 
+// The home's existing restrictions on the EASA origin (fetch-state.json): a suspension or review, or a back-off still running, stops the inspection
+// before its first request and before every later one. The inspection never clears or shortens them.
+export function originRestrictions(origin, now) {
+  if (!origin) return [];
+  const t = now instanceof Date ? now.getTime() : now, why = [];
+  if (origin.review) why.push(`the EASA origin is suspended or held for review (${origin.review.code})`);
+  if (origin.blockedUntil && t < origin.blockedUntil) why.push(`the EASA origin is in back-off until ${new Date(origin.blockedUntil).toISOString()}`);
+  return why;
+}
+
 // The run. `fetchImpl` is the guarded transport in production (scripts/inspect-easa-structure-personal.mjs) and a local fictional responder in tests.
 // Returns the closed-shape report; any stop condition ends the run at once with no further request, and stopping early is a valid result.
 // `consume` spends the approval (it must throw if it was already spent) and is called once, before the first request. `readIdentifier` reads the
 // CURRENT identifier record, so a record withdrawn during the run stops it.
-export async function runInspection({ approval, identifierRecord, readIdentifier = () => identifierRecord, consume, version, fetchImpl, now = () => new Date(), sleep = ms => new Promise(r => setTimeout(r, ms)), clock = () => Date.now() }) {
-  const why = preflight({ approval, identifierRecord, version, now: now() });
+export async function runInspection({ approval, identifierRecord, readIdentifier = () => identifierRecord, readOrigin = () => null, homeId = null, consume, version, fetchImpl, now = () => new Date(), sleep = ms => new Promise(r => setTimeout(r, ms)), clock = () => Date.now() }) {
+  const why = preflight({ approval, identifierRecord, version, now: now(), homeId, origin: readOrigin() });
   if (why.length) throw new InspectionRefused(why);
   if (typeof consume !== 'function') throw new InspectionRefused(['no single-use ledger was given']);
   const userAgent = userAgentFor(identifierRecord, version, IDENTIFICATION.requirement), L = PLAN.limits;
@@ -104,7 +118,9 @@ export async function runInspection({ approval, identifierRecord, readIdentifier
     if (today > approval.validUntil) return 'approval-expired';
     if (today < approval.validFrom) return 'approval-not-yet-valid';
     let ua; try { ua = userAgentFor(readIdentifier(), version, IDENTIFICATION.requirement); } catch { return 'identifier-inactive'; }
-    return ua === userAgent ? null : 'identifier-changed';
+    if (ua !== userAgent) return 'identifier-changed';
+    const o = readOrigin(); if (o && o.review) return 'origin-suspended'; if (o && o.blockedUntil && now().getTime() < o.blockedUntil) return 'origin-in-back-off';
+    return null;
   };
   const out = { tool: TOOL, schema: PLAN.schema, planHash: PLAN_HASH, approvalId: approval.id, checkedAt: now().toISOString().slice(0, 10), requestsMade: 0, robots: null, feeds: [], stopped: null,
     notice: 'Structure only: element names, attribute names and counts. No value was read into this record. A feed without a restriction field is not evidence that its articles are unrestricted. It changes no permission; a person reviews it.' };
