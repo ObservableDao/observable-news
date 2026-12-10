@@ -33,7 +33,9 @@ import { startRealSession } from './real-session.mjs';
 export const PLAN_FILE = 'state/trial-plan.json';   // the prepared plan and, once approved, its nonce (the approval itself is in the approval ledger)
 const programVersion = () => JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
 
-export async function main(argv, { env = process.env, out = s => console.log(s), now = () => Date.now(), onSession = null } = {}) {
+// `harness` exists for the offline tests only (not a command-line option): it marks a temporary test home, which the program refuses to create outside the
+// system's temporary folder and which is the only kind of home allowed in CI.
+export async function main(argv, { env = process.env, out = s => console.log(s), now = () => Date.now(), onSession = null, harness = false } = {}) {
   installNetworkGuard();
   const cmd = argv[0] || 'help', flag = n => { const i = argv.indexOf('--' + n); return i > 0 ? argv[i + 1] : null; }, has = n => argv.includes('--' + n);
   const base = env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Observable') : join(homedir(), '.observable');
@@ -48,7 +50,7 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
   const readFile = f => JSON.parse(readFileSync(resolve(f), 'utf8'));
   switch (cmd) {
     case 'init': {
-      const real = initPersonalHome(home);   // refuses a home inside the repository, a synced folder, a link on the path, or a folder that is not empty
+      const real = initPersonalHome(home, { harness });   // refuses a home inside the repository, a synced folder, a link on the path, or a folder that is not empty
       const ctx = openHome(real);
       atomicWrite(ctx, rel.user, { ...defaultUser(), subscriptions: {} }); atomicWrite(ctx, rel.store, emptyStore()); atomicWrite(ctx, rel.health, { sources: {}, lastSuccessfulRefresh: null });
       out(`Empty Observable Personal home created: ${real}\nHome id: ${ctx.homeId}\nNo configuration, identifier, plan or approval has been recorded. Nothing has been requested.`);

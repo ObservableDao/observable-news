@@ -23,7 +23,7 @@ function proposal(dir, { identification = true } = {}) {
   const plan = { version: 1, homeId: 'placeholder', createdAt: 'x', expiresAt: 'x', sources: [{ sourceId: 'sample-reading-only', feedUrl: c.sources[0].scope.feedUrls[0], minIntervalMinutes: 60 }], limits: { maxBytes: 2097152, timeoutMs: 20000, maxRedirects: 0, maxRequests: 2, defaultBackoffMinutes: 60, globalMinSpacingMs: 2000, originBatchMinutes: 60 } };
   const f = join(dir, identification ? 'proposal.json' : 'proposal-unresolved.json'); writeFileSync(f, JSON.stringify({ product: 'personal', kind: 'proposed-inactive-real-configuration', version: 1, configuration: c, firstRunPlan: plan })); return f;
 }
-const run = async (argv, o = {}) => { const lines = []; const r = await main(argv, { env: {}, out: s => lines.push(s), now: () => NOW, ...o }); return { r, text: lines.join('\n') }; };
+const run = async (argv, o = {}) => { const lines = []; const r = await main(argv, { env: {}, out: s => lines.push(s), now: () => NOW, harness: true, ...o }); return { r, text: lines.join('\n') }; };
 
 test('CR-1 init creates an empty real home outside the repository and refuses unsafe places; nothing else is recorded', async () => {
   await assert.rejects(run(['init', '--home', join(ROOT, 'personal-home-in-repo')]), /home-inside-repository/);
