@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PURPOSES, PermissionRefused, isRealDate } from './permissions.mjs';
+import { IDENTIFICATION_REQUIREMENTS } from './identification.mjs';
 
 export const STARTER_PACK_PATH = fileURLToPath(new URL('../../fixtures/personal/starter-pack.json', import.meta.url));
 const STATUS = ['confirmed', 'pending', 'not-permitted'];
@@ -81,7 +82,16 @@ export function validatePersonalConfig(cfg, { today = todayUtc() } = {}) {
 function validateScope(s) {
   const sc = s.scope;
   if (!isObj(sc)) throw new PermissionRefused('bad-scope', s.id);
-  only(sc, ['feedUrls', 'linkHosts', 'minRefreshMinutes', 'maxRetentionDays', 'defaultRetentionPermitted', 'analysisText', 'maxExcerptChars', 'attribution', 'conditions', 'itemRestrictions'], `${s.id}.scope`);
+  only(sc, ['feedUrls', 'linkHosts', 'minRefreshMinutes', 'maxRetentionDays', 'defaultRetentionPermitted', 'analysisText', 'maxExcerptChars', 'attribution', 'conditions', 'itemRestrictions', 'identification'], `${s.id}.scope`);
+  // How requests for this source must identify the program, from the source's reviewed evidence (operator-id.mjs). Absent or `unresolved`: no real
+  // request to it is made (the run refuses the source). Never taken from publisher content or set at run time.
+  if (sc.identification !== undefined) {
+    const r = sc.identification; if (!isObj(r)) throw new PermissionRefused('bad-identification', s.id);
+    only(r, ['requirement', 'basis', 'reviewedAt'], `${s.id}.scope.identification`);
+    if (!IDENTIFICATION_REQUIREMENTS.includes(r.requirement) && r.requirement !== 'unresolved') throw new PermissionRefused('bad-identification-requirement', s.id);
+    if (typeof r.basis !== 'string' || !r.basis.trim() || r.basis.length > 400) throw new PermissionRefused('identification-needs-a-basis', s.id);
+    if (typeof r.reviewedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.reviewedAt)) throw new PermissionRefused('identification-needs-a-review-date', s.id);
+  }
   if (sc.itemRestrictions !== undefined) {
     const r = sc.itemRestrictions; if (!isObj(r)) throw new PermissionRefused('bad-item-restrictions', s.id);
     only(r, ['mode', 'basis'], `${s.id}.scope.itemRestrictions`);

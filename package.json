@@ -21,6 +21,7 @@
     "personal:status": "node scripts/personal.mjs status",
     "personal:clean": "node scripts/personal.mjs clean",
     "personal:demo": "node scripts/personal.mjs demo",
-    "personal:smoke": "node scripts/personal-smoke.mjs"
+    "personal:smoke": "node scripts/personal-smoke.mjs",
+    "personal:real": "node scripts/personal-real.mjs"
   }
 }

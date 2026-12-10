@@ -1,9 +1,9 @@
 ---
 // Label above a headline: section colour for "where", ink3 or vermilion for the rest.
 import { sectionsById } from '../lib/data';
-interface Props { section: string | null; extra?: string | null; fresh?: boolean; size?: 's' | 'm' | 'l'; link?: boolean }
-const { section, extra = null, fresh = false, size = 'l', link = false } = Astro.props;
+interface Props { section: string | null; extra?: string | null; fresh?: boolean; size?: 's' | 'm' | 'l'; link?: boolean; quiet?: boolean }
+const { section, extra = null, fresh = false, size = 'l', link = false, quiet = false } = Astro.props;
 const s = section ? sectionsById.get(section) : null;
 const cls = size === 's' ? 'kk-s' : size === 'm' ? 'kk' : 'kk-l';
 ---
-<span class={cls}>{s && (link ? <a class={`hl k-${s.token}`} href={`/${s.id}/`}>{s.name}</a> : <span class={`k-${s.token}`}>{s.name}</span>)}{extra && <span class={fresh ? 'c-vert' : 'c-ink3'}>{s ? ' · ' : ''}{extra}</span>}</span>
+<span class={cls} data-pagefind-ignore={quiet ? '' : undefined}>{s && (link ? <a class={`hl k-${s.token}`} href={`/${s.id}/`}>{s.name}</a> : <span class={`k-${s.token}`}>{s.name}</span>)}{extra && <span class={fresh ? 'c-vert' : 'c-ink3'}>{s ? ' · ' : ''}{extra}</span>}</span>

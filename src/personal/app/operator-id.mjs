@@ -1,8 +1,11 @@
-// P5A: the operator identifier (the User-Agent) for a future Personal fetcher. Format accepted in principle on 8 December 2026:
-//   ObservablePersonal/<version> (+<project-contact-URL>)
-// The identifier is INACTIVE until a record in the Personal home says that its contact route exists, is monitored and satisfies the archived
-// requirements. With no such record (the case today) the fetcher cannot be constructed: it fails closed. Nothing here creates a contact route,
-// an address or an account, and no contact address is built into the program.
+// P5A, revised 9 December 2026 (21:43): the operator identifier (the User-Agent) for a future Personal fetcher, decided PER SOURCE.
+// Each source's reviewed configuration states what its evidence requires (src/personal/identification.mjs):
+//   product-only       ObservablePersonal/<version>
+//   contact-url        ObservablePersonal/<version> (+<contact URL>)
+//   monitored-contact  the same, and the activation record must state that the route IS monitored
+// The identifier is INACTIVE until a record in the Personal home activates it; it states, truthfully, the contact URL if there is one and whether
+// that route is monitored. With no record (the case today) no real request can be made: it fails closed. An unknown or unresolved requirement fails
+// closed. Nothing here creates a contact route, an address or an account, and no contact address is built into the program.
 export const PRODUCT_TOKEN = 'ObservablePersonal';
 export const MAX_IDENTIFIER_LENGTH = 120;
 export const IDENTIFIER_RECORD = 'config/operator-identifier.json';
@@ -30,19 +33,35 @@ export function buildUserAgent({ version, contactUrl }) {
   return ua;
 }
 
-// The activation record: Dream's statement, in the Personal home, that the three conditions hold. Absent, malformed or with any condition false
-// means INACTIVE. (`evidence` is free text for the person's own record; nothing reads it as proof.)
-export function identifierStatus(record) {
-  if (!record || typeof record !== 'object') return { active: false, reason: 'no-activation-record' };
-  if (typeof record.contactUrl !== 'string') return { active: false, reason: 'record-has-no-contact-url' };
-  for (const k of ['routeExists', 'routeMonitored', 'meetsArchivedRequirements']) if (record[k] !== true) return { active: false, reason: `${k}-not-confirmed` };
-  if (typeof record.activatedAt !== 'string' || Number.isNaN(Date.parse(record.activatedAt))) return { active: false, reason: 'record-has-no-activation-date' };
-  return { active: true, contactUrl: record.contactUrl };
+// The program name and version alone (the product-only form).
+export function buildProductAgent(version) {
+  if (typeof version !== 'string' || !VERSION.test(version)) throw new IdentifierRefused('bad-version', 'digits and dots only, as 1.0.0');
+  return `${PRODUCT_TOKEN}/${version}`;
 }
 
-// The identifier for a run, or a refusal. `version` is the program's version.
-export function activeUserAgent(record, version) {
+// The activation record, in the Personal home: Dream's statement that the program may identify itself for real requests, with the contact URL if there
+// is one and whether that route is monitored, both stated truthfully. Absent or malformed means INACTIVE. A record never makes a route monitored: it
+// only says whether it is. (`evidence` is free text for the person's own record; nothing reads it as proof.)
+export function identifierStatus(record) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return { active: false, reason: 'no-activation-record' };
+  if (typeof record.activatedAt !== 'string' || Number.isNaN(Date.parse(record.activatedAt))) return { active: false, reason: 'record-has-no-activation-date' };
+  if (typeof record.contactRouteMonitored !== 'boolean') return { active: false, reason: 'record-does-not-state-whether-the-route-is-monitored' };
+  if (record.contactUrl !== undefined && record.contactUrl !== null && typeof record.contactUrl !== 'string') return { active: false, reason: 'record-contact-url-malformed' };
+  const contactUrl = record.contactUrl || null;
+  if (!contactUrl && record.contactRouteMonitored) return { active: false, reason: 'monitored-route-without-a-contact-url' };
+  return { active: true, contactUrl, contactRouteMonitored: record.contactRouteMonitored };
+}
+
+// The identifier for requests to a source with the given reviewed requirement, or a refusal. `version` is the program's version.
+export function userAgentFor(record, version, requirement) {
   const st = identifierStatus(record);
   if (!st.active) throw new IdentifierRefused('inactive', st.reason);
-  return buildUserAgent({ version, contactUrl: st.contactUrl });
+  if (requirement === 'product-only') return buildProductAgent(version);
+  if (requirement === 'contact-url') { if (!st.contactUrl) throw new IdentifierRefused('contact-url-required'); return buildUserAgent({ version, contactUrl: st.contactUrl }); }
+  if (requirement === 'monitored-contact') {
+    if (!st.contactUrl) throw new IdentifierRefused('contact-url-required');
+    if (st.contactRouteMonitored !== true) throw new IdentifierRefused('monitored-contact-required', 'the recorded route is not monitored');
+    return buildUserAgent({ version, contactUrl: st.contactUrl });
+  }
+  throw new IdentifierRefused('identification-requirement-unresolved');
 }

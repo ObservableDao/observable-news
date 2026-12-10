@@ -39,10 +39,10 @@ jobs:
           PERSONAL_BROWSER: '1'
           PERSONAL_REPORT_DIR: ${{ runner.temp }}/personal-report
           LOG_SHOTS: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'home-desktop|subscriptions-desktop|live-phone-light' || '' }}
-          LOG_SHOTS_IA: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'vr-home-' || '' }}
+          LOG_SHOTS_IA: ${{ contains(github.event.pull_request.labels.*.name, 'log-screenshots') && 'vr-home-|cat-saved-desktop|cat-history-desktop|cat-reading-now-desktop|cat-search-story-desktop|cat-saved-phone|cat-search-story-phone' || '' }}
         run: |
           mkdir -p "$PERSONAL_REPORT_DIR"
-          node --test --test-concurrency=1 test/personal-build.test.mjs test/personal-interactions.test.mjs
+          node --test --test-concurrency=1 test/personal-build.test.mjs test/personal-interactions.test.mjs test/personal-category-shots.test.mjs test/personal-confirm-hold.test.mjs test/personal-real-build.test.mjs
       - name: Keep measurements and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

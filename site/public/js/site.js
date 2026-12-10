@@ -53,7 +53,9 @@
       ul.innerHTML = ids.map(function (id) {
         var x = s[id], href = /^(\/|https?:)/.test(x.href) ? x.href : '#';
         if (!full) return '<li><a class="hl hD" href="' + esc(href) + '">' + esc(x.title) + '</a></li>';
-        return '<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">' + esc(x.cat || '') + '</span><a class="hl hD" href="' + esc(href) + '">' + esc(x.title) + '</a><span class="meta-s">' + esc(x.meta || '') + '</span></div>' +
+        var nm = x.cat ? (x.cb === 'source' ? x.cat + ' source' : x.cat) : '', head = nm ? (/^[a-z0-9-]{1,12}$/.test(x.tok || '') ? '<span class="k-' + x.tok + '">' + esc(nm) + '</span>' : esc(nm)) : '';
+        var kick = [head, x.src ? esc(x.src) : ''].filter(Boolean).join(' · ');
+        return '<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">' + kick + '</span><a class="hl hD" href="' + esc(href) + '">' + esc(x.title) + '</a><span class="meta-s">' + esc(x.meta || '') + '</span></div>' +
           '<button type="button" class="save-icon" data-unsave="' + esc(id) + '" aria-label="Remove from saved: ' + esc(x.title) + '"><svg class="icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></li>';
       }).join('');
     });
@@ -63,7 +65,7 @@
     if (b) {
       var s = saved(), id = b.getAttribute('data-save');
       if (s[id]) { delete s[id]; say('Removed from saved stories'); }
-      else { s[id] = { title: b.getAttribute('data-title'), href: b.getAttribute('data-href'), cat: b.getAttribute('data-cat'), meta: b.getAttribute('data-meta'), savedAt: Date.now() }; say('Saved for later'); }
+      else { s[id] = { title: b.getAttribute('data-title'), href: b.getAttribute('data-href'), cat: b.getAttribute('data-cat'), tok: b.getAttribute('data-tok') || '', meta: b.getAttribute('data-meta'), savedAt: Date.now() }; say('Saved for later'); }
       store.set('saved', s); renderSaved(); return;
     }
     var u = e.target.closest('[data-unsave]');

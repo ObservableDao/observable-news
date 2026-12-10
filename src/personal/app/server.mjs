@@ -1,25 +1,28 @@
 // P3 local server. Binds only to 127.0.0.1; validates Host, Origin and Sec-Fetch-Site; needs a per-launch token for every state change;
 // serves only the live generation through the P1 path safeguards; sets a strict CSP and no-store caching; no analytics, fonts or third-party requests.
-// Permissions are re-checked on every request: when they changed since the live generation was made (or the configuration is unusable) the
+// Permissions are re-checked whenever the state is recomputed (every request whose inputs changed, compared by content for the small control files): when they changed since the live generation was made (or the configuration is unusable) the
 // generation and every content-bearing workspace path are removed at once, retained material is swept, and content routes answer "updating"
 // until a generation made under the decisions now in force replaces it.
 import http from 'node:http';
 import { readFileSync, existsSync, lstatSync, statSync } from 'node:fs';
 import { join, sep, extname } from 'node:path';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel, pathIn, withLock } from './home.mjs';
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
-import { adoptTransient } from './transient-handoff.mjs';
-import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, realRunner } from './build.mjs';
+import { adoptTransient, adoptRun } from './transient-handoff.mjs';
+import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, readTaxonomy, realRunner } from './build.mjs';
+import { categoryFor, kickerHtml, sectionIndex } from './category.mjs';
 import { decisionDigest } from './decision.mjs';
 import { readShellTemplate, readShellAsset, verifyStoredShell, MAIN_MARK } from './shell.mjs';
 import { FIRST_RUN_JS } from './patches.mjs';
-import { opts } from './register.mjs';
+import { opts, derivedSource } from './register.mjs';
+import { NO_ITEM_POLICY } from '../../ingest/item-policy.mjs';
+import { decideTransient } from '../item-level.mjs';
 import { capabilities, featureStatus, viewItem } from '../permissions.mjs';
 import { bookmark, deleteSource, hostOk } from '../retention.mjs';
 import { topicsOf, cleanPreferences, setLevel, emptyPreferences, levelOf, LEVELS } from '../preferences.mjs';
 import { refuseUnsafeForm, canonicalPath, isInside, hasLinkBelow } from '../../product/paths.mjs';
-import { clearValidators } from './fetch-state.mjs';
+import { clearValidators, holdsFor, FETCH_STATE_FILE } from './fetch-state.mjs';
 
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const SECURITY = {
@@ -36,10 +39,28 @@ const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
 // Names reserved so that they never resolve (RFC 2606 and 6761): the fictional preview's publishers use them. A real publisher host is never one of these.
 export const isReservedHost = h => /\.(example|invalid|test)$/i.test(String(h || ''));
 
-export async function startServer(ctx, { port = 0, transport, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
+// The fictional preview (unchanged): a preview home, an injected fixture transport, nothing collected from the internet.
+export async function startServer(ctx, opts = {}) { return serve(ctx, { ...opts, mode: 'preview' }); }
+
+// The real Personal session's server. Called ONLY by real-session.mjs (startRealSession), which supplies `runOnce`: one call of the guarded approved
+// run entry, at most once per approval. A real session takes no transport, never serves a fictional preview home, and adopts only run
+// results it produced itself, for this home. This module does not import the run entry, so the preview and the command line cannot reach it.
+export async function __serveRealSession(ctx, opts = {}) { return serve(ctx, { ...opts, mode: 'real' }); }
+
+async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
   try { verifyStoredShell(ctx, { remove: true }); } catch { /* a shell that cannot be read is simply not used */ }   // runtime safeguard: a stored shell that holds anything this program holds is removed before any page is served
-  if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
-  if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
+  const real = mode === 'real';
+  if (real) {
+    if (transport) throw new Error('a real session takes no transport: requests go only through the approved run entry');
+    if (ctx.fictionalPreview) throw new Error('a real session never serves a fictional preview home');
+    if (typeof runOnce !== 'function') throw new Error('a real session needs its approved run entry');
+  } else {
+    if (mode !== 'preview') throw new Error('unknown server mode');
+    if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
+    if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
+  }
+  const startedAt = now(), ownRuns = new WeakSet();   // real session: the run results this session itself produced
+  let closed = false; const stop = new AbortController();   // real session: closing stops the run in flight and anything after it
   const token = randomBytes(24).toString('hex'), instance = randomBytes(8).toString('hex');
   const session = { transient: [], refreshing: false, building: false, lastError: null, lastRefresh: null, refreshInfo: {}, sweptKey: null, failedClosed: false, buildFailedAt: 0 };
   let boundPort = 0;
@@ -48,24 +69,39 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   const byId = cfg => Object.fromEntries(cfg.sources.map(s => [s.id, s]));
   let topicList = null;   // P4: the reviewed topic list, read once from the taxonomy file
   const topics = () => topicList || (topicList = topicsOf(JSON.parse(readFileSync(join(ctx.repoRoot, 'config/taxonomy.json'), 'utf8'))));
+  // The category label beside a story (category.mjs): what the live build assigned, else the source's reviewed section, else nothing.
+  let taxCache = null;
+  const labels = st => { const taxonomy = taxCache || (taxCache = readTaxonomy(ctx)), maps = st.generation ? readMaps(ctx, st.generation.id) : null, index = sectionIndex(taxonomy); return (sourceId, ...keys) => categoryFor({ keys: keys.flatMap(k => [k, maps && maps.groupOf && maps.groupOf[k]]), source: st.S[sourceId], maps, taxonomy, index, categorise: !!st.S[sourceId] && featureStatus(st.S[sourceId], 'categorise', st.O).available }); };
   const logSafe = m => log(String(m).slice(0, 200));   // generic messages only: never publisher wording
 
-  // ---- permissions, re-checked on every request ----
+  // ---- permissions, re-checked whenever the inputs change (reconcile caches its result only while they are unchanged) ----
   function failClosed(why) {
     if (!session.failedClosed) { try { retireGenerations(ctx); } catch { /* nothing more to remove */ } session.failedClosed = true; logSafe(`failing closed: ${why}`); }
     session.transient = []; session.sweptKey = null;
   }
   // The transient items are re-decided against what is permitted now: reading, subscription, excerpt scope and limit, link hosts.
-  function reassessTransient(S, user, O) {
+  // A policy-required source's stories are then decided again item by item against the CURRENT item policy, from the provenance each holds in memory:
+  // an excluded organisation's story goes at once even though the source stays readable, a narrowed one loses its excerpt, and one with no provenance goes.
+  function reassessTransient(S, user, O, cfg) {
+    const policy = cfg.itemPolicy || NO_ITEM_POLICY, t = now();
+    const held = holdsFor(ctx, cfg.sources);   // a source suspended by the publisher's answer, or whose origin is under review, shows nothing it was given earlier
     session.transient = session.transient.flatMap(x => {
-      const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true) return [];
+      const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true || held[x.source]) return [];
       const v = viewItem({ id: x.id, title: x.title, summary: x.excerpt || '', url: x.url, publishedAt: x.publishedAt }, s, O);
       if (!v.headline || !v.url || v.retainable || !hostOk(s, v.url)) return [];
-      return [{ ...x, title: v.headline, excerpt: v.excerpt, url: v.url }];
+      const d = decideTransient({ ...x, title: v.headline, excerpt: v.excerpt, url: v.url }, s, derivedSource(s, O), policy, t);
+      return d ? [d] : [];
     });
   }
   let cache = null;
-  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${f(rel.itemPolicy)}|${isoDate(now())}`; };
+  // What decides whether the cached interface state is still current. The small control files (configuration, user choices, item policy, fetch state:
+  // where permissions, withdrawals, subscriptions, policies and suspensions live) are compared by CONTENT, so a change that keeps the same size and
+  // modification time still invalidates at once; the larger store and generation pointer by size and time.
+  const sig = () => {
+    const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } };
+    const h = n => { try { return createHash('sha256').update(readFileSync(pathIn(ctx, n))).digest('hex').slice(0, 16); } catch { return 'x'; } };
+    return `${h(rel.config)}|${h(rel.user)}|${f(rel.current)}|${f(rel.store)}|${h(rel.itemPolicy)}|${h(FETCH_STATE_FILE)}|${isoDate(now())}`;
+  };
   function reconcile() {
     const t = now(), asOf = isoDate(t), key = sig();
     if (cache && cache.key === key && cache.ok && !cache.dirty) return cache.st;
@@ -76,7 +112,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       if (session.sweptKey !== dd) { reconcileStore(ctx, t); session.sweptKey = dd; }
     } catch (e) { failClosed(e.code || 'store'); cache = null; return { ok: false, error: e.code || 'store-unusable' }; }
     session.failedClosed = false;
-    reassessTransient(S, user, O);
+    reassessTransient(S, user, O, cfg);
     let cur = currentGeneration(ctx);
     // What may be shown decides whether the live site is withdrawn. A change of topic levels does not: it changes order and prominence only, so the
     // site (still permitted, and made under the same permissions) stays up while the new one is built; a generation with no recorded basis is withdrawn.
@@ -105,7 +141,52 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     })();
     return buildPromise;
   }
+  // Real session: Refresh runs the approved run entry once (the controlled trial). Its reading-only stories are adopted through the one-shot hand-over,
+  // and only the content-free part (statuses and counts) is kept for the status line.
+  async function doRealRefresh() {
+    if (closed) return { status: 'closed' };
+    if (session.refreshing) return { status: 'already-refreshing' };
+    session.refreshing = true; const pressedAt = now();
+    try {
+      const res = await runOnce(stop.signal);
+      if (!res) { session.lastError = 'No approved run is available. A real refresh needs a new, separately approved run.'; invalidate(); return { status: 'no-approved-run' }; }
+      ownRuns.add(res);
+      // Closed while the run was in flight: nothing is adopted, and the hand-over is discarded. (The approval was spent before the first request.)
+      if (closed) { try { res.takeTransient(); } catch { /* already empty */ } return { status: 'closed' }; }
+      const n = adoptOwnRun(res);
+      session.refreshInfo = Object.fromEntries(Object.entries(res.sources || {}).map(([id, v]) => [id, { status: v.status === 'ok' ? 'ok' : v.status === 'skipped' || v.status === 'unavailable' ? v.status : 'error', ...(v.reason || v.code ? { reason: String(v.reason || v.code).slice(0, 60) } : {}) }]));
+      const o = outcomeOf(res); session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: new Date(pressedAt).toISOString(), readableAfterMs: now() - pressedAt, ...o };   // readableAfterMs: from Refresh to the stories being on Reading now
+      if (o.ok > 0) session.lastRefresh = session.lastAttempt.at;   // the last SUCCESSFUL refresh: at least one source read
+      session.lastError = o.ok === 0 ? `No source could be read in this refresh: ${o.summary}.` : null;
+      invalidate();
+      if (o.ok > 0 || !liveGenerationId()) await scheduleBuild({ force: true });
+      return { status: res.superseded ? 'superseded' : o.kind, transient: n, ...o };
+    } catch (e) { session.lastAttempt = { at: new Date(now()).toISOString(), kind: 'failed', ok: 0, summary: `the approved run did not start or did not finish (${e.code || 'error'})` }; session.lastError = `The approved run did not start or did not finish (${e.code || 'error'}).`; logSafe(`approved run refused: ${e.code || 'error'}`); invalidate(); return { status: 'failed', error: session.lastError }; }
+    finally { session.refreshing = false; }
+  }
+  // An honest account of a run: how many sources were read, suspended, unavailable or failed. Content-free (counts and codes).
+  function outcomeOf(res) {
+    const v = Object.values(res.sources || {}), ok = v.filter(x => x.status === 'ok').length;
+    const why = x => String(x.reason || x.code || '');
+    const suspended = v.filter(x => x.status !== 'ok' && /suspended|manual-review/.test(why(x))).length;
+    const waiting = v.filter(x => x.status !== 'ok' && !/suspended|manual-review/.test(why(x)) && (x.status === 'skipped' || x.status === 'unavailable' || /interval|batch|retry-after|budget|robots|blocked/.test(why(x)))).length;
+    const failed = v.length - ok - suspended - waiting, parts = [];
+    if (ok) parts.push(`${ok} of ${v.length} read`); if (suspended) parts.push(`${suspended} suspended by the publisher's answer or held for review`);
+    if (waiting) parts.push(`${waiting} not available now (permission, robots.txt, back-off or interval)`); if (failed) parts.push(`${failed} failed`);
+    const kind = v.length && ok === v.length ? 'ok' : ok > 0 ? 'partial' : 'failed';
+    return { kind, ok, suspended, waiting, failed, total: v.length, summary: parts.join(', ') || 'no source in the run' };
+  }
+  // A run result is adopted only if THIS session produced it, for THIS home, after the session started: a result from another session or home, or a
+  // stale one, is refused. (The preview keeps the plain adoption its tests use.)
+  function adoptOwnRun(res) {
+    if (closed) throw Object.assign(new Error('session-closed'), { code: 'session-closed' });
+    if (!ownRuns.has(res)) throw Object.assign(new Error('result-not-from-this-session'), { code: 'result-not-from-this-session' });
+    if (res.homeId !== ctx.homeId) throw Object.assign(new Error('result-from-another-home'), { code: 'result-from-another-home' });
+    if (!(Date.parse(res.at) >= startedAt)) throw Object.assign(new Error('result-older-than-this-session'), { code: 'result-older-than-this-session' });
+    return adoptRun(session, res);
+  }
   async function doRefresh() {
+    if (real) return doRealRefresh();
     if (session.refreshing) return { status: 'already-refreshing' };
     session.refreshing = true;
     try {
@@ -154,11 +235,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   }
 
   function savedMeta(st) {
-    const store = loadStore(ctx), maps = st.generation ? readMaps(ctx, st.generation.id) : null, out = {};
+    const store = loadStore(ctx), maps = st.generation ? readMaps(ctx, st.generation.id) : null, out = {}, catOf = labels(st);
     for (const b of store.bookmarks) {
       const key = (maps && b.itemId && maps.groupOf && maps.groupOf[b.itemId]) || b.itemId || b.groupId; if (!key) continue;
       let host = ''; try { host = new URL(b.url).hostname; } catch { /* keep blank */ }
-      out[key] = { title: b.headline || `Saved link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
+      const c = catOf(b.source, b.itemId, b.groupId);
+      out[key] = { title: b.headline || `Saved link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: c ? c.name : '', tok: c ? c.token : '', cb: c ? c.basis : '', src: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
     }
     return out;
   }
@@ -189,7 +271,13 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     return Object.entries(names).map(([k, n]) => `<span class="meta-s ${cap[k].available ? 'c-grn' : 'c-ink3'}">${esc(n)}: ${cap[k].available ? 'yes' : esc(cap[k].missing.map(m => m.reason).join(', '))}</span>`).join(' · ');
   }
   const when = iso => iso ? esc(new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC') : 'never';
-  const statusLine = health => session.refreshing ? 'Refreshing now' : health.lastSuccessfulRefresh ? `Last successful refresh ${when(health.lastSuccessfulRefresh)}` : 'Not refreshed yet';
+  const statusLine = health => {
+    if (session.refreshing) return 'Refreshing now';
+    const ok = health.lastSuccessfulRefresh ? `Last successful refresh ${when(health.lastSuccessfulRefresh)}` : 'Not refreshed successfully yet';
+    const a = session.lastAttempt;   // real session: the last ATTEMPT, kept apart from the last success
+    if (!a || (a.kind === 'ok' && health.lastSuccessfulRefresh === a.at)) return ok;
+    return `${ok}. Last attempt ${when(a.at)}: ${a.kind === 'partial' ? 'partly successful' : a.kind === 'ok' ? 'successful' : 'not successful'} (${esc(a.summary)})`;
+  };
 
   // Deleting kept stories is destructive, so each Delete control only opens a confirmation. Nothing is sent until the confirm button inside it is used;
   // Cancel (or Escape) closes it and changes nothing. The region is hidden until opened, and the script in patches.mjs shows and hides it.
@@ -199,18 +287,22 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     const { cfg, user, O, S } = st; const store = loadStore(ctx), health = loadHealth(ctx);
     const status = `<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
     if (path === '/live/') {
-      const rows = session.transient.map(x => `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${esc(S[x.source].name)} · reading only · ${when(x.publishedAt)}</span><a class="hl hD" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${x.excerpt ? `<span class="body-s">${esc(x.excerpt)}</span>` : ''}</div><button type="button" class="toggle" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key: x.id }))}">Save link</button></li>`);
+      const catOf = labels(st);
+      // The source's reviewed attribution (a condition of reading for publishers such as RUSI), shown with every story, next to it.
+      const attributionOf = src => (src && src.scope && Array.isArray(src.scope.attribution) && src.scope.attribution[0]) || null;
+      const rows = session.transient.map(x => `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(x.source, x.id), esc(S[x.source].name), 'reading only', when(x.publishedAt))}</span><a class="hl hD" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${x.excerpt ? `<span class="body-s">${esc(x.excerpt)}</span>` : ''}${attributionOf(S[x.source]) ? `<span class="meta-s" data-attribution>${esc(attributionOf(S[x.source]))}</span>` : ''}</div><button type="button" class="toggle" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key: x.id }))}">Save link</button></li>`);
       const waits = Object.entries(session.refreshInfo).filter(([, v]) => v.status === 'skipped' && v.nextAllowedAt).map(([id, v]) => `${esc((S[id] || {}).name || id)}: not before ${when(v.nextAllowedAt)}`);
       return shell(st, 'Reading now', `${status}<p class="body-s">These stories come from sources you may read here but not keep. They live in memory only and are gone when this program stops or the permission changes.</p>${rows.length ? `<ul class="stack gap16">${rows.join('')}</ul>` : `<p class="body-s">Nothing to read right now. Use Refresh to fetch the sources.${waits.length ? ` Each source has a minimum retrieval interval (${waits.join('; ')}).` : ''}</p>`}`);
     }
     if (path === '/saved/') {
       // The one Saved list: the server-side bookmark store, nothing from the browser. A bookmark keeps the link and the person's own note; the
       // publisher's wording appears only while it may be kept, and the entry stays usable (link, note, removal) when it has expired.
+      const catOf = labels(st);
       const rows = store.bookmarks.slice().reverse().map(b => {
         const key = b.itemId || b.groupId; if (!key) return '';
         let host = ''; try { host = new URL(b.url).hostname; } catch { /* blank */ }
         const src = (S[b.source] || {}).name || b.source, title = b.headline || `Saved link (${host})`;
-        return `<li class="saved-row" data-saved-entry="${esc(key)}"><div class="stack gap2"><span class="kk-s c-ink3">${esc(src)}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : '<span class="meta-s">The publisher\'s wording is no longer kept here. The link and your note are.</span>'}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}">Remove</button></li>`;
+        return `<li class="saved-row" data-saved-entry="${esc(key)}"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(b.source, b.itemId, b.groupId), esc(src))}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : '<span class="meta-s">The publisher\'s wording is no longer kept here. The link and your note are.</span>'}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}">Remove</button></li>`;
       }).filter(Boolean);
       const SAVED_EXPLAIN = '<p class="body-s" data-explain="saved">A saved story is a link you chose to keep, with any note you wrote. It stays until you remove it. The publisher\'s wording on it stays only while its source\'s rules allow, and the entry keeps working without it. This is separate from the stories Observable Personal keeps by itself for the news pages, which are removed when their keeping time ends.</p>';
       return shell(st, 'Saved stories', rows.length
@@ -218,8 +310,8 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         : '<p class="body-s" data-saved-empty>Nothing saved yet. Use the bookmark on any story to keep its link here.</p>' + SAVED_EXPLAIN + '<p class="body-s"><a class="hl" href="/">Back to the front page</a></p>');
     }
     if (path === '/history/') {
-      const byItem = new Map(store.items.map(i => [i.id, i]));
-      const rows = user.history.slice().reverse().map(h => { const it = byItem.get(h.id); return `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${esc(S[h.source] ? S[h.source].name : h.source)} · ${when(h.at)}</span><span class="hl hD">${esc(it ? it.headline : 'Story no longer kept')}</span></div></li>`; });
+      const byItem = new Map(store.items.map(i => [i.id, i])), catOf = labels(st);
+      const rows = user.history.slice().reverse().map(h => { const it = byItem.get(h.id); return `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(S[h.source] ? catOf(h.source, h.id) : null, esc(S[h.source] ? S[h.source].name : h.source), when(h.at))}</span><span class="hl hD">${esc(it ? it.headline : 'Story no longer kept')}</span></div></li>`; });
       return shell(st, 'Reading history', `<p class="body-s">Only the story's identity and the time are recorded here, never the publisher's wording.</p>${rows.length ? `<p><button type="button" class="toggle" data-api="/api/history/clear" data-body="{}">Clear reading history</button></p><ul class="stack gap16">${rows.join('')}</ul>` : '<p class="body-s">Nothing read yet. Opening a story from Observable Personal records it here.</p>'}`);
     }
     if (path === '/preferences/') {
@@ -234,10 +326,12 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
       return shell(st, 'Subscriptions', `<p class="body-s" data-explain="subscriptions">Subscribing lets Observable Personal fetch a source when its rules allow it. Unsubscribing stops new requests to it and takes it off the news pages. It does not delete anything: stories already kept stay on this computer, out of sight, until their keeping time ends or you delete them. Subscribing again does not bring back what you deleted, but a later refresh may fetch the source's current stories again if its rules allow.</p><ul class="stack gap16">${rows.join('')}</ul><h2 class="hl hC">Deleting kept stories</h2><p class="body-s" data-explain="deletion">Each Delete button first asks you to confirm, and Cancel changes nothing. Confirming removes kept stories from this computer straight away: headlines, links, excerpts, groups and search entries. That cannot be undone. Your saved stories stay, but one whose publisher's wording is no longer kept shows only its link and your note. Deleting is not a block: while a source stays subscribed and its rules allow, a later refresh may fetch its current stories again, including earlier ones its feed still lists. Reading history and topic choices are separate and are cleared on their own pages.</p><h2 class="hl hC">Add a feed address</h2><p class="body-s">An address you add is only written down, as pending. Nothing is requested, and it gains no permission until its terms have been assessed.</p><form class="row gap16" data-custom-feed><label class="gh" for="cf">Feed address</label><input id="cf" name="url" type="url" placeholder="https://" required><button class="btnk" type="submit">Add</button></form><ul class="stack gap8">${feeds.join('')}</ul><div class="stack gap8"><p>${confirmOpener('confirm-all', 'Delete all kept stories')}</p>${confirmRegion('confirm-all', 'Delete all kept stories from every source?', 'This removes every headline, link, excerpt, group and search entry kept from all your sources.', '/api/delete-retained', {}, 'Yes, delete all kept stories')}</div>`);
     }
     if (path === '/sources/') {
+      const held = holdsFor(ctx, cfg.sources);
       const rows = cfg.sources.map(s => {
         const h = health.sources[s.id] || {}, sub = user.subscriptions[s.id] === true, ri = session.refreshInfo[s.id] || {};
-        let state;
-        if (!sub) state = 'Not subscribed.';
+        let state; const hold = held[s.id];
+        if (hold) state = `<b>Suspended</b> since ${when(hold.at)}: ${hold.httpStatus ? `the publisher answered HTTP ${hold.httpStatus}` : `held for review (${esc(hold.code)})`}${hold.scope === 'origin' ? ', for every reviewed feed at this address' : ''}. Not requested again until you review it; a refresh does not change this.`;
+        else if (!sub) state = 'Not subscribed.';
         else if (h.error) state = `Could not be read at the last attempt (${esc(h.error)}). Your kept stories are unchanged; it is tried again at the next refresh${h.lastAttemptMs ? '' : ''}.`;
         else if (ri.status === 'skipped') state = `Skipped: ${esc(ri.reason)}. Next allowed ${when(ri.nextAllowedAt)}.`;
         else if (ri.status === 'unavailable') state = `Not refreshed: ${esc(ri.reason)}.`;
@@ -252,7 +346,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   // The item behind an id: a kept item, a reading-only item in memory, or a bookmark (whose wording may have expired but whose URL is the person's).
   function itemFor(id, st) {
     const rec = loadStore(ctx).items.find(i => i.id === id);
-    if (rec) return { id: rec.id, title: rec.headline, url: rec.url, source: rec.source };
+    if (rec) return { id: rec.id, title: rec.headline, url: rec.url, source: rec.source, ...(rec.org !== undefined ? { org: rec.org, orgFrom: rec.orgFrom } : {}) };   // provenance only for a source that needs it: a bookmark of its story carries the same minimum
     const t = session.transient.find(x => x.id === id); if (t) return { id: t.id, title: null, url: t.url, source: t.source };
     const b = loadStore(ctx).bookmarks.find(x => x.itemId === id || x.groupId === id); if (b) return { id: b.itemId || id, title: null, url: b.url, source: b.source };
     return null;
@@ -264,7 +358,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   async function api(req, res, path, body, st) {
     const { cfg, user, O, S } = st;
     switch (path) {
-      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale, lastSuccessfulRefresh: h.lastSuccessfulRefresh, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
+      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale, lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
       case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
       case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
       case '/api/preferences': return withLock(ctx, 'state', async () => {   // P4: a topic level, or a reset; nothing else is accepted
@@ -313,7 +407,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         const u = loadUser(ctx); if (!u.customFeeds.some(f => f.url === url)) u.customFeeds.push({ url, addedAt: new Date(now()).toISOString(), status: 'pending' });
         saveUser(ctx, u); invalidate(); return json(res, 200, { ok: true, status: 'pending-not-fetched' });
       });
-      case '/api/stop': json(res, 200, { ok: true }); setTimeout(() => (onStop ? onStop() : server.close()), 20); return;
+      case '/api/stop': json(res, 200, { ok: true }); setTimeout(() => (onStop ? onStop() : shutdown()), 20); return;
       default: return deny(res, 404, 'not-found');
     }
   }
@@ -354,7 +448,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         if (deliberate) await withLock(ctx, 'state', async () => recordRead({ ...st, user: loadUser(ctx) }, it));
         // A fictional preview's publishers use reserved names (.example and similar) that can never resolve. Rather than send the browser to a
         // page that does not exist, say so here; the read has been recorded exactly as for a real destination.
-        if (isReservedHost(new URL(target).hostname)) {
+        if (!real && isReservedHost(new URL(target).hostname)) {
           const name = (st.S[it.source] || {}).name || 'the publisher', host = new URL(target).hostname;
           return send(res, 200, shell(st, 'Fictional destination', `<p class="body-s" role="status">This is a fictional preview. <strong>${esc(name)}</strong> is an invented publisher, so there is no article at <span class="code">${esc(host)}</span>. With a real source this link would open the publisher's own article.</p><p class="body-s">The open was recorded in your reading history, as it would be for a real story.</p><p class="row gap16"><a class="btnk" href="/history/">Reading history</a><a class="btnl" href="/saved/">Saved stories</a><a class="btnl" href="/">Front page</a></p>`));
         }
@@ -383,13 +477,18 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   });
   await new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', ok); });
   boundPort = server.address().port;
-  if (autoStart) (async () => { await doRefresh(); })();
+  function shutdown() { return new Promise(r => { closed = true; stop.abort(); session.transient = []; server.closeAllConnections?.(); server.close(() => r()); }); }
+  // Opening a real session makes NO request: it loads the existing state and builds the pages if there are none. Only Refresh starts the approved run.
+  if (real) { if (!liveGenerationId()) (async () => { try { await scheduleBuild({ force: true }); } catch { /* reported on the page */ } })(); }
+  else if (autoStart) (async () => { await doRefresh(); })();
   return {
     port: boundPort, url: `http://127.0.0.1:${boundPort}`, token, instance, session,
     // Inert until P5C: nothing in the program calls it. It takes the stories a run handed over (transient-handoff.mjs) and keeps them in memory only.
     adoptTransient: (fetchedIds, items) => { const n = adoptTransient(session, fetchedIds, items); invalidate(); return n; },
+    // An approved run's result (P5C, not started): the one-shot hand-over, adopted once, re-decided whenever the state is recomputed, never written. Returns a count.
+    adoptRun: result => { const n = real ? adoptOwnRun(result) : adoptRun(session, result); invalidate(); return n; },
     refresh: doRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
     idle: async () => { while (session.refreshing || buildPromise) await (buildPromise || new Promise(r => setTimeout(r, 10))); },
-    close: () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()); }),
+    close: shutdown,   // closing stops a run in flight and ends every reading-only story
   };
 }
