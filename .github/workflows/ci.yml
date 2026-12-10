@@ -48,11 +48,9 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Confirm the checkout is the Windows one (text converted to CRLF, hash-pinned records left as committed)
+      - name: Confirm the checkout is the Windows one (ordinary text converted to CRLF; the pinned records are checked by the tests)
         shell: bash
-        run: |
-          git ls-files --eol package.json | grep -q 'w/crlf'
-          git ls-files --eol docs/grouping/baseline.json | grep -q 'w/lf'
+        run: git ls-files --eol package.json | grep -q 'w/crlf'
       - name: Unit and security tests (complete suite)
         env:
           OBSERVABLE_REQUIRE_SYMLINK_TESTS: '1'
