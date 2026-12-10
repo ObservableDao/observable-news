@@ -362,7 +362,7 @@ test('P5A-20 the real entry takes a plan and a nonce and nothing else: no transp
     await rejects(runApprovedRefresh(s.ctx, { plan: s.plan, nonce: s.nonce, ...extra }), PlanRefused, 'unknown-option');
   }
   assert.equal(s.f.hits.length, 0); checkApproval(s.ctx, s.plan, s.nonce, RUN_AT);
-  const src = readFileSync(join(ROOT, 'src/personal/app/real-run.mjs'), 'utf8'); assert.match(src, /now: \(\) => Date\.now\(\) \}, createProductionTransport/, 'the real entry fixes the real clock');
+  const src = readFileSync(join(ROOT, 'src/personal/app/real-run.mjs'), 'utf8'); assert.match(src, /now: \(\) => Date\.now\(\), signal: options\.signal \|\| null \}, createProductionTransport/, 'the real entry fixes the real clock (its one other option is a stop signal)');
   assert.ok(!/options\.now|options\.clock/.test(src), 'it reads no clock from its options');
   const tsrc = readFileSync(join(ROOT, 'src/personal/app/real-transport.mjs'), 'utf8'), prod = tsrc.slice(tsrc.indexOf('export function createProductionTransport')); assert.ok(!/\bnow\b|\bsleep\b/.test(prod.replace(/\/\/.*$/gm, '')), 'the production binding accepts neither a clock nor a sleep');
   await rejects(runApprovedRefresh(s.ctx), Error); await rejects(runApprovedRefresh(s.ctx, undefined), Error);
@@ -444,10 +444,10 @@ test('P5A-27 no route in the program reaches the real run with a test transport,
   const srcFiles = walk(join(ROOT, 'src')).filter(f => f.endsWith('.mjs')), read = f => strip(readFileSync(f, 'utf8'));
   const importers = name => srcFiles.filter(f => new RegExp(`from\\s+['"][^'"]*${name}(\\.mjs)?['"]`).test(read(f))).map(f => f.slice(ROOT.length + 1));
   assert.deepEqual(importers('real-run'), ['src/personal/app/real-session.mjs'], 'only the real session imports the real run: the command line, the server and the builder cannot start one');
-  assert.deepEqual(importers('real-session'), [], 'and nothing in src imports the real session: the command line cannot start it');
+  assert.deepEqual(importers('real-session'), ['src/personal/app/cli-real.mjs'], 'only the real home\'s command line (cli-real.mjs) starts the real session; the preview command line (cli.mjs) cannot');
   assert.deepEqual(importers('real-transport').sort(), ['src/personal/app/real-run.mjs'], 'only the real run imports the transport');
-  assert.deepEqual(importers('run-plan').sort(), ['src/personal/app/project-policy.mjs', 'src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs'], 'the project policy imports only the plan error type');
-  assert.deepEqual(importers('operator-id').sort(), ['src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs']);
+  assert.deepEqual(importers('run-plan').sort(), ['src/personal/app/cli-real.mjs', 'src/personal/app/project-policy.mjs', 'src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs'], 'the project policy imports only the plan error type; the real command line prepares and approves plans (it cannot run one)');
+  assert.deepEqual(importers('operator-id').sort(), ['src/personal/app/cli-real.mjs', 'src/personal/app/real-run.mjs', 'src/personal/app/real-transport.mjs'], 'the real command line records the identifier; the run and its transport read it');
   const run = read(join(ROOT, 'src/personal/app/real-run.mjs')), tr = read(join(ROOT, 'src/personal/app/real-transport.mjs'));
   assert.ok(!/FixtureTransport|previewTransport|feeds\.mjs/.test(run + tr), 'no fixture transport is imported');
   assert.equal((run.match(/__executeWithTransportFactory/g) || []).length, 1, 'the test seam is declared once and used nowhere in the program');
@@ -1265,4 +1265,12 @@ test('P5A-100 an explicit robots.txt disallow for the feed path prevents that re
   const paths = s.f.feedHits().filter(h => h.host === 'sample-reading-only.example').map(h => h.path);
   assert.ok(!paths.includes('/feed.xml'), 'the disallowed feed was not requested'); assert.ok(paths.includes('/other.xml'), 'the allowed feed at the same origin was');
   const st = readJson(ctx, FETCH_STATE_FILE, null); assert.ok(!(st.origins['https://sample-reading-only.example'] || {}).review, 'a path disallow stops that request; it is not a suspension');
+});
+
+test('P5A-101 the run\'s one optional signal can only stop it: a non-signal is refused, and once it fires no request is made', async () => {
+  const s = await setup();
+  await rejects(s.run({ signal: { aborted: false } }), PlanRefused, 'bad-signal');
+  const ac = new AbortController(); ac.abort();
+  const res = await s.run({ signal: ac.signal });
+  assert.equal(s.f.hits.length, 0, 'a fired signal stops every request'); assert.ok(Object.values(res.sources).every(v => v.status !== 'ok'));
 });

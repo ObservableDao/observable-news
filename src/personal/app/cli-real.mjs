@@ -1,0 +1,132 @@
+// Observable Personal: the REAL home's command line, for the controlled first trial (prepared 10 December 2026). `npm run personal:real -- <command>`
+//
+// Every safeguard stays where it is. This file collects nothing itself and accepts no transport, fetch function, clock, mode or address: the only
+// way it reaches a publisher is the real session's Refresh, which calls the guarded approved run entry (plan, typed hash, single-use approval,
+// expiry, identifier, per-request permission and endpoint checks, robots.txt, rate limits, network guard). It refuses a fictional preview home.
+//
+//   init       [--home DIR]                     create an EMPTY real home (default %LOCALAPPDATA%\Observable\personal); no configuration, no identifier
+//   configure  --file FILE [--replace]          record a reviewed configuration (the proposed-inactive file's `configuration`), bound to this home
+//   identify   --contact-route-monitored no|yes [--contact-url URL]
+//                                                record the operator identifier, truthfully; prints the identifier each source would send
+//   plan       --file FILE [--hours N]          prepare the exact single-use plan (from the file's `firstRunPlan`) for this home and a window of N hours
+//                                                (default 24, at most 168), check it, save it, and print it with its hash. Nothing is approved.
+//   approve    --hash HASH [--minutes N]        record the approval after the person has typed the hash shown by `plan` (default 60 min, at most 1440)
+//   start      [--port N]                       start the real session: no request is made until Refresh is pressed in the page
+//   status                                     configuration, identifier, plan and approval state, suspensions, last refresh (content-free)
+//   stop                                       ask the running session to close (it stops any run in flight)
+import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { homedir } from 'node:os';
+import http from 'node:http';
+import { installNetworkGuard } from './guard.mjs';
+import { initPersonalHome } from '../../product/context.mjs';
+import { openHome, atomicWrite, readJson, defaultUser, rel, loadHealth } from './home.mjs';
+import { emptyStore } from '../retention.mjs';
+import { validatePersonalConfig } from '../config.mjs';
+import { identificationOf } from '../identification.mjs';
+import { IDENTIFIER_RECORD, identifierStatus, userAgentFor } from './operator-id.mjs';
+import { validatePlan, planHash, describePlan, recordApproval, checkApproval, APPROVALS_FILE } from './run-plan.mjs';
+import { checkProjectPolicy } from './project-policy.mjs';
+import { holdsFor } from './fetch-state.mjs';
+import { startRealSession } from './real-session.mjs';
+
+export const PLAN_FILE = 'state/trial-plan.json';   // the prepared plan and, once approved, its nonce (the approval itself is in the approval ledger)
+const programVersion = () => JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
+
+export async function main(argv, { env = process.env, out = s => console.log(s), now = () => Date.now(), onSession = null } = {}) {
+  installNetworkGuard();
+  const cmd = argv[0] || 'help', flag = n => { const i = argv.indexOf('--' + n); return i > 0 ? argv[i + 1] : null; }, has = n => argv.includes('--' + n);
+  const base = env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Observable') : join(homedir(), '.observable');
+  const home = resolve(flag('home') || join(base, 'personal'));
+  const open = () => {
+    if (!existsSync(home)) throw new Error(`No Personal home at ${home}. Create it with: npm run personal:real -- init`);
+    const ctx = openHome(home);
+    if (ctx.fictionalPreview) throw new Error(`${home} is a fictional preview home; these commands work only on the real home.`);
+    return ctx;
+  };
+  const record = join(home, 'state', 'server.json');
+  const readFile = f => JSON.parse(readFileSync(resolve(f), 'utf8'));
+  switch (cmd) {
+    case 'init': {
+      const real = initPersonalHome(home);   // refuses a home inside the repository, a synced folder, a link on the path, or a folder that is not empty
+      const ctx = openHome(real);
+      atomicWrite(ctx, rel.user, { ...defaultUser(), subscriptions: {} }); atomicWrite(ctx, rel.store, emptyStore()); atomicWrite(ctx, rel.health, { sources: {}, lastSuccessfulRefresh: null });
+      out(`Empty Observable Personal home created: ${real}\nHome id: ${ctx.homeId}\nNo configuration, identifier, plan or approval has been recorded. Nothing has been requested.`);
+      return { home: real, homeId: ctx.homeId };
+    }
+    case 'configure': {
+      const ctx = open(), f = flag('file'); if (!f) throw new Error('--file is required');
+      if (existsSync(join(ctx.home, rel.config)) && !has('replace')) throw new Error('This home already has a configuration. Use --replace to replace it with a reviewed one.');
+      const raw = readFile(f), cfg = raw.kind === 'proposed-inactive-real-configuration' ? raw.configuration : raw;
+      const c = { ...JSON.parse(JSON.stringify(cfg)), homeId: ctx.homeId, fictional: false };
+      validatePersonalConfig(c, { today: new Date(now()).toISOString().slice(0, 10) });
+      for (const s of c.sources) if (!identificationOf(s)) throw new Error(`${s.id}: its identification requirement is unresolved; a source must have a reviewed requirement before it is configured for real use.`);
+      atomicWrite(ctx, rel.config, c);
+      const u = readJson(ctx, rel.user, defaultUser()); u.subscriptions = Object.fromEntries(c.sources.map(s => [s.id, true])); atomicWrite(ctx, rel.user, u);
+      out(`Configuration recorded for this home (${c.sources.length} source(s), subscribed): ${c.sources.map(s => s.id).join(', ')}.\nNothing has been requested.`);
+      return { sources: c.sources.map(s => s.id) };
+    }
+    case 'identify': {
+      const ctx = open(), m = flag('contact-route-monitored');
+      if (m !== 'no' && m !== 'yes') throw new Error('State truthfully whether the contact route is monitored: --contact-route-monitored no   (or yes)');
+      const url = flag('contact-url'), rec = { activatedAt: new Date(now()).toISOString(), contactRouteMonitored: m === 'yes', ...(url ? { contactUrl: url } : {}) };
+      const st = identifierStatus(rec); if (!st.active) throw new Error(`The identifier record is not valid: ${st.reason}`);
+      const cfg = readJson(ctx, rel.config, null), lines = [];
+      for (const s of (cfg && cfg.sources) || []) { let ua; try { ua = userAgentFor(rec, programVersion(), identificationOf(s)); } catch (e) { ua = `not usable (${e.code})`; } lines.push(`  ${s.id} (${identificationOf(s) || 'unresolved'}): ${ua}`); }
+      atomicWrite(ctx, IDENTIFIER_RECORD, rec);
+      out(`Operator identifier recorded. Contact route monitored: ${m}.${url ? ` Contact URL: ${url}.` : ' No contact URL.'}\nEach configured source would be sent:\n${lines.join('\n') || '  (no source configured yet)'}`);
+      return rec;
+    }
+    case 'plan': {
+      const ctx = open(), f = flag('file'); if (!f) throw new Error('--file is required');
+      const hours = Number(flag('hours') || 24); if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new Error('--hours must be a whole number from 1 to 168');
+      const raw = readFile(f), tpl = raw.firstRunPlan || raw, t = now();
+      const plan = { ...JSON.parse(JSON.stringify(tpl)), homeId: ctx.homeId, createdAt: new Date(t - 60_000).toISOString(), expiresAt: new Date(t + hours * 3600_000).toISOString() };
+      validatePlan(plan); checkProjectPolicy(plan);
+      const cfg = readJson(ctx, rel.config, null); if (!cfg) throw new Error('Record the configuration first (configure).');
+      for (const p of plan.sources) { const s = cfg.sources.find(x => x.id === p.sourceId); if (!s || !(s.scope.feedUrls || []).includes(p.feedUrl)) throw new Error(`${p.sourceId}: the plan's feed address is not the configured one`); }
+      atomicWrite(ctx, PLAN_FILE, { plan, nonce: null });
+      out(`${describePlan(plan)}\n\nPlan hash:\n${planHash(plan)}\n\nNothing is approved. To approve this exact plan, type its hash:  npm run personal:real -- approve --hash <the hash above>`);
+      return { plan, hash: planHash(plan) };
+    }
+    case 'approve': {
+      const ctx = open(), saved = readJson(ctx, PLAN_FILE, null); if (!saved || !saved.plan) throw new Error('No prepared plan. Run plan first.');
+      const typed = flag('hash'); if (!typed) throw new Error('--hash is required: type the hash that plan printed');
+      const minutes = Number(flag('minutes') || 60);
+      const nonce = recordApproval(ctx, saved.plan, { typedHash: typed, now: now(), validForMinutes: minutes });   // refuses a hash that is not this plan's
+      atomicWrite(ctx, PLAN_FILE, { plan: saved.plan, nonce });
+      const a = readJson(ctx, APPROVALS_FILE, { approvals: {} }).approvals[nonce];
+      out(`Approved: plan ${planHash(saved.plan)}, for one run, until ${a.expiresAt}.\nNothing has been requested. Start the session (start) and press Refresh to run it.`);
+      return { nonce };
+    }
+    case 'status': {
+      const ctx = open(), cfg = readJson(ctx, rel.config, null), id = identifierStatus(readJson(ctx, IDENTIFIER_RECORD, null)), saved = readJson(ctx, PLAN_FILE, null), h = loadHealth(ctx);
+      let approval = 'none';
+      if (saved && saved.nonce) { try { checkApproval(ctx, saved.plan, saved.nonce, now()); approval = 'approved and unused'; } catch (e) { approval = `not usable (${e.code})`; } }
+      const st = { home: ctx.home, homeId: ctx.homeId, sources: cfg ? cfg.sources.map(s => ({ id: s.id, identification: identificationOf(s) || 'unresolved' })) : [], identifier: id.active ? { active: true, contactRouteMonitored: id.contactRouteMonitored, contactUrl: id.contactUrl } : { active: false, reason: id.reason }, plan: saved && saved.plan ? planHash(saved.plan) : null, approval, suspended: cfg ? holdsFor(ctx, cfg.sources) : {}, lastSuccessfulRefresh: h.lastSuccessfulRefresh };
+      out(JSON.stringify(st, null, 2)); return st;
+    }
+    case 'start': {
+      const ctx = open(), saved = readJson(ctx, PLAN_FILE, null), port = Number(flag('port') || 4398);
+      let approved = null;
+      if (saved && saved.nonce) { try { checkApproval(ctx, saved.plan, saved.nonce, now()); approved = { plan: saved.plan, nonce: saved.nonce }; } catch (e) { out(`The prepared approval is not usable (${e.code}); the session starts without one, so Refresh will say no approved run is available.`); } }
+      let down;
+      const s = await startRealSession(ctx, { approved, port, log: m => console.error(m), onStop: async () => { await down(); if (!onSession) process.exit(0); } });
+      mkdirSync(dirname(record), { recursive: true });
+      writeFileSync(record, JSON.stringify({ port: s.port, token: s.token, instance: s.instance, home: ctx.home, startedAt: new Date().toISOString() }), { mode: 0o600 });
+      out(`Observable Personal is running: ${s.url}/\nNo publisher has been contacted. ${approved ? 'Press Refresh in the page to run the approved plan once.' : 'No approved run is available.'}\nClose: Ctrl+C here, or  npm run personal:real -- stop`);
+      down = async () => { try { rmSync(record, { force: true }); } catch { /* ignore */ } await s.close(); };
+      if (onSession) return onSession(s, down);
+      process.on('SIGINT', async () => { await down(); process.exit(0); }); process.on('SIGTERM', async () => { await down(); process.exit(0); });
+      return s;
+    }
+    case 'stop': {
+      open(); let rec = null; try { rec = JSON.parse(readFileSync(record, 'utf8')); } catch { /* none */ }
+      if (!rec) { out('Not running.'); return null; }
+      const ok = await new Promise(r => { const q = http.request({ host: '127.0.0.1', port: rec.port, method: 'POST', path: '/api/stop', timeout: 2000, headers: { host: `127.0.0.1:${rec.port}`, origin: `http://127.0.0.1:${rec.port}`, 'content-type': 'application/json', 'x-obs-token': rec.token } }, m => { m.resume(); r(m.statusCode === 200); }); q.on('error', () => r(false)); q.on('timeout', () => { q.destroy(); r(false); }); q.end('{}'); });
+      if (!ok) rmSync(record, { force: true });
+      out(ok ? 'Closing Observable Personal.' : 'Not running (the old record was removed). No process was touched.'); return ok;
+    }
+    default: out('Commands: init | configure | identify | plan | approve | start | status | stop   (see the top of src/personal/app/cli-real.mjs)'); return null;
+  }
+}
