@@ -1,0 +1,517 @@
+{
+  "product": "personal",
+  "kind": "proposed-inactive-configuration",
+  "version": 1,
+  "fictional": false,
+  "note": "PROPOSAL ONLY. Not loaded by any code, not a permission, activates nothing, authorises no request. Real evidence: archived PDFs of 8 December 2026 (hashes in PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md). Updated 9 December 2026: one source per feed (the shared pipeline fetches a source's first feed only), feed addresses taken from the hyperlink annotations embedded in the archived PDFs. Whether those addresses currently answer has NOT been tested. Second pass, 9 December 2026: each source now carries a reviewed sourceType, section and homepage (never the derived independent-news / world defaults), and the item-restrictions mode is prepared (EASA policy-required, no policy built; RUSI none-declared as a candidate for Dream's review). All four sources remain inactive; no permission is activated, no request is authorised.",
+  "publicRecords": [],
+  "sources": [
+    {
+      "id": "easa-news",
+      "name": "EASA newsroom: news",
+      "sourceType": "institution",
+      "sections": [
+        "aerospace"
+      ],
+      "homepage": "https://www.easa.europa.eu/",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Copyright page: reproduction authorised provided the source is acknowledged, save where otherwise stated.",
+          "reviewedAt": "2026-12-08"
+        },
+        "fetch": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Interpretation accepted in principle on 9 December 2026: the RSS page's documented news-reader workflow supports ordinary automatic RSS retrieval by Observable Personal. Not activated: still pending until robots.txt has been read at a first permitted run and a collection plan is approved."
+        },
+        "transient": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Needed only for categorise, group and analyse, which are not addressed."
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Copyright page: reproduction authorised provided the source is acknowledged, save where otherwise stated.",
+          "reviewedAt": "2026-12-08"
+        },
+        "excerpt": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Copyright page: reproduction authorised provided the source is acknowledged, save where otherwise stated.",
+          "reviewedAt": "2026-12-08"
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Multimedia may need prior permission; V1 fetches no images."
+        }
+      },
+      "scope": {
+        "feedUrls": [
+          "https://www.easa.europa.eu/newsroom-and-events/news/feed.xml"
+        ],
+        "linkHosts": [
+          "www.easa.europa.eu"
+        ],
+        "minRefreshMinutes": 60,
+        "maxRetentionDays": 14,
+        "maxExcerptChars": 240,
+        "attribution": [
+          "Source: European Union Aviation Safety Agency (EASA)"
+        ],
+        "conditions": [
+          "Acknowledge EASA as the source at each use.",
+          "Honour any item that states otherwise."
+        ],
+        "itemRestrictions": {
+          "mode": "policy-required",
+          "basis": "Decision prepared 9 December 2026: policy-required. The copyright page authorises reproduction 'save where otherwise stated', an item-by-item reservation, so none-declared is not proposed merely because the feeds belong to EASA. No item policy is built: the feed's item structure (an organisation-like field and its values) has never been observed, and existing evidence does not show it. Until an item policy exists the source is unusable (item-level-policy-required). The exact structure-only inspection plan is in PERSONAL-EASA-STRUCTURE-INSPECTION-PLAN.md; it is not approved and not executed."
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "pending",
+          "note": "Archived 8 December 2026: EASA-Copyright.pdf sha256 b5ca9e36...cb1b and EASA-RSS.pdf sha256 f4a27ce7...85c7. Supplied address owner-confirmed on 9 December 2026 (https://www.easa.europa.eu/en/copyright-disclaimer and https://www.easa.europa.eu/en/rss); final browser address not recorded. Still pending as a permission record until a real configuration is approved."
+        },
+        "writtenPermission": {
+          "status": "not-requested"
+        }
+      },
+      "ownerGroup": "easa"
+    },
+    {
+      "id": "easa-press-releases",
+      "name": "EASA newsroom: press releases",
+      "sourceType": "institution",
+      "sections": [
+        "aerospace"
+      ],
+      "homepage": "https://www.easa.europa.eu/",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Copyright page: reproduction authorised provided the source is acknowledged, save where otherwise stated.",
+          "reviewedAt": "2026-12-08"
+        },
+        "fetch": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Interpretation accepted in principle on 9 December 2026: the RSS page's documented news-reader workflow supports ordinary automatic RSS retrieval by Observable Personal. Not activated: still pending until robots.txt has been read at a first permitted run and a collection plan is approved."
+        },
+        "transient": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Needed only for categorise, group and analyse, which are not addressed."
+        },
+        "store": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Copyright page: reproduction authorised provided the source is acknowledged, save where otherwise stated.",
+          "reviewedAt": "2026-12-08"
+        },
+        "excerpt": {
+          "status": "confirmed",
+          "basis": "public-licence-terms",
+          "clause": "Copyright page: reproduction authorised provided the source is acknowledged, save where otherwise stated.",
+          "reviewedAt": "2026-12-08"
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Multimedia may need prior permission; V1 fetches no images."
+        }
+      },
+      "scope": {
+        "feedUrls": [
+          "https://www.easa.europa.eu/newsroom-and-events/press-releases/feed.xml"
+        ],
+        "linkHosts": [
+          "www.easa.europa.eu"
+        ],
+        "minRefreshMinutes": 60,
+        "maxRetentionDays": 14,
+        "maxExcerptChars": 240,
+        "attribution": [
+          "Source: European Union Aviation Safety Agency (EASA)"
+        ],
+        "conditions": [
+          "Acknowledge EASA as the source at each use.",
+          "Honour any item that states otherwise."
+        ],
+        "itemRestrictions": {
+          "mode": "policy-required",
+          "basis": "Decision prepared 9 December 2026: policy-required. The copyright page authorises reproduction 'save where otherwise stated', an item-by-item reservation, so none-declared is not proposed merely because the feeds belong to EASA. No item policy is built: the feed's item structure (an organisation-like field and its values) has never been observed, and existing evidence does not show it. Until an item policy exists the source is unusable (item-level-policy-required). The exact structure-only inspection plan is in PERSONAL-EASA-STRUCTURE-INSPECTION-PLAN.md; it is not approved and not executed."
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "pending",
+          "note": "Archived 8 December 2026: EASA-Copyright.pdf sha256 b5ca9e36...cb1b and EASA-RSS.pdf sha256 f4a27ce7...85c7. Supplied address owner-confirmed on 9 December 2026 (https://www.easa.europa.eu/en/copyright-disclaimer and https://www.easa.europa.eu/en/rss); final browser address not recorded. Still pending as a permission record until a real configuration is approved."
+        },
+        "writtenPermission": {
+          "status": "not-requested"
+        }
+      },
+      "ownerGroup": "easa"
+    },
+    {
+      "id": "rusi-latest-publications",
+      "name": "RUSI: latest publications",
+      "sourceType": "institution",
+      "sections": [
+        "defence"
+      ],
+      "homepage": "https://www.rusi.org/",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "published-guidelines",
+          "clause": "RSS terms: non-commercial use, headline and link displayed immediately, attribution to RUSI.",
+          "reviewedAt": "2026-12-08"
+        },
+        "fetch": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Interpretation accepted in principle on 9 December 2026: the page's terms are for any individual user or non-profit organisation, and Dream's private, individual, non-commercial use fits the individual-user provision. Not activated: still pending."
+        },
+        "transient": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Only the rendering operations necessary to show a headline, a working link and attribution, held in memory. Not addressed beyond that."
+        },
+        "store": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not addressed; use limited to headline and link display."
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Description not granted."
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "scope": {
+        "feedUrls": [
+          "https://www.rusi.org/rss/latest-publications.xml"
+        ],
+        "linkHosts": [
+          "www.rusi.org"
+        ],
+        "minRefreshMinutes": 60,
+        "attribution": [
+          "Source: Royal United Services Institute (RUSI)"
+        ],
+        "conditions": [
+          "Non-commercial use only.",
+          "Headline and a working link to RUSI.org displayed immediately.",
+          "Stop at once on request."
+        ],
+        "itemRestrictions": {
+          "mode": "none-declared",
+          "basis": "Accepted in principle by Dream on 9 December 2026 on this recorded basis (activates nothing): none-declared, only for RUSI's express, narrow, feed-wide permission (any individual user or non-profit; headlines and links back to RUSI.org; non-commercial, immediate working link, attribution to RUSI). The archived terms were reviewed for exclusions and contain no item-level carve-out, third-party-content reservation or per-item licence statement; RUSI's right to discontinue or to ask for a use to stop is carried as the cessation condition. This declares no item outside the narrow permission; it does not say RUSI items are free of rights and grants no storage, excerpt, grouping or analytical right. If any feed item is ever seen to state an exclusion, the mode must become policy-required first. See PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 3."
+        },
+        "narrowUse": "headline display, a functional link to RUSI.org, attribution and ordinary retrieval with the necessary rendering operations only. No storage, excerpt, grouping or analytical right is inferred."
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "pending",
+          "note": "Archived 8 December 2026: RUSI-RSS-Terms.pdf sha256 6144196e...413a. Supplied address owner-confirmed on 9 December 2026 (https://rusi.org/rusi-rss-feeds); final browser address not recorded. Still pending as a permission record until a real configuration is approved."
+        },
+        "writtenPermission": {
+          "status": "not-requested"
+        }
+      },
+      "ownerGroup": "rusi"
+    },
+    {
+      "id": "rusi-latest-commentary",
+      "name": "RUSI: latest commentary",
+      "sourceType": "institution",
+      "sections": [
+        "defence"
+      ],
+      "homepage": "https://www.rusi.org/",
+      "permissions": {
+        "read-display": {
+          "status": "confirmed",
+          "basis": "published-guidelines",
+          "clause": "RSS terms: non-commercial use, headline and link displayed immediately, attribution to RUSI.",
+          "reviewedAt": "2026-12-08"
+        },
+        "fetch": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Interpretation accepted in principle on 9 December 2026: the page's terms are for any individual user or non-profit organisation, and Dream's private, individual, non-commercial use fits the individual-user provision. Not activated: still pending."
+        },
+        "transient": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Only the rendering operations necessary to show a headline, a working link and attribution, held in memory. Not addressed beyond that."
+        },
+        "store": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not addressed; use limited to headline and link display."
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Description not granted."
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": ""
+        }
+      },
+      "scope": {
+        "feedUrls": [
+          "https://www.rusi.org/rss/latest-commentary.xml"
+        ],
+        "linkHosts": [
+          "www.rusi.org"
+        ],
+        "minRefreshMinutes": 60,
+        "attribution": [
+          "Source: Royal United Services Institute (RUSI)"
+        ],
+        "conditions": [
+          "Non-commercial use only.",
+          "Headline and a working link to RUSI.org displayed immediately.",
+          "Stop at once on request."
+        ],
+        "itemRestrictions": {
+          "mode": "none-declared",
+          "basis": "Accepted in principle by Dream on 9 December 2026 on this recorded basis (activates nothing): none-declared, only for RUSI's express, narrow, feed-wide permission (any individual user or non-profit; headlines and links back to RUSI.org; non-commercial, immediate working link, attribution to RUSI). The archived terms were reviewed for exclusions and contain no item-level carve-out, third-party-content reservation or per-item licence statement; RUSI's right to discontinue or to ask for a use to stop is carried as the cessation condition. This declares no item outside the narrow permission; it does not say RUSI items are free of rights and grants no storage, excerpt, grouping or analytical right. If any feed item is ever seen to state an exclusion, the mode must become policy-required first. See PERSONAL-P5B-ITEM-LEVEL-AND-CLASSIFICATION-PREPARATION.md, section 3."
+        },
+        "narrowUse": "headline display, a functional link to RUSI.org, attribution and ordinary retrieval with the necessary rendering operations only. No storage, excerpt, grouping or analytical right is inferred."
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "pending",
+          "note": "Archived 8 December 2026: RUSI-RSS-Terms.pdf sha256 6144196e...413a. Supplied address owner-confirmed on 9 December 2026 (https://rusi.org/rusi-rss-feeds); final browser address not recorded. Still pending as a permission record until a real configuration is approved."
+        },
+        "writtenPermission": {
+          "status": "not-requested"
+        }
+      },
+      "ownerGroup": "rusi"
+    },
+    {
+      "id": "bbc-news-uk",
+      "name": "BBC News (UK edition): pass-through reading lane",
+      "active": false,
+      "lane": "pass-through",
+      "sourceType": "public-broadcaster",
+      "sections": [],
+      "homepage": "https://www.bbc.co.uk/news",
+      "permissions": {
+        "read-display": {
+          "status": "pending",
+          "basis": "published-guidelines",
+          "clause": "BBC RSS guidance (2011, linked from 2025 guidance): reading BBC News feeds in a desktop or web news reader. Content-use guidance (28 July 2025), page 4: feed not changed, branding not removed or added, BBC News credited with a link nearby. Proposed, not activated."
+        },
+        "fetch": {
+          "status": "pending",
+          "basis": "published-guidelines",
+          "clause": "Subscribing to the feed in a reader, as the RSS guidance describes. Blocked until an HTTPS feed address is evidenced (the archived addresses are HTTP)."
+        },
+        "transient": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Memory only, through the reading-only hand-over; as supplied, in feed order."
+        },
+        "store": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested: no BBC wording is kept."
+        },
+        "excerpt": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested: descriptions are shown as supplied, not excerpted."
+        },
+        "categorise": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested: computer analysis needs BBC permission."
+        },
+        "group": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested."
+        },
+        "analyse": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested: computer analysis needs BBC permission."
+        },
+        "images": {
+          "status": "pending",
+          "basis": "none",
+          "clause": "Not requested; images are not loaded by default (design section 3)."
+        }
+      },
+      "scope": {
+        "feedUrls": [],
+        "linkHosts": [
+          "www.bbc.co.uk",
+          "www.bbc.com"
+        ],
+        "minRefreshMinutes": 60,
+        "attribution": [
+          "BBC News (https://www.bbc.co.uk/news)"
+        ],
+        "conditions": [
+          "Feed shown as supplied, in its own order; nothing rewritten, trimmed or reordered.",
+          "No BBC branding or logo added; embedded branding not removed.",
+          "BBC News credited with a hyperlink, prominently next to the items.",
+          "No metadata extracted, no computer analysis, no storage, no AI.",
+          "Individual, non-commercial use only; business use needs a BBC licence."
+        ],
+        "itemRestrictions": {
+          "mode": "none-declared",
+          "basis": "Single publisher feed; the lane performs no per-item processing and keeps nothing."
+        }
+      },
+      "evidence": {
+        "termsArchive": {
+          "status": "pending",
+          "note": "BBC-Terms-of-Use.pdf (8 Dec 2026, sha256 98708dd9...fc6af, supplied address https://www.bbc.co.uk/usingthebbc/terms/); BBC-RSS-Guidance.pdf (9 Dec 2026, sha256 b9def59b...4eda2fd, https://www.bbc.co.uk/news/10628494); BBC-Content-Use-Guidance.pdf (9 Dec 2026, sha256 c8d963c4...f4fed2, https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-content#caniusebbcmetadataandrssfeeds). Addresses owner-confirmed; final addresses not recorded."
+        },
+        "writtenPermission": {
+          "status": "not-requested"
+        }
+      }
+    }
+  ],
+  "projectPolicy": {
+    "approvedDirection": "9 December 2026 (a project policy, not a publisher condition; a stricter publisher requirement always prevails)",
+    "minFeedIntervalMinutes": 60,
+    "originBatchMinutes": 60,
+    "minSpacingMs": 2000,
+    "maxRetentionDays": 14,
+    "maxExcerptChars": 240,
+    "images": false,
+    "articleBodies": false,
+    "externalAi": false
+  },
+  "feedProvenance": {
+    "easa-news": {
+      "url": "https://www.easa.europa.eu/newsroom-and-events/news/feed.xml",
+      "archive": "EASA-RSS.pdf",
+      "archiveSha256": "f4a27ce78756ff2a9095bf680717cfa6b9bbc254944b86a2bb37955afce385c7",
+      "page": 2,
+      "kind": "embedded-hyperlink-annotation",
+      "pageText": "News (/newsroom-and-events/news/feed.xml)",
+      "availabilityTested": false
+    },
+    "easa-press-releases": {
+      "url": "https://www.easa.europa.eu/newsroom-and-events/press-releases/feed.xml",
+      "archive": "EASA-RSS.pdf",
+      "archiveSha256": "f4a27ce78756ff2a9095bf680717cfa6b9bbc254944b86a2bb37955afce385c7",
+      "page": 2,
+      "kind": "embedded-hyperlink-annotation",
+      "pageText": "Press Releases (/newsroom-and-events/press-releases/feed.xml)",
+      "availabilityTested": false
+    },
+    "rusi-latest-publications": {
+      "url": "https://www.rusi.org/rss/latest-publications.xml",
+      "archive": "RUSI-RSS-Terms.pdf",
+      "archiveSha256": "6144196e7414119972657599c59905efc3da160cd844dd9a3bb3480cf168413a",
+      "page": 2,
+      "kind": "embedded-hyperlink-annotation",
+      "pageText": "Latest publications",
+      "availabilityTested": false
+    },
+    "rusi-latest-commentary": {
+      "url": "https://www.rusi.org/rss/latest-commentary.xml",
+      "archive": "RUSI-RSS-Terms.pdf",
+      "archiveSha256": "6144196e7414119972657599c59905efc3da160cd844dd9a3bb3480cf168413a",
+      "page": 2,
+      "kind": "embedded-hyperlink-annotation",
+      "pageText": "Latest Commentary",
+      "availabilityTested": false
+    },
+    "bbc-news-uk": {
+      "url": null,
+      "archivedUrl": "http://feeds.bbci.co.uk/news/rss.xml?edition=uk",
+      "archive": "BBC-RSS-Guidance.pdf",
+      "archiveSha256": "b9def59b8b2653f7eb0501828873d1a3e1730f93ce00e8d15d377217e4eda2fd",
+      "page": 3,
+      "kind": "embedded-hyperlink-annotation",
+      "pageText": "UK",
+      "availabilityTested": false,
+      "note": "Archived HTTP address. Not substituted with HTTPS and not requested; Observable refuses non-HTTPS feed addresses, so an HTTPS address needs its own evidence."
+    }
+  }
+}

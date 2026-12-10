@@ -1,0 +1,234 @@
+{
+  "product": "personal",
+  "kind": "proposed-inactive-real-configuration",
+  "version": 1,
+  "note": "Proposed, inactive. The final proposed real configuration and single-use first-run plan for RUSI (two reviewed feeds), for a separate approval. The loader refuses this kind. Validated offline with a placeholder home id and an example window (configuration valid; plan valid; project policy satisfied).",
+  "configuration": {
+    "kind": "personal-permissions",
+    "version": 1,
+    "product": "personal",
+    "homeId": "<the real home id, set when the real home is created>",
+    "fictional": false,
+    "sources": [
+      {
+        "id": "rusi-latest-publications",
+        "name": "RUSI: latest publications",
+        "sourceType": "institution",
+        "sections": [
+          "defence"
+        ],
+        "homepage": "https://www.rusi.org/",
+        "permissions": {
+          "read-display": {
+            "status": "confirmed",
+            "basis": "published-guidelines",
+            "clause": "RSS terms: non-commercial use, headline and link displayed immediately, attribution to RUSI.",
+            "reviewedAt": "2026-12-08"
+          },
+          "fetch": {
+            "status": "confirmed",
+            "basis": "published-guidelines",
+            "clause": "RUSI RSS terms: any individual user may subscribe to the feeds in a reader; interpretation accepted by Dream on 9 December 2026 for private, individual, non-commercial headline-and-link reading.",
+            "reviewedAt": "2026-12-09"
+          },
+          "transient": {
+            "status": "pending",
+            "basis": "none",
+            "clause": "Only the rendering operations necessary to show a headline, a working link and attribution, held in memory. Not addressed beyond that."
+          },
+          "store": {
+            "status": "pending",
+            "basis": "none",
+            "clause": "Not addressed; use limited to headline and link display."
+          },
+          "excerpt": {
+            "status": "pending",
+            "basis": "none",
+            "clause": "Description not granted."
+          },
+          "categorise": {
+            "status": "pending",
+            "basis": "none",
+            "clause": ""
+          },
+          "group": {
+            "status": "pending",
+            "basis": "none",
+            "clause": ""
+          },
+          "analyse": {
+            "status": "pending",
+            "basis": "none",
+            "clause": ""
+          },
+          "images": {
+            "status": "pending",
+            "basis": "none",
+            "clause": ""
+          }
+        },
+        "scope": {
+          "feedUrls": [
+            "https://www.rusi.org/rss/latest-publications.xml"
+          ],
+          "linkHosts": [
+            "www.rusi.org"
+          ],
+          "minRefreshMinutes": 60,
+          "attribution": [
+            "Source: Royal United Services Institute (RUSI)"
+          ],
+          "conditions": [
+            "Non-commercial use only.",
+            "Headline and a working link to RUSI.org displayed immediately.",
+            "Stop at once on request."
+          ],
+          "itemRestrictions": {
+            "mode": "none-declared",
+            "basis": "RUSI RSS terms (archived 8 Dec 2026): express feed-wide permission for headlines and links, non-commercial, attribution; no item-level carve-out found. Accepted in principle by Dream, 9 Dec 2026."
+          },
+          "identification": {
+            "requirement": "product-only",
+            "basis": "RUSI RSS terms (archived 8 December 2026) state no identification or contact requirement; cessation on request is an express condition and is honoured; decided by Dream on 9 December 2026",
+            "reviewedAt": "2026-12-09"
+          }
+        },
+        "evidence": {
+          "termsArchive": {
+            "status": "archived",
+            "sha256": "6144196e7414119972657599c59905efc3da160cd844dd9a3bb3480cf168413a",
+            "url": "https://rusi.org/rusi-rss-feeds",
+            "retrievedAt": "2026-12-08"
+          },
+          "writtenPermission": {
+            "status": "not-requested"
+          }
+        },
+        "ownerGroup": "rusi"
+      },
+      {
+        "id": "rusi-latest-commentary",
+        "name": "RUSI: latest commentary",
+        "sourceType": "institution",
+        "sections": [
+          "defence"
+        ],
+        "homepage": "https://www.rusi.org/",
+        "permissions": {
+          "read-display": {
+            "status": "confirmed",
+            "basis": "published-guidelines",
+            "clause": "RSS terms: non-commercial use, headline and link displayed immediately, attribution to RUSI.",
+            "reviewedAt": "2026-12-08"
+          },
+          "fetch": {
+            "status": "confirmed",
+            "basis": "published-guidelines",
+            "clause": "RUSI RSS terms: any individual user may subscribe to the feeds in a reader; interpretation accepted by Dream on 9 December 2026 for private, individual, non-commercial headline-and-link reading.",
+            "reviewedAt": "2026-12-09"
+          },
+          "transient": {
+            "status": "pending",
+            "basis": "none",
+            "clause": "Only the rendering operations necessary to show a headline, a working link and attribution, held in memory. Not addressed beyond that."
+          },
+          "store": {
+            "status": "pending",
+            "basis": "none",
+            "clause": "Not addressed; use limited to headline and link display."
+          },
+          "excerpt": {
+            "status": "pending",
+            "basis": "none",
+            "clause": "Description not granted."
+          },
+          "categorise": {
+            "status": "pending",
+            "basis": "none",
+            "clause": ""
+          },
+          "group": {
+            "status": "pending",
+            "basis": "none",
+            "clause": ""
+          },
+          "analyse": {
+            "status": "pending",
+            "basis": "none",
+            "clause": ""
+          },
+          "images": {
+            "status": "pending",
+            "basis": "none",
+            "clause": ""
+          }
+        },
+        "scope": {
+          "feedUrls": [
+            "https://www.rusi.org/rss/latest-commentary.xml"
+          ],
+          "linkHosts": [
+            "www.rusi.org"
+          ],
+          "minRefreshMinutes": 60,
+          "attribution": [
+            "Source: Royal United Services Institute (RUSI)"
+          ],
+          "conditions": [
+            "Non-commercial use only.",
+            "Headline and a working link to RUSI.org displayed immediately.",
+            "Stop at once on request."
+          ],
+          "itemRestrictions": {
+            "mode": "none-declared",
+            "basis": "RUSI RSS terms (archived 8 Dec 2026): express feed-wide permission for headlines and links, non-commercial, attribution; no item-level carve-out found. Accepted in principle by Dream, 9 Dec 2026."
+          },
+          "identification": {
+            "requirement": "product-only",
+            "basis": "RUSI RSS terms (archived 8 December 2026) state no identification or contact requirement; cessation on request is an express condition and is honoured; decided by Dream on 9 December 2026",
+            "reviewedAt": "2026-12-09"
+          }
+        },
+        "evidence": {
+          "termsArchive": {
+            "status": "archived",
+            "sha256": "6144196e7414119972657599c59905efc3da160cd844dd9a3bb3480cf168413a",
+            "url": "https://rusi.org/rusi-rss-feeds",
+            "retrievedAt": "2026-12-08"
+          },
+          "writtenPermission": {
+            "status": "not-requested"
+          }
+        },
+        "ownerGroup": "rusi"
+      }
+    ]
+  },
+  "firstRunPlan": {
+    "version": 1,
+    "homeId": "<the same home id>",
+    "createdAt": "<start of the approved window>",
+    "expiresAt": "<end of the window, at most 7 days later>",
+    "sources": [
+      {
+        "sourceId": "rusi-latest-publications",
+        "feedUrl": "https://www.rusi.org/rss/latest-publications.xml",
+        "minIntervalMinutes": 60
+      },
+      {
+        "sourceId": "rusi-latest-commentary",
+        "feedUrl": "https://www.rusi.org/rss/latest-commentary.xml",
+        "minIntervalMinutes": 60
+      }
+    ],
+    "limits": {
+      "maxBytes": 2097152,
+      "timeoutMs": 20000,
+      "maxRedirects": 0,
+      "maxRequests": 3,
+      "defaultBackoffMinutes": 60,
+      "globalMinSpacingMs": 2000,
+      "originBatchMinutes": 60
+    }
+  }
+}

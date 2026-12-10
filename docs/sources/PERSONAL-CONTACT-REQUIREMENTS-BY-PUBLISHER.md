@@ -1,0 +1,30 @@
+# Operator identification and contact: requirements assessed per publisher (9 December 2026; revised after the 20:58 review)
+
+**Status: assessment only.** The operator identifier stays **inactive**. No account, mailbox, domain or infrastructure is created, and no contact route is assumed to satisfy any publisher. **Recorded 9 December 2026 (20:58):** Dream opened the repository Issues page and confirmed it is enabled, and does not intend to monitor it routinely. It is recorded as **available but not routinely monitored**, and is never represented as monitored. The identifier is not activated on the assumption that it will be. Observable Personal is a low-maintenance individual reader (`PERSONAL-LOW-MAINTENANCE-REQUIREMENT.md`).
+
+## 1. Why one contact method is not assumed to fit all
+
+The archived documents and the layer A readings ask for different things, and some ask for nothing. A single route could satisfy one publisher and fail another, so each is assessed on its own text. "Not stated" below means not stated in what was archived or read, which for ONS and BBC is incomplete (their bot and RSS pages are not archived).
+
+| Publisher | What its archived or read text says about identification, contact or stopping | Not known | What would satisfy it |
+|---|---|---|---|
+| **EASA** | Nothing about a user agent, bot policy, rate limit or contact in the archived copyright and RSS pages. | `robots.txt` (unread). Any bot guidance elsewhere. | **Express:** none. **Prudent:** a reachable route, because the copyright page reserves item-specific permissions. **Project baseline:** identified software. The available, unmonitored Issues page is proportionate. |
+| **RUSI** | RUSI may discontinue the service, and may **ask for any specific use to stop immediately**. Attribution to RUSI is required. Nothing about a user agent, and **nothing requiring a monitored mailbox**. | `robots.txt` (unread). How RUSI would send a request to stop. | **Express:** stop at once when asked. **Prudent:** a route RUSI could use, stated honestly. **Project-imposed:** a monitored route. Revised: the express condition is honoured by stopping on the signals RUSI's own server can send (robots.txt; 401, 403, 410 and 451 suspend the source, #58) and, at once, on any request Dream learns of. These automatic signals do not satisfy every possible removal request: one sent only by another channel is not detected automatically; the Issues page is available, not monitored. The residual delay for a request sent only to Issues is Dream's decision. |
+| **ONS** | Per the layer A reading of the bots guidance (a stored-copy summary; the page itself is not archived): a user agent that identifies the bot and gives a means of contact, best a URL to a page saying who owns it, what it is for and how to reach them; no personal names or personal email addresses; stop on HTTP 429 and honour `Retry-After`. The fair use policy says a user agent that identifies the bot **and provides a contact** must be set. | The exact current wording (not archived). Whether a repository page counts as "a page saying who owns the bot". | A URL-form contact that the guidance accepts, on a page that names the project and purpose and gives a way to reach it, containing no personal name. Needs the guidance archived and read before any claim of fit. **ONS stays pending.** |
+| **BBC** | Terms, RSS guidance and content-use guidance (archived 8 and 9 December) say nothing about a user agent or contact for individual reading. A business-enquiries address appears in the terms, for business use. | Nothing material for private reading. | **Express:** none for identification. **Project baseline:** identified software. The business address is **not** used. |
+| **Guardian** | The open licence covers articles, not feeds; nothing archived on bots or contact. | Any feed terms. | Not assessable; stays pending its evidence. |
+| **Mongabay** | Site terms archived; no user-agent or contact requirement found. Public already holds a separate record. | Item-level licences (not a contact matter). | Not assessable beyond the project's own rule. |
+| **ESA** | Terms and conditions archived; nothing about a user agent or contact found. Secondary candidate. | Image terms; `robots.txt`. | Not assessable beyond the project's own rule. |
+
+## 2. What this means for the first sources (revised)
+
+* **RUSI:** the cessation condition is express and is kept. It does not, on its text, require a monitored mailbox. With the Issues page available but not monitored, RUSI is usable only if Dream accepts that a request sent solely to Issues may wait until Dream next looks; the automatic signals and the switch cover everything else.
+* **EASA** and **BBC:** no stated requirement; the project baseline (identified software, an available route) is proportionate.
+* **ONS** remains **pending** its specific identification and contact requirements (its bots guidance is not archived). It is not on the route to the first collection.
+* **Code consequence (approved 9 December, 21:43; draft #58):** a per-source identification requirement (`product-only`, `contact-url`, `monitored-contact`; unresolved fails closed). Proposed decisions: RUSI, EASA and BBC `product-only`; ONS unresolved.
+
+## 3. What is proposed, and what is not
+
+* **Proposed:** the identifier stays inactive; its form is decided per publisher only after each publisher's text is in hand; the fetcher information page (`docs/project/OBSERVABLE-PERSONAL-FETCHER.md`) remains the place that says who runs the software, what it is for and how to reach the project, with **no personal name, personal email address or home address**.
+* **Decisions for Dream:** whether to adopt the per-source identification need (a code change); whether to accept, for RUSI, the residual delay for a stop request sent only to the unmonitored Issues page; later, whether a project page can serve as the "page saying who owns the bot" ONS wants.
+* **Not proposed and not done:** no mailbox, domain, account, hosted page or other infrastructure; no use of any publisher's own contact address; no correspondence.
