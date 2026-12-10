@@ -77,7 +77,7 @@
         "linkHosts": [
           "sample-reading-only.example"
         ],
-        "minRefreshMinutes": 30,
+        "minRefreshMinutes": 30, "identification": { "requirement": "product-only", "basis": "Fictional preview: no archived condition asks for a contact route.", "reviewedAt": "2026-12-09" },
         "attribution": [
           "Fictional attribution line"
         ]
@@ -163,7 +163,7 @@
         "linkHosts": [
           "sample-local-keeper.example"
         ],
-        "minRefreshMinutes": 30,
+        "minRefreshMinutes": 30, "identification": { "requirement": "product-only", "basis": "Fictional preview: no archived condition asks for a contact route.", "reviewedAt": "2026-12-09" },
         "maxRetentionDays": 7
       },
       "sections": [
@@ -249,7 +249,7 @@
         "linkHosts": [
           "sample-excerpt-friendly.example"
         ],
-        "minRefreshMinutes": 60,
+        "minRefreshMinutes": 60, "identification": { "requirement": "product-only", "basis": "Fictional preview: no archived condition asks for a contact route.", "reviewedAt": "2026-12-09" },
         "defaultRetentionPermitted": true,
         "maxExcerptChars": 60
       },
@@ -335,7 +335,7 @@
         "linkHosts": [
           "sample-categorise-only.example"
         ],
-        "minRefreshMinutes": 30
+        "minRefreshMinutes": 30, "identification": { "requirement": "product-only", "basis": "Fictional preview: no archived condition asks for a contact route.", "reviewedAt": "2026-12-09" }
       },
       "sections": [
         "technology",
@@ -422,7 +422,7 @@
         "linkHosts": [
           "sample-grouping-ok.example"
         ],
-        "minRefreshMinutes": 30,
+        "minRefreshMinutes": 30, "identification": { "requirement": "product-only", "basis": "Fictional preview: no archived condition asks for a contact route.", "reviewedAt": "2026-12-09" },
         "maxRetentionDays": 30,
         "analysisText": "headline"
       },
@@ -511,7 +511,7 @@
         "linkHosts": [
           "sample-lapsed.example"
         ],
-        "minRefreshMinutes": 30,
+        "minRefreshMinutes": 30, "identification": { "requirement": "product-only", "basis": "Fictional preview: no archived condition asks for a contact route.", "reviewedAt": "2026-12-09" },
         "defaultRetentionPermitted": true,
         "maxExcerptChars": 80
       },
@@ -624,7 +624,7 @@
         "linkHosts": [
           "sample-shared.example"
         ],
-        "minRefreshMinutes": 30,
+        "minRefreshMinutes": 30, "identification": { "requirement": "product-only", "basis": "Fictional preview: no archived condition asks for a contact route.", "reviewedAt": "2026-12-09" },
         "defaultRetentionPermitted": true
       },
       "sections": [
@@ -790,7 +790,7 @@
         "linkHosts": [
           "sample-grouping-two.example"
         ],
-        "minRefreshMinutes": 30,
+        "minRefreshMinutes": 30, "identification": { "requirement": "product-only", "basis": "Fictional preview: no archived condition asks for a contact route.", "reviewedAt": "2026-12-09" },
         "maxRetentionDays": 30,
         "analysisText": "headline"
       },
@@ -877,7 +877,7 @@
         "linkHosts": [
           "sample-aero-desk.example"
         ],
-        "minRefreshMinutes": 30,
+        "minRefreshMinutes": 30, "identification": { "requirement": "product-only", "basis": "Fictional preview: no archived condition asks for a contact route.", "reviewedAt": "2026-12-09" },
         "maxRetentionDays": 10
       },
       "sections": [

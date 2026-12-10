@@ -15,7 +15,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initPreviewHome, loadConfig, loadStore, loadUser, atomicWrite, readJson, rel, PREVIEW_PACK } from '../src/personal/app/home.mjs';
 import { initPersonalHome, createProductContext } from '../src/product/context.mjs';
-import { buildUserAgent, activeUserAgent, identifierStatus, IdentifierRefused, IDENTIFIER_RECORD } from '../src/personal/app/operator-id.mjs';
+import { buildUserAgent, buildProductAgent, userAgentFor, identifierStatus, IdentifierRefused, IDENTIFIER_RECORD } from '../src/personal/app/operator-id.mjs';
 import { validatePlan, planHash, recordApproval, checkApproval, consumeApproval, normaliseFeedUrl, describePlan, expectedRequests, PlanRefused, APPROVALS_FILE } from '../src/personal/app/run-plan.mjs';
 import { createTransportCore, createProductionTransport, retryAfterMs, parseRetryAfter, RealTransportRefused } from '../src/personal/app/real-transport.mjs';
 import { FETCH_STATE_FILE, clearValidators, clearHold } from '../src/personal/app/fetch-state.mjs';
@@ -41,8 +41,8 @@ const RUN_AT = NOW + 60_000;
 const newCtx = () => initPreviewHome(join(mkdtempSync(join(tmpdir(), 'obs-p5a-')), 'home'), { harness: true });
 const A = 'https://sample-reading-only.example/feed.xml', B = 'https://sample-local-keeper.example/feed.xml';
 const CONTACT = 'https://project-info.example.org/about';
-const ACTIVE = { contactUrl: CONTACT, routeExists: true, routeMonitored: true, meetsArchivedRequirements: true, activatedAt: '2026-12-05T00:00:00Z', evidence: 'fictional test record' };
-const UA = `ObservablePersonal/${programVersion()} (+${CONTACT})`;
+const ACTIVE = { activatedAt: '2026-12-05T00:00:00Z', contactUrl: CONTACT, contactRouteMonitored: false, evidence: 'fictional test record' };   // a route that exists and is honestly NOT monitored
+const UA = `ObservablePersonal/${programVersion()}`;   // the fictional pack's sources are reviewed as product-only
 const mkPlan = (ctx, over = {}) => ({
   version: 1, homeId: ctx.homeId, createdAt: '2026-12-05T11:00:00Z', expiresAt: '2026-12-06T11:00:00Z',
   sources: [{ sourceId: 'sample-reading-only', feedUrl: A, minIntervalMinutes: 30 }, { sourceId: 'sample-local-keeper', feedUrl: B, minIntervalMinutes: 30 }],
@@ -74,7 +74,7 @@ async function fiction(handler) {
 }
 const publisher = (over = {}) => (req, res) => {
   const host = String(req.headers.host).split('.')[0].replace(/^https?:\/\//, '');
-  if (req.url === '/robots.txt') { if (over.robots) return over.robots(req, res); res.writeHead(404); return res.end(); }
+  if (req.url === '/robots.txt') { if (over.robots) return over.robots(req, res, host); res.writeHead(404); return res.end(); }
   if (over.feed) return over.feed(req, res, host);
   res.writeHead(200, { ...XML, etag: '"v1"', 'last-modified': 'Sat, 05 Dec 2026 11:00:00 GMT' }); res.end(feedXml(host));
 };
@@ -101,18 +101,21 @@ test('P5A-1 the identifier has one fixed format and is built from nothing a feed
   bad({ version: '0.5.0', contactUrl: 'https://project-info.example.org/a@b' }, 'contains-at-sign');
   assert.ok(!/[@\u0000-\u001f\u007f-￿]/.test(UA));
 });
-test('P5A-2 the identifier is inactive until a record says the contact route exists, is monitored and meets the archived requirements', () => {
+test('P5A-2 the identifier is inactive without a truthful activation record, and is decided per source requirement: product-only, contact-url, monitored-contact; unresolved fails closed', () => {
   const ctx = newCtx();
   assert.equal(readJson(ctx, IDENTIFIER_RECORD, null), null, 'no record is shipped with a home');
-  refuses(() => activeUserAgent(null, '0.5.0'), IdentifierRefused, 'inactive');
-  for (const k of ['routeExists', 'routeMonitored', 'meetsArchivedRequirements']) {
-    for (const v of [false, undefined, 'true', 1]) { const r = { ...ACTIVE, [k]: v }; assert.equal(identifierStatus(r).active, false, `${k}=${v}`); refuses(() => activeUserAgent(r, '0.5.0'), IdentifierRefused, 'inactive'); }
-  }
-  assert.equal(identifierStatus({ ...ACTIVE, activatedAt: 'yesterday' }).active, false);
-  assert.equal(identifierStatus({ ...ACTIVE, contactUrl: undefined }).active, false);
-  assert.equal(identifierStatus('active').active, false);
-  assert.equal(activeUserAgent(ACTIVE, '0.5.0'), `ObservablePersonal/0.5.0 (+${CONTACT})`);
-  refuses(() => activeUserAgent({ ...ACTIVE, contactUrl: 'http://x.example.org/' }, '0.5.0'), IdentifierRefused, 'contact-url-not-https');
+  for (const req of ['product-only', 'contact-url', 'monitored-contact']) refuses(() => userAgentFor(null, '0.5.0', req), IdentifierRefused, 'inactive');
+  for (const r of [{ ...ACTIVE, activatedAt: 'yesterday' }, { ...ACTIVE, activatedAt: undefined }, { ...ACTIVE, contactRouteMonitored: undefined }, { ...ACTIVE, contactRouteMonitored: 'true' }, { ...ACTIVE, contactUrl: 7 }, { activatedAt: ACTIVE.activatedAt, contactRouteMonitored: true }, 'active', []])
+    assert.equal(identifierStatus(r).active, false, JSON.stringify(r));
+  assert.equal(buildProductAgent('0.5.0'), 'ObservablePersonal/0.5.0');
+  assert.equal(userAgentFor(ACTIVE, '0.5.0', 'product-only'), 'ObservablePersonal/0.5.0', 'product-only: an honest product identifier, no contact URL even when one is recorded');
+  assert.equal(userAgentFor({ activatedAt: ACTIVE.activatedAt, contactRouteMonitored: false }, '0.5.0', 'product-only'), 'ObservablePersonal/0.5.0', 'product-only needs no contact URL at all');
+  assert.equal(userAgentFor(ACTIVE, '0.5.0', 'contact-url'), `ObservablePersonal/0.5.0 (+${CONTACT})`);
+  refuses(() => userAgentFor({ activatedAt: ACTIVE.activatedAt, contactRouteMonitored: false }, '0.5.0', 'contact-url'), IdentifierRefused, 'contact-url-required');
+  refuses(() => userAgentFor(ACTIVE, '0.5.0', 'monitored-contact'), IdentifierRefused, 'monitored-contact-required');
+  assert.equal(userAgentFor({ ...ACTIVE, contactRouteMonitored: true }, '0.5.0', 'monitored-contact'), `ObservablePersonal/0.5.0 (+${CONTACT})`);
+  for (const req of [undefined, null, 'unresolved', 'anything', 'PRODUCT-ONLY']) refuses(() => userAgentFor(ACTIVE, '0.5.0', req), IdentifierRefused, 'identification-requirement-unresolved');
+  refuses(() => userAgentFor({ ...ACTIVE, contactUrl: 'http://x.example.org/' }, '0.5.0', 'contact-url'), IdentifierRefused, 'contact-url-not-https');
   const src = readFileSync(join(ROOT, 'src/personal/app/operator-id.mjs'), 'utf8');
   assert.ok(!/https?:\/\/(?!\*)[a-z0-9.-]+\.[a-z]{2,}/i.test(src.replace(/\/\/.*$/gm, '')), 'no contact address is built into the program');
 });
@@ -244,7 +247,7 @@ test('P5A-11 no redirect is ever followed: exactly one feed request, the answer 
     assert.equal(f.hits.filter(h => h.host !== 'sample-reading-only.example').length, 0, `${loc}: no request to the destination, so no validator can have been sent to it`);
     assert.ok(JSON.stringify(t.state().sources['sample-reading-only'].hold).includes('redirect'), 'the source is held for manual review'); assert.ok(!JSON.stringify(t.state()).includes(String(loc)) || loc === A, 'the destination is not written down');
     clock += 2 * 3600_000; const again = await t.get(A); assert.deepEqual([again.code, again.reason], ['manual-review-required', 'redirect']); assert.equal(t.stats().requests, 2, 'a held source is not requested again, however long the wait');
-    assert.equal(clearHold(ctx, { sourceId: 'sample-reading-only' }), false, 'nothing to clear in this home (the transport test keeps its state in memory)');
+    assert.equal(clearHold(ctx, { sourceId: 'sample-reading-only', basis: 'fictional review: the reviewed address was corrected', reviewedAt: '2026-12-05' }), false, 'nothing to clear in this home (the transport test keeps its state in memory)');
   }
   // a redirect given by robots.txt is not followed either (the verification mode of the shared fetcher)
   const f = await fiction(publisher({ robots: (req, res) => { res.writeHead(301, { location: B }); res.end(); } })), ctx = newCtx(), t = core(mkPlan(ctx), f);
@@ -273,7 +276,9 @@ test('P5A-13 a failure of any kind still starts the interval, so a failing sourc
 test('P5A-14 robots.txt is honoured: a disallow, a 401/403/429, a redirect, an error page or an unreachable file all stop the request', async () => {
   for (const [name, robots] of [['disallow', (q, s) => { s.writeHead(200, { 'content-type': 'text/plain' }); s.end('User-agent: *\nDisallow: /\n'); }], ['named', (q, s) => { s.writeHead(200); s.end('User-agent: ObservablePersonal\nDisallow: /feed.xml\n'); }], ['401', (q, s) => { s.writeHead(401); s.end(); }], ['403', (q, s) => { s.writeHead(403); s.end(); }], ['429', (q, s) => { s.writeHead(429); s.end(); }], ['redirect', (q, s) => { s.writeHead(301, { location: 'https://elsewhere.example/robots.txt' }); s.end(); }], ['500', (q, s) => { s.writeHead(500); s.end(); }]]) {
     const f = await fiction(publisher({ robots })), ctx = newCtx(), t = core(mkPlan(ctx), f), r = await t.get(A);
-    assert.equal(r.status, 'blocked', name); assert.equal(f.feedHits().length, 0, `${name}: the feed was not requested`); assert.ok(f.hits.every(h => h.host === 'sample-reading-only.example'), name);
+    if (['401', '403'].includes(name)) { assert.equal(r.status, 'error', name); assert.equal(r.code, 'suspended-by-publisher-answer', `${name}: since 10 December a refusing robots.txt also suspends the origin (P5A-98)`); }
+    else assert.equal(r.status, 'blocked', name);
+    assert.equal(f.feedHits().length, 0, `${name}: the feed was not requested`); assert.ok(f.hits.every(h => h.host === 'sample-reading-only.example'), name);
   }
   const f = await fiction(publisher({ robots: (q, s) => { s.writeHead(200); s.end('User-agent: *\nAllow: /feed.xml\nDisallow: /private/\n'); } })), ctx = newCtx(); assert.equal((await core(mkPlan(ctx), f).get(A)).status, 200);
   for (const code of [404, 410]) { const g = await fiction(publisher({ robots: (q, s) => { s.writeHead(code); s.end(); } })); assert.equal((await core(mkPlan(newCtx()), g).get(A)).status, 200, `${code} means none`); }
@@ -696,7 +701,7 @@ test('P5A-47 (A, D3) outdated configuration cannot enable a request: an address 
   }
   // the operator identifier deactivated mid-run stops the run too
   const ctx = newCtx(); let done = false;
-  const s = await setup(publisher({ feed: (req, res, host) => { if (!done) { done = true; atomicWrite(ctx, IDENTIFIER_RECORD, { ...ACTIVE, routeMonitored: false }); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
+  const s = await setup(publisher({ feed: (req, res, host) => { if (!done) { done = true; atomicWrite(ctx, IDENTIFIER_RECORD, { ...ACTIVE, activatedAt: undefined }); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
   await s.run(); assert.deepEqual([...new Set(s.f.feedHits().map(h => h.host))], ['sample-reading-only.example'], 'only the request already begun was made');
 });
 test('P5A-48 (B) a redirect found through a whole run is reported for manual review, held, and the other sources carry on', async () => {
@@ -706,7 +711,7 @@ test('P5A-48 (B) a redirect found through a whole run is reported for manual rev
   assert.equal(s.f.hits.filter(h => h.host === 'sample-local-keeper.example' && h.path === '/feed.xml').length, 1, 'the other source was requested once, by its own turn, and not via the redirect');
   const st = readJson(ctx, FETCH_STATE_FILE, null); assert.equal(st.sources['sample-reading-only'].hold.code, 'redirect'); assert.equal(st.sources['sample-reading-only'].hold.httpStatus, 308);
   assert.ok(!JSON.stringify(st).includes(B), 'the destination the publisher named is not recorded');
-  assert.equal(clearHold(ctx, { sourceId: 'sample-reading-only' }), true); assert.equal(readJson(ctx, FETCH_STATE_FILE, null).sources['sample-reading-only'].hold, undefined);
+  assert.throws(() => clearHold(ctx, { sourceId: 'sample-reading-only' }), /a-reviewed-basis-is-required/, 'no clearance without a reviewed basis'); assert.equal(clearHold(ctx, { sourceId: 'sample-reading-only', basis: 'fictional review: the reviewed address was corrected', reviewedAt: '2026-12-05' }), true); assert.equal(readJson(ctx, FETCH_STATE_FILE, null).clearances.at(-1).basis, 'fictional review: the reviewed address was corrected', 'the clearance is recorded'); assert.equal(readJson(ctx, FETCH_STATE_FILE, null).sources['sample-reading-only'].hold, undefined);
 });
 
 // ================= 11. validators and the 304 answer for sources that do not keep their stories (F) =================
@@ -1140,6 +1145,57 @@ test('P5A-83 (E) shell verification, stated exactly: a same-size, same-time chan
   const src = readFileSync(join(ROOT, 'src/personal/app/shell.mjs'), 'utf8'); assert.match(src, /FULL verification/); assert.match(src, /CACHED/); assert.doesNotMatch(src, /never served on\s*\n?\/\/ the strength of having once been checked/);
 });
 
+// ================= per-source identification and automatic cessation (9 December 2026, 21:43) =================
+const setIdent = (ctx, id, ident) => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); const s = c.sources.find(x => x.id === id); if (ident === undefined) delete s.scope.identification; else s.scope.identification = ident; atomicWrite(ctx, rel.config, c); };
+const ident = requirement => ({ requirement, basis: 'fictional review of the source\'s archived terms', reviewedAt: '2026-12-09' });
+test('P5A-93 identification comes from the reviewed configuration: absent, unresolved or mixed requirements refuse the run before any request; malformed declarations are refused', async () => {
+  for (const [label, mut, code] of [['absent', c => setIdent(c, 'sample-reading-only', undefined), 'plan-names-a-source-whose-identification-is-unresolved'], ['unresolved', c => setIdent(c, 'sample-reading-only', ident('unresolved')), 'plan-names-a-source-whose-identification-is-unresolved'], ['mixed', c => setIdent(c, 'sample-reading-only', ident('contact-url')), 'plan-mixes-identification-requirements']]) {
+    const ctx = newCtx(); mut(ctx); const s = await setup(null, { ctx }); await rejects(s.run(), PlanRefused, code); assert.equal(s.f.hits.length, 0, `${label}: no request`);
+  }
+  const ctx = newCtx(); setIdent(ctx, 'sample-reading-only', ident('monitored-contact')); setIdent(ctx, 'sample-local-keeper', ident('monitored-contact'));
+  const s = await setup(null, { ctx }); await rejects(s.run(), IdentifierRefused, 'monitored-contact-required'); assert.equal(s.f.hits.length, 0, 'a source that needs a monitored route is not requested while the route is honestly unmonitored');
+  const live = JSON.parse(readFileSync(PREVIEW_PACK, 'utf8'));
+  for (const [v, code] of [[{ requirement: 'contact' , basis: 'x', reviewedAt: '2026-12-09' }, 'bad-identification-requirement'], [{ requirement: 'product-only', reviewedAt: '2026-12-09' }, 'identification-needs-a-basis'], [{ requirement: 'product-only', basis: 'x' }, 'identification-needs-a-review-date'], [{ requirement: 'product-only', basis: 'x', reviewedAt: '2026-12-09', override: true }, undefined], ['product-only', 'bad-identification']]) {
+    const c = JSON.parse(JSON.stringify(live)); c.sources[0].scope.identification = v; assert.throws(() => validatePersonalConfig(c), e => e instanceof PermissionRefused && (code === undefined || e.code === code), JSON.stringify(v));
+  }
+});
+test('P5A-94 a product-only source is requested with the honest product identifier and nothing else, even when a contact URL is recorded', async () => {
+  const s = await setup(); await s.run();
+  const uas = [...new Set(s.f.hits.map(h => h.headers['user-agent']))]; assert.deepEqual(uas, [`ObservablePersonal/${programVersion()}`]);
+  assert.ok(!s.f.hits.some(h => JSON.stringify(h.headers).includes('project-info.example.org')), 'the recorded contact URL is not sent to a product-only source');
+});
+test('P5A-95 a change of a source\'s reviewed identification during a run stops the requests not yet made', async () => {
+  const ctx = newCtx(); let done = false;
+  const s = await setup(publisher({ feed: (req, res, host) => { if (!done) { done = true; setIdent(ctx, 'sample-local-keeper', ident('contact-url')); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
+  await s.run(); assert.deepEqual([...new Set(s.f.feedHits().map(h => h.host))], ['sample-reading-only.example'], 'only the request already begun was made');
+});
+for (const status of [401, 403, 410, 451]) test(`P5A-96 (${status}) the publisher refusing the program suspends the source persistently${status === 410 ? '' : ' and puts its origin under review'}; a later approved run does not request it`, async () => {
+  const ctx = newCtx();
+  const s = await setup(publisher({ feed: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(status); return res.end(); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
+  const res = await s.run(); assert.equal(res.sources['sample-reading-only'].status, 'error'); assert.equal(res.sources['sample-local-keeper'].status, 'ok', 'other sources carry on');
+  const st = readJson(ctx, FETCH_STATE_FILE, null); assert.equal(st.sources['sample-reading-only'].hold.code, `suspended-http-${status}`); assert.equal(st.sources['sample-reading-only'].hold.httpStatus, status);
+  const originReview = st.origins['https://sample-reading-only.example'] && st.origins['https://sample-reading-only.example'].review; if (status === 410) assert.equal(originReview, undefined, '410 suspends only the source'); else assert.equal(originReview.code, `suspended-http-${status}`, 'the origin is under review');
+  const before = s.f.feedHits().filter(h => h.host === 'sample-reading-only.example').length;
+  const plan2 = mkPlan(ctx, { createdAt: '2026-12-05T13:00:00Z', expiresAt: '2026-12-06T13:00:00Z' }), nonce2 = recordApproval(ctx, plan2, { typedHash: planHash(plan2), now: NOW + 2 * 3600_000, validForMinutes: 60 });
+  await __executeWithTransportFactory(ctx, { plan: plan2, nonce: nonce2, now: RUN_AT + 2 * 3600_000 }, s.factory);
+  assert.equal(s.f.feedHits().filter(h => h.host === 'sample-reading-only.example').length, before, 'a later run, with a fresh transport, does not request the suspended source: the suspension is kept in the home, not in memory');
+  assert.equal(readJson(ctx, FETCH_STATE_FILE, null).sources['sample-reading-only'].hold.code, `suspended-http-${status}`, 'and the later run did not clear it');
+  const srv = await boot(ctx);
+  try {
+    const page = await getFrom(srv.port, '/sources/'); assert.match(page.text, new RegExp(`Suspended</b> since .*HTTP ${status}`), 'visible inside Observable');
+    srv.adoptTransient(['sample-reading-only'], [{ id: 'x', source: 'sample-reading-only', title: RO, excerpt: null, url: 'https://sample-reading-only.example/s1', publishedAt: new Date(NOW).toISOString() }]);
+    assert.ok(!(await getFrom(srv.port, '/live/')).text.includes(RO), 'nothing a suspended source gave earlier is shown');
+  } finally { await srv.close(); }
+  assert.throws(() => clearHold(ctx, { sourceId: 'sample-reading-only' }), /a-reviewed-basis-is-required/, 'never cleared without a reviewed basis');
+});
+test('P5A-97 robots.txt disallowing the feed prevents the request; a 429 still backs off without suspending', async () => {
+  const s = await setup(publisher({ robots: (req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('User-agent: ObservablePersonal\nDisallow: /\n'); } }));
+  await s.run(); assert.equal(s.f.feedHits().length, 0, 'no feed was requested under a disallow');
+  const ctx = newCtx(), t = await setup(publisher({ feed: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(429, { 'retry-after': '3600' }); return res.end(); } res.writeHead(200, XML); res.end(feedXml(host)); } }), { ctx });
+  await t.run(); const st = readJson(ctx, FETCH_STATE_FILE, null);
+  assert.equal(st.sources['sample-reading-only'].hold, undefined, 'a 429 is a request to wait, not a refusal'); assert.ok(st.origins['https://sample-reading-only.example'].blockedUntil > RUN_AT, 'and is honoured as a back-off');
+});
+
 // ================= hand-over wiring (9 December, 20:58): an approved run's result adopted by the session, once (fictional, local servers only) =================
 test('P5A-90 an approved run over a local fictional publisher is adopted by the running session through its one-shot hand-over: shown, re-decided per request, never written', async () => {
   installNetworkGuard(); const s = await setup(), res = await s.run();
@@ -1171,4 +1227,41 @@ test('P5A-92 the session adopts runs only through the hand-over, and the server 
   const server = readFileSync(join(ROOT, 'src/personal/app/server.mjs'), 'utf8'), cli = readFileSync(join(ROOT, 'src/personal/app/cli.mjs'), 'utf8');
   assert.ok(!/runApprovedRefresh|real-run/.test(server + cli), 'the real entry stays inactive');
   assert.ok(/adoptRun: result =>/.test(server), 'the session method exists');
+});
+
+// ================= robots.txt refusals (review of 10 December 2026, 01:24) =================
+// A second reviewed source at the SAME origin (a sibling feed), as RUSI's two feeds share www.rusi.org.
+const addFeed = ctx => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); const ro = c.sources.find(x => x.id === 'sample-reading-only'); const two = JSON.parse(JSON.stringify(ro)); two.id = 'sample-reading-only-two'; two.name = 'Sample Reading Only (second feed)'; two.scope.feedUrls = ['https://sample-reading-only.example/other.xml']; c.sources.push(two); atomicWrite(ctx, rel.config, c); const u = readJson(ctx, rel.user, null); u.subscriptions['sample-reading-only-two'] = true; atomicWrite(ctx, rel.user, u); };
+const withOther = ctx => ({ sources: [...mkPlan(ctx).sources, { sourceId: 'sample-reading-only-two', feedUrl: 'https://sample-reading-only.example/other.xml', minIntervalMinutes: 30 }] });
+for (const status of [401, 403, 451]) test(`P5A-98 (${status}) a robots.txt answering ${status} sends no feed request, suspends the origin persistently, stops the other reviewed feeds there, and a later approved run does not contact the origin`, async () => {
+  const ctx = newCtx(); addFeed(ctx);
+  const s = await setup(publisher({ robots: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(status); return res.end(); } res.writeHead(404); res.end(); } }), { ctx, planOver: withOther(ctx) });
+  const res = await s.run();
+  assert.equal(s.f.feedHits().filter(h => h.host === 'sample-reading-only.example').length, 0, 'no feed request, for either reviewed feed at that origin');
+  assert.equal(s.f.hits.filter(h => h.host === 'sample-reading-only.example').length, 1, 'robots.txt was asked once, and nothing else at that origin');
+  assert.equal(res.sources['sample-reading-only'].status, 'error'); assert.equal(res.sources['sample-local-keeper'].status, 'ok', 'another origin carries on');
+  const st = readJson(ctx, FETCH_STATE_FILE, null); assert.equal(st.origins['https://sample-reading-only.example'].review.code, `suspended-robots-http-${status}`, 'the origin is suspended, and the record says robots.txt answered');
+  const hitsBefore = s.f.hits.filter(h => h.host === 'sample-reading-only.example').length;
+  const plan2 = mkPlan(ctx, { ...withOther(ctx), createdAt: '2026-12-05T13:00:00Z', expiresAt: '2026-12-06T13:00:00Z' }), nonce2 = recordApproval(ctx, plan2, { typedHash: planHash(plan2), now: NOW + 2 * 3600_000, validForMinutes: 60 });
+  await __executeWithTransportFactory(ctx, { plan: plan2, nonce: nonce2, now: RUN_AT + 2 * 3600_000 }, s.factory);
+  assert.equal(s.f.hits.filter(h => h.host === 'sample-reading-only.example').length, hitsBefore, 'a later run, with a fresh transport, does not contact the origin at all (robots.txt included)');
+  const srv = await boot(ctx); try { assert.match((await getFrom(srv.port, '/sources/')).text, new RegExp(`Suspended</b> since .*HTTP ${status}.*every reviewed feed at this address`)); } finally { await srv.close(); }
+});
+test('P5A-99 a missing robots.txt (404 or 410) keeps the reviewed robots policy: the feed is requested and nothing is suspended; a robots.txt 429 is back-off, not cessation', async () => {
+  for (const status of [404, 410]) {
+    const ctx = newCtx(), s = await setup(publisher({ robots: (req, res) => { res.writeHead(status); res.end(); } }), { ctx }); await s.run();
+    assert.ok(s.f.feedHits().some(h => h.host === 'sample-reading-only.example'), `${status}: the feed was requested`);
+    const st = readJson(ctx, FETCH_STATE_FILE, null); assert.ok(!(st.origins['https://sample-reading-only.example'] || {}).review && !(st.sources['sample-reading-only'] || {}).hold, `${status}: nothing suspended`);
+  }
+  const ctx = newCtx(), s = await setup(publisher({ robots: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(429, { 'retry-after': '3600' }); return res.end(); } res.writeHead(404); res.end(); } }), { ctx }); await s.run();
+  const ob = readJson(ctx, FETCH_STATE_FILE, null).origins['https://sample-reading-only.example'];
+  assert.equal(s.f.feedHits().filter(h => h.host === 'sample-reading-only.example').length, 0); assert.ok(!ob.review, 'not a suspension'); assert.ok(ob.blockedUntil > RUN_AT, 'a back-off');
+});
+test('P5A-100 an explicit robots.txt disallow for the feed path prevents that request, while an allowed feed at the same origin is requested', async () => {
+  const ctx = newCtx(); addFeed(ctx);
+  const s = await setup(publisher({ robots: (req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('User-agent: *\nDisallow: /feed.xml\n'); } }), { ctx, planOver: withOther(ctx) });
+  await s.run();
+  const paths = s.f.feedHits().filter(h => h.host === 'sample-reading-only.example').map(h => h.path);
+  assert.ok(!paths.includes('/feed.xml'), 'the disallowed feed was not requested'); assert.ok(paths.includes('/other.xml'), 'the allowed feed at the same origin was');
+  const st = readJson(ctx, FETCH_STATE_FILE, null); assert.ok(!(st.origins['https://sample-reading-only.example'] || {}).review, 'a path disallow stops that request; it is not a suspension');
 });
