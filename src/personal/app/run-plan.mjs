@@ -110,3 +110,19 @@ export function consumeApproval(ctx, plan, nonce, now = Date.now()) {
     return r;
   });
 }
+
+// The same single-use ledger (APPROVALS_FILE, `used`, under the home's 'approval' lock) for a separately reviewed approval that is not a run plan,
+// such as the EASA structure-only inspection. The approval is spent BEFORE the first request, whatever output folder is used, and can never be used
+// again in this home. `kind` names the tool, so an inspection id can never collide with a run nonce.
+const NAMED = /^[a-z][a-z0-9-]{2,40}:[a-z0-9][a-z0-9-]{5,63}$/;
+export function namedApprovalUsed(ctx, kind, id) { const k = `${kind}:${id}`; return NAMED.test(k) && !!loadAll(ctx).used[k]; }
+export function consumeNamedApproval(ctx, { kind, id, planHash: hash, now = Date.now() }) {
+  const k = `${kind}:${id}`; if (!NAMED.test(k)) throw new PlanRefused('bad-approval-id');
+  return withLock(ctx, 'approval', async () => {
+    const all = loadAll(ctx);
+    if (all.used[k]) throw new PlanRefused('approval-already-used');
+    all.used[k] = { planHash: hash, usedAt: new Date(now).toISOString() };
+    atomicWrite(ctx, APPROVALS_FILE, all);
+    return k;
+  });
+}
