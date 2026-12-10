@@ -1,0 +1,122 @@
+// The real session with the ACTUAL Astro and Pagefind build and a real browser (CI only: PERSONAL_BUILD=1 PERSONAL_BROWSER=1). A temporary real-mode
+// home (never the person's real home), a live-shaped configuration of one fictional reading-only source, and a local fictional publisher on loopback,
+// reached through the approved run entry's own offline seam. Nothing reaches the internet.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createRequire } from 'node:module';
+import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { gunzipSync } from 'node:zlib';
+import { initPersonalHome } from '../src/product/context.mjs';
+import { openHome, atomicWrite, defaultUser, rel, PREVIEW_PACK, loadStore } from '../src/personal/app/home.mjs';
+import { emptyStore } from '../src/personal/retention.mjs';
+import { IDENTIFIER_RECORD } from '../src/personal/app/operator-id.mjs';
+import { recordApproval, planHash } from '../src/personal/app/run-plan.mjs';
+import { createTransportCore } from '../src/personal/app/real-transport.mjs';
+import { __executeWithTransportFactory } from '../src/personal/app/real-run.mjs';
+import { __startRealSessionForTests } from '../src/personal/app/real-session.mjs';
+import { currentGeneration } from '../src/personal/app/build.mjs';
+import { rssOf } from '../src/personal/app/feeds.mjs';
+import { installNetworkGuard } from '../src/personal/app/guard.mjs';
+
+const ON = process.env.PERSONAL_BUILD === '1' && process.env.PERSONAL_BROWSER === '1';
+const NOW = Date.now(), RO_ID = 'sample-reading-only', A = 'https://sample-reading-only.example/feed.xml';
+const WORDS = ['Fictional reading-only headline one', 'Fictional reading-only headline two', 'Fictional description that is never kept'];
+const NAV = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-user': '?1', 'sec-fetch-site': 'none' };
+
+test('RB-1 a temporary real-mode home with the ACTUAL build: empty store and library, Personal identity, Reading now with attribution, no wording kept anywhere, clean shutdown', { skip: !ON, timeout: 900_000 }, async () => {
+  installNetworkGuard();
+  const ctx = openHome(initPersonalHome(join(mkdtempSync(join(tmpdir(), 'obs-real-build-')), 'home'), { harness: true }));
+  const c = JSON.parse(readFileSync(PREVIEW_PACK, 'utf8')); c.fictional = false; c.homeId = ctx.homeId; delete c.publicRecords;
+  c.sources = c.sources.filter(s => s.id === RO_ID);
+  for (const x of c.sources) { for (const k of ['fictional', 'items', 'case', 'sharedWithPublic', 'reusePublicEvidence']) delete x[k]; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: 'https://terms.example/x', retrievedAt: '2026-10-01' } }; x.scope.itemRestrictions = { mode: 'none-declared', basis: 'fictional review note' }; }
+  const attribution = c.sources[0].scope.attribution[0];
+  atomicWrite(ctx, rel.config, c); atomicWrite(ctx, rel.user, { ...defaultUser(), subscriptions: { [RO_ID]: true } }); atomicWrite(ctx, rel.store, emptyStore()); atomicWrite(ctx, rel.health, { sources: {}, lastSuccessfulRefresh: null });
+  atomicWrite(ctx, IDENTIFIER_RECORD, { activatedAt: new Date(NOW - 3600_000).toISOString(), contactRouteMonitored: false });
+  const plan = { version: 1, homeId: ctx.homeId, createdAt: new Date(NOW - 3600_000).toISOString(), expiresAt: new Date(NOW + 23 * 3600_000).toISOString(), sources: [{ sourceId: RO_ID, feedUrl: A, minIntervalMinutes: 30 }], limits: { maxBytes: 200_000, timeoutMs: 5000, maxRedirects: 0, maxRequests: 4, defaultBackoffMinutes: 15, globalMinSpacingMs: 0, originBatchMinutes: 30 } };
+  const nonce = recordApproval(ctx, plan, { typedHash: planHash(plan), now: NOW, validForMinutes: 60 });
+
+  const hits = [];
+  const pub = http.createServer((q, s) => { hits.push(q.url); if (q.url === '/robots.txt') { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': 'application/rss+xml' }); s.end(rssOf({ id: RO_ID, name: 'x' }, [0, 1].map(i => ({ title: WORDS[i], link: `https://sample-reading-only.example/r${i}`, published: NOW - (i + 1) * 60_000, summary: WORDS[2] })))); });
+  await new Promise(r => pub.listen(0, '127.0.0.1', r)); const port = pub.address().port;
+  const connect = (url, { headers = {}, signal } = {}) => new Promise((ok, bad) => { const u = new URL(url); const q = http.request({ host: '127.0.0.1', port, path: u.pathname, headers: { ...headers, host: u.host }, agent: false, signal }, m => ok({ status: m.statusCode, headers: { get: k => m.headers[k.toLowerCase()] ?? null }, body: m })); q.on('error', bad); q.end(); });
+  const logs = [];
+  // Production defaults for everything but the run entry's offline seam: the ACTUAL builder and runner (Astro and Pagefind), no autoStart option.
+  const s = await __startRealSessionForTests(ctx, { approved: { plan, nonce }, runEntry: (cx, a) => __executeWithTransportFactory(cx, { ...a, now: () => Date.now() }, args => createTransportCore({ ...args, fetchImpl: connect, sleep: async () => {} })), log: l => logs.push(String(l)) });
+  let browser = null;
+  const get = (path, headers = NAV) => new Promise((ok, bad) => http.get({ host: '127.0.0.1', port: s.port, path, headers: { host: `127.0.0.1:${s.port}`, ...headers } }, m => { let b = ''; m.on('data', d => b += d); m.on('end', () => ok({ status: m.statusCode, text: b, headers: m.headers })); }).on('error', bad));
+  try {
+    // 1. Opening: the actual build from the existing (empty) state, and no request.
+    const t0 = Date.now(); while (!currentGeneration(ctx) && Date.now() - t0 < 600_000) await new Promise(r => setTimeout(r, 500));
+    await s.idle(); assert.ok(currentGeneration(ctx), 'the actual Astro and Pagefind build produced a generation'); assert.deepEqual(hits, [], 'no request on opening');
+    assert.equal(loadStore(ctx).items.length, 0, 'the retained store is empty');
+    const home = await get('/'); assert.equal(home.status, 200);
+    for (const fake of ['Fictional content only', 'Demonstration:', 'Fictional editorial example', 'Sample:']) assert.ok(!home.text.includes(fake), `no fictional or sample material presented as real content (${fake})`);
+    assert.ok(/Observable/.test(home.text), 'the Observable identity');
+
+    // 2. Refresh: the approved run, measured from the press to a readable Reading now.
+    const pressed = Date.now();
+    const r = await new Promise((ok, bad) => { const body = '{}'; const q = http.request({ host: '127.0.0.1', port: s.port, method: 'POST', path: '/api/refresh', headers: { host: `127.0.0.1:${s.port}`, origin: `http://127.0.0.1:${s.port}`, 'content-type': 'application/json', 'x-obs-token': s.token, 'content-length': body.length } }, m => { let b = ''; m.on('data', d => b += d); m.on('end', () => ok(JSON.parse(b))); }); q.on('error', bad); q.end(body); });
+    assert.equal(r.status, 'ok'); await s.idle();
+    const live = await get('/live/'); const readableMs = Date.now() - pressed;
+    console.log(`RB-1 refresh-to-readable (fictional, loopback, includes the rebuild): ${readableMs} ms`);
+    assert.ok(live.text.includes(WORDS[0]) && live.text.includes(WORDS[1]), 'Reading now shows the stories'); assert.ok(live.text.includes(`data-attribution>${attribution.replace(/&/g, '&amp;')}<`), 'with the source\'s reviewed attribution next to each story');
+    assert.match(live.text, /<title>[^<]*Observable Personal<\/title>/, 'Personal identity'); assert.deepEqual(hits, ['/robots.txt', '/feed.xml']);
+    const after = await get('/api/state', {}); const la = JSON.parse(after.text).lastAttempt; assert.equal(la.kind, 'ok'); assert.ok(Number.isInteger(la.readableAfterMs) && la.readableAfterMs >= 0, 'the session measures Refresh-to-readable'); console.log(`RB-1 session readableAfterMs: ${la.readableAfterMs}`);
+
+    // 3. A real browser: the page works, and the browser keeps nothing.
+    const pw = createRequire(join(ctx.home, 'build/site/package.json'))('playwright-core');
+    const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
+    browser = await pw.chromium.launch({ executablePath, channel: executablePath ? undefined : 'chrome', args: ['--no-sandbox'] });
+    const bc = await browser.newContext(); const external = [];
+    await bc.route(u => new URL(u).hostname !== '127.0.0.1', rt => { external.push(rt.request().url()); rt.abort(); });
+    const page = await bc.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(s.url + '/live/', { waitUntil: 'load' });
+    assert.ok((await page.evaluate(() => document.body.innerText)).includes(WORDS[0]), 'Reading now renders in a real browser');
+    const storage = await page.evaluate(async () => ({ local: Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)])), session: sessionStorage.length, idb: indexedDB.databases ? (await indexedDB.databases()).length : 0, cookies: document.cookie, caches: typeof caches !== 'undefined' ? (await caches.keys()).length : 0 }));
+    console.log(`RB-1 browser storage: ${JSON.stringify(storage)}`);
+    assert.deepEqual({ ...storage, local: undefined }, { local: undefined, session: 0, idb: 0, cookies: '', caches: 0 }, 'no session storage, IndexedDB, cookies or caches');
+    assert.ok(Object.keys(storage.local).every(k => ['obs.theme', 'obs.density'].includes(k)), 'local storage holds only the display preferences (theme, density)');
+    assert.ok(!WORDS.some(w => JSON.stringify(storage).includes(w)), 'and no publisher wording anywhere in browser storage');
+    assert.deepEqual(errors, []); assert.deepEqual(external, [], 'the page asked for nothing outside this computer');
+    await bc.close();
+
+    // 4. Nothing of the reading-only wording is kept: files (store, run record, health, generated pages, the Pagefind index, decompressed), logs.
+    await s.rebuild(); await s.idle();
+    const files = []; (function walk(d) { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) { if (n !== 'node_modules') walk(p); } else files.push(p); } })(ctx.home);
+    const holding = files.filter(p => { let b = readFileSync(p); try { if (/pf_fragment|pf_index|pf_meta/.test(p)) b = Buffer.concat([b, gunzipSync(b)]); } catch { /* not compressed */ } const t = b.toString('utf8'); return WORDS.some(w => t.includes(w)); });
+    assert.deepEqual(holding, [], 'no file holds reading-only wording');
+    assert.ok(!logs.join('\n').includes(WORDS[0]), 'no log line does');
+  } finally {
+    if (browser) await browser.close();
+    await s.close(); pub.close();
+  }
+  // 5. Shutdown: the server is gone.
+  await assert.rejects(new Promise((ok, bad) => http.get({ host: '127.0.0.1', port: s.port, path: '/' }, ok).on('error', bad)), 'the session has shut down');
+});
+
+test('RB-2 the command line\'s start, with production defaults and the actual build: opening makes no request and spends no approval; stop closes it', { skip: !ON, timeout: 900_000 }, async () => {
+  installNetworkGuard();
+  const { main } = await import('../src/personal/app/cli-real.mjs');
+  const { writeFileSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'obs-real-cli-')), home = join(dir, 'personal'), quiet = { env: {}, out: () => {}, harness: true };
+  await main(['init', '--home', home], quiet);
+  const c = JSON.parse(readFileSync(PREVIEW_PACK, 'utf8')); c.fictional = false; delete c.publicRecords; c.sources = c.sources.filter(s => s.id === RO_ID);
+  for (const x of c.sources) { for (const k of ['fictional', 'items', 'case', 'sharedWithPublic', 'reusePublicEvidence']) delete x[k]; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: 'https://terms.example/x', retrievedAt: '2026-10-01' } }; x.scope.itemRestrictions = { mode: 'none-declared', basis: 'fictional review note' }; x.scope.minRefreshMinutes = 60; }
+  const file = join(dir, 'proposal.json'); writeFileSync(file, JSON.stringify({ kind: 'proposed-inactive-real-configuration', configuration: c, firstRunPlan: { version: 1, homeId: 'x', createdAt: 'x', expiresAt: 'x', sources: [{ sourceId: RO_ID, feedUrl: A, minIntervalMinutes: 60 }], limits: { maxBytes: 2097152, timeoutMs: 20000, maxRedirects: 0, maxRequests: 2, defaultBackoffMinutes: 60, globalMinSpacingMs: 2000, originBatchMinutes: 60 } } }));
+  await main(['configure', '--home', home, '--file', file], quiet); await main(['identify', '--home', home, '--contact-route-monitored', 'no'], quiet);
+  const p = await main(['plan', '--home', home, '--file', file], quiet); await main(['approve', '--home', home, '--hash', p.hash], quiet);
+  const ctx = openHome(home);
+  let session = null, down = null;
+  await main(['start', '--home', home, '--port', '0'], { ...quiet, onSession: (s, d) => { session = s; down = d; } });
+  try {
+    const t0 = Date.now(); while (!currentGeneration(ctx) && Date.now() - t0 < 600_000) await new Promise(r => setTimeout(r, 500));
+    await session.idle(); assert.ok(currentGeneration(ctx), 'the actual build ran on opening');
+    const st = await main(['status', '--home', home], quiet); assert.equal(st.approval, 'approved and unused', 'opening spent nothing'); assert.equal(st.lastSuccessfulRefresh, null);
+    const state = await new Promise((ok, bad) => http.get({ host: '127.0.0.1', port: session.port, path: '/api/state', headers: { host: `127.0.0.1:${session.port}` } }, m => { let b = ''; m.on('data', d => b += d); m.on('end', () => ok(JSON.parse(b))); }).on('error', bad));
+    assert.equal(state.lastAttempt, null, 'no attempt was made');
+  } finally { if (down) await down(); }
+  await assert.rejects(new Promise((ok, bad) => http.get({ host: '127.0.0.1', port: session.port, path: '/' }, ok).on('error', bad)), 'closed');
+});

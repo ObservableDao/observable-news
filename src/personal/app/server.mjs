@@ -1,12 +1,12 @@
 // P3 local server. Binds only to 127.0.0.1; validates Host, Origin and Sec-Fetch-Site; needs a per-launch token for every state change;
 // serves only the live generation through the P1 path safeguards; sets a strict CSP and no-store caching; no analytics, fonts or third-party requests.
-// Permissions are re-checked on every request: when they changed since the live generation was made (or the configuration is unusable) the
+// Permissions are re-checked whenever the state is recomputed (every request whose inputs changed, compared by content for the small control files): when they changed since the live generation was made (or the configuration is unusable) the
 // generation and every content-bearing workspace path are removed at once, retained material is swept, and content routes answer "updating"
 // until a generation made under the decisions now in force replaces it.
 import http from 'node:http';
 import { readFileSync, existsSync, lstatSync, statSync } from 'node:fs';
 import { join, sep, extname } from 'node:path';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel, pathIn, withLock } from './home.mjs';
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
 import { adoptTransient, adoptRun } from './transient-handoff.mjs';
@@ -39,10 +39,28 @@ const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
 // Names reserved so that they never resolve (RFC 2606 and 6761): the fictional preview's publishers use them. A real publisher host is never one of these.
 export const isReservedHost = h => /\.(example|invalid|test)$/i.test(String(h || ''));
 
-export async function startServer(ctx, { port = 0, transport, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
+// The fictional preview (unchanged): a preview home, an injected fixture transport, nothing collected from the internet.
+export async function startServer(ctx, opts = {}) { return serve(ctx, { ...opts, mode: 'preview' }); }
+
+// The real Personal session's server. Called ONLY by real-session.mjs (startRealSession), which supplies `runOnce`: one call of the guarded approved
+// run entry, at most once per approval. A real session takes no transport, never serves a fictional preview home, and adopts only run
+// results it produced itself, for this home. This module does not import the run entry, so the preview and the command line cannot reach it.
+export async function __serveRealSession(ctx, opts = {}) { return serve(ctx, { ...opts, mode: 'real' }); }
+
+async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
   try { verifyStoredShell(ctx, { remove: true }); } catch { /* a shell that cannot be read is simply not used */ }   // runtime safeguard: a stored shell that holds anything this program holds is removed before any page is served
-  if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
-  if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
+  const real = mode === 'real';
+  if (real) {
+    if (transport) throw new Error('a real session takes no transport: requests go only through the approved run entry');
+    if (ctx.fictionalPreview) throw new Error('a real session never serves a fictional preview home');
+    if (typeof runOnce !== 'function') throw new Error('a real session needs its approved run entry');
+  } else {
+    if (mode !== 'preview') throw new Error('unknown server mode');
+    if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
+    if (!ctx.fictionalPreview) throw new Error('P3 serves only a fictional preview home');
+  }
+  const startedAt = now(), ownRuns = new WeakSet();   // real session: the run results this session itself produced
+  let closed = false; const stop = new AbortController();   // real session: closing stops the run in flight and anything after it
   const token = randomBytes(24).toString('hex'), instance = randomBytes(8).toString('hex');
   const session = { transient: [], refreshing: false, building: false, lastError: null, lastRefresh: null, refreshInfo: {}, sweptKey: null, failedClosed: false, buildFailedAt: 0 };
   let boundPort = 0;
@@ -56,7 +74,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   const labels = st => { const taxonomy = taxCache || (taxCache = readTaxonomy(ctx)), maps = st.generation ? readMaps(ctx, st.generation.id) : null, index = sectionIndex(taxonomy); return (sourceId, ...keys) => categoryFor({ keys: keys.flatMap(k => [k, maps && maps.groupOf && maps.groupOf[k]]), source: st.S[sourceId], maps, taxonomy, index, categorise: !!st.S[sourceId] && featureStatus(st.S[sourceId], 'categorise', st.O).available }); };
   const logSafe = m => log(String(m).slice(0, 200));   // generic messages only: never publisher wording
 
-  // ---- permissions, re-checked on every request ----
+  // ---- permissions, re-checked whenever the inputs change (reconcile caches its result only while they are unchanged) ----
   function failClosed(why) {
     if (!session.failedClosed) { try { retireGenerations(ctx); } catch { /* nothing more to remove */ } session.failedClosed = true; logSafe(`failing closed: ${why}`); }
     session.transient = []; session.sweptKey = null;
@@ -76,7 +94,14 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     });
   }
   let cache = null;
-  const sig = () => { const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } }; return `${f(rel.config)}|${f(rel.user)}|${f(rel.current)}|${f(rel.store)}|${f(rel.itemPolicy)}|${f(FETCH_STATE_FILE)}|${isoDate(now())}`; };
+  // What decides whether the cached interface state is still current. The small control files (configuration, user choices, item policy, fetch state:
+  // where permissions, withdrawals, subscriptions, policies and suspensions live) are compared by CONTENT, so a change that keeps the same size and
+  // modification time still invalidates at once; the larger store and generation pointer by size and time.
+  const sig = () => {
+    const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } };
+    const h = n => { try { return createHash('sha256').update(readFileSync(pathIn(ctx, n))).digest('hex').slice(0, 16); } catch { return 'x'; } };
+    return `${h(rel.config)}|${h(rel.user)}|${f(rel.current)}|${f(rel.store)}|${h(rel.itemPolicy)}|${h(FETCH_STATE_FILE)}|${isoDate(now())}`;
+  };
   function reconcile() {
     const t = now(), asOf = isoDate(t), key = sig();
     if (cache && cache.key === key && cache.ok && !cache.dirty) return cache.st;
@@ -116,7 +141,52 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     })();
     return buildPromise;
   }
+  // Real session: Refresh runs the approved run entry once (the controlled trial). Its reading-only stories are adopted through the one-shot hand-over,
+  // and only the content-free part (statuses and counts) is kept for the status line.
+  async function doRealRefresh() {
+    if (closed) return { status: 'closed' };
+    if (session.refreshing) return { status: 'already-refreshing' };
+    session.refreshing = true; const pressedAt = now();
+    try {
+      const res = await runOnce(stop.signal);
+      if (!res) { session.lastError = 'No approved run is available. A real refresh needs a new, separately approved run.'; invalidate(); return { status: 'no-approved-run' }; }
+      ownRuns.add(res);
+      // Closed while the run was in flight: nothing is adopted, and the hand-over is discarded. (The approval was spent before the first request.)
+      if (closed) { try { res.takeTransient(); } catch { /* already empty */ } return { status: 'closed' }; }
+      const n = adoptOwnRun(res);
+      session.refreshInfo = Object.fromEntries(Object.entries(res.sources || {}).map(([id, v]) => [id, { status: v.status === 'ok' ? 'ok' : v.status === 'skipped' || v.status === 'unavailable' ? v.status : 'error', ...(v.reason || v.code ? { reason: String(v.reason || v.code).slice(0, 60) } : {}) }]));
+      const o = outcomeOf(res); session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: new Date(pressedAt).toISOString(), readableAfterMs: now() - pressedAt, ...o };   // readableAfterMs: from Refresh to the stories being on Reading now
+      if (o.ok > 0) session.lastRefresh = session.lastAttempt.at;   // the last SUCCESSFUL refresh: at least one source read
+      session.lastError = o.ok === 0 ? `No source could be read in this refresh: ${o.summary}.` : null;
+      invalidate();
+      if (o.ok > 0 || !liveGenerationId()) await scheduleBuild({ force: true });
+      return { status: res.superseded ? 'superseded' : o.kind, transient: n, ...o };
+    } catch (e) { session.lastAttempt = { at: new Date(now()).toISOString(), kind: 'failed', ok: 0, summary: `the approved run did not start or did not finish (${e.code || 'error'})` }; session.lastError = `The approved run did not start or did not finish (${e.code || 'error'}).`; logSafe(`approved run refused: ${e.code || 'error'}`); invalidate(); return { status: 'failed', error: session.lastError }; }
+    finally { session.refreshing = false; }
+  }
+  // An honest account of a run: how many sources were read, suspended, unavailable or failed. Content-free (counts and codes).
+  function outcomeOf(res) {
+    const v = Object.values(res.sources || {}), ok = v.filter(x => x.status === 'ok').length;
+    const why = x => String(x.reason || x.code || '');
+    const suspended = v.filter(x => x.status !== 'ok' && /suspended|manual-review/.test(why(x))).length;
+    const waiting = v.filter(x => x.status !== 'ok' && !/suspended|manual-review/.test(why(x)) && (x.status === 'skipped' || x.status === 'unavailable' || /interval|batch|retry-after|budget|robots|blocked/.test(why(x)))).length;
+    const failed = v.length - ok - suspended - waiting, parts = [];
+    if (ok) parts.push(`${ok} of ${v.length} read`); if (suspended) parts.push(`${suspended} suspended by the publisher's answer or held for review`);
+    if (waiting) parts.push(`${waiting} not available now (permission, robots.txt, back-off or interval)`); if (failed) parts.push(`${failed} failed`);
+    const kind = v.length && ok === v.length ? 'ok' : ok > 0 ? 'partial' : 'failed';
+    return { kind, ok, suspended, waiting, failed, total: v.length, summary: parts.join(', ') || 'no source in the run' };
+  }
+  // A run result is adopted only if THIS session produced it, for THIS home, after the session started: a result from another session or home, or a
+  // stale one, is refused. (The preview keeps the plain adoption its tests use.)
+  function adoptOwnRun(res) {
+    if (closed) throw Object.assign(new Error('session-closed'), { code: 'session-closed' });
+    if (!ownRuns.has(res)) throw Object.assign(new Error('result-not-from-this-session'), { code: 'result-not-from-this-session' });
+    if (res.homeId !== ctx.homeId) throw Object.assign(new Error('result-from-another-home'), { code: 'result-from-another-home' });
+    if (!(Date.parse(res.at) >= startedAt)) throw Object.assign(new Error('result-older-than-this-session'), { code: 'result-older-than-this-session' });
+    return adoptRun(session, res);
+  }
   async function doRefresh() {
+    if (real) return doRealRefresh();
     if (session.refreshing) return { status: 'already-refreshing' };
     session.refreshing = true;
     try {
@@ -201,7 +271,13 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     return Object.entries(names).map(([k, n]) => `<span class="meta-s ${cap[k].available ? 'c-grn' : 'c-ink3'}">${esc(n)}: ${cap[k].available ? 'yes' : esc(cap[k].missing.map(m => m.reason).join(', '))}</span>`).join(' · ');
   }
   const when = iso => iso ? esc(new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC') : 'never';
-  const statusLine = health => session.refreshing ? 'Refreshing now' : health.lastSuccessfulRefresh ? `Last successful refresh ${when(health.lastSuccessfulRefresh)}` : 'Not refreshed yet';
+  const statusLine = health => {
+    if (session.refreshing) return 'Refreshing now';
+    const ok = health.lastSuccessfulRefresh ? `Last successful refresh ${when(health.lastSuccessfulRefresh)}` : 'Not refreshed successfully yet';
+    const a = session.lastAttempt;   // real session: the last ATTEMPT, kept apart from the last success
+    if (!a || (a.kind === 'ok' && health.lastSuccessfulRefresh === a.at)) return ok;
+    return `${ok}. Last attempt ${when(a.at)}: ${a.kind === 'partial' ? 'partly successful' : a.kind === 'ok' ? 'successful' : 'not successful'} (${esc(a.summary)})`;
+  };
 
   // Deleting kept stories is destructive, so each Delete control only opens a confirmation. Nothing is sent until the confirm button inside it is used;
   // Cancel (or Escape) closes it and changes nothing. The region is hidden until opened, and the script in patches.mjs shows and hides it.
@@ -212,7 +288,9 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
     const status = `<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
     if (path === '/live/') {
       const catOf = labels(st);
-      const rows = session.transient.map(x => `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(x.source, x.id), esc(S[x.source].name), 'reading only', when(x.publishedAt))}</span><a class="hl hD" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${x.excerpt ? `<span class="body-s">${esc(x.excerpt)}</span>` : ''}</div><button type="button" class="toggle" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key: x.id }))}">Save link</button></li>`);
+      // The source's reviewed attribution (a condition of reading for publishers such as RUSI), shown with every story, next to it.
+      const attributionOf = src => (src && src.scope && Array.isArray(src.scope.attribution) && src.scope.attribution[0]) || null;
+      const rows = session.transient.map(x => `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(x.source, x.id), esc(S[x.source].name), 'reading only', when(x.publishedAt))}</span><a class="hl hD" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${x.excerpt ? `<span class="body-s">${esc(x.excerpt)}</span>` : ''}${attributionOf(S[x.source]) ? `<span class="meta-s" data-attribution>${esc(attributionOf(S[x.source]))}</span>` : ''}</div><button type="button" class="toggle" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key: x.id }))}">Save link</button></li>`);
       const waits = Object.entries(session.refreshInfo).filter(([, v]) => v.status === 'skipped' && v.nextAllowedAt).map(([id, v]) => `${esc((S[id] || {}).name || id)}: not before ${when(v.nextAllowedAt)}`);
       return shell(st, 'Reading now', `${status}<p class="body-s">These stories come from sources you may read here but not keep. They live in memory only and are gone when this program stops or the permission changes.</p>${rows.length ? `<ul class="stack gap16">${rows.join('')}</ul>` : `<p class="body-s">Nothing to read right now. Use Refresh to fetch the sources.${waits.length ? ` Each source has a minimum retrieval interval (${waits.join('; ')}).` : ''}</p>`}`);
     }
@@ -280,7 +358,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   async function api(req, res, path, body, st) {
     const { cfg, user, O, S } = st;
     switch (path) {
-      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale, lastSuccessfulRefresh: h.lastSuccessfulRefresh, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
+      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale, lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
       case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
       case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
       case '/api/preferences': return withLock(ctx, 'state', async () => {   // P4: a topic level, or a reset; nothing else is accepted
@@ -329,7 +407,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         const u = loadUser(ctx); if (!u.customFeeds.some(f => f.url === url)) u.customFeeds.push({ url, addedAt: new Date(now()).toISOString(), status: 'pending' });
         saveUser(ctx, u); invalidate(); return json(res, 200, { ok: true, status: 'pending-not-fetched' });
       });
-      case '/api/stop': json(res, 200, { ok: true }); setTimeout(() => (onStop ? onStop() : server.close()), 20); return;
+      case '/api/stop': json(res, 200, { ok: true }); setTimeout(() => (onStop ? onStop() : shutdown()), 20); return;
       default: return deny(res, 404, 'not-found');
     }
   }
@@ -370,7 +448,7 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
         if (deliberate) await withLock(ctx, 'state', async () => recordRead({ ...st, user: loadUser(ctx) }, it));
         // A fictional preview's publishers use reserved names (.example and similar) that can never resolve. Rather than send the browser to a
         // page that does not exist, say so here; the read has been recorded exactly as for a real destination.
-        if (isReservedHost(new URL(target).hostname)) {
+        if (!real && isReservedHost(new URL(target).hostname)) {
           const name = (st.S[it.source] || {}).name || 'the publisher', host = new URL(target).hostname;
           return send(res, 200, shell(st, 'Fictional destination', `<p class="body-s" role="status">This is a fictional preview. <strong>${esc(name)}</strong> is an invented publisher, so there is no article at <span class="code">${esc(host)}</span>. With a real source this link would open the publisher's own article.</p><p class="body-s">The open was recorded in your reading history, as it would be for a real story.</p><p class="row gap16"><a class="btnk" href="/history/">Reading history</a><a class="btnl" href="/saved/">Saved stories</a><a class="btnl" href="/">Front page</a></p>`));
         }
@@ -399,15 +477,18 @@ export async function startServer(ctx, { port = 0, transport, now = () => Date.n
   });
   await new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', ok); });
   boundPort = server.address().port;
-  if (autoStart) (async () => { await doRefresh(); })();
+  function shutdown() { return new Promise(r => { closed = true; stop.abort(); session.transient = []; server.closeAllConnections?.(); server.close(() => r()); }); }
+  // Opening a real session makes NO request: it loads the existing state and builds the pages if there are none. Only Refresh starts the approved run.
+  if (real) { if (!liveGenerationId()) (async () => { try { await scheduleBuild({ force: true }); } catch { /* reported on the page */ } })(); }
+  else if (autoStart) (async () => { await doRefresh(); })();
   return {
     port: boundPort, url: `http://127.0.0.1:${boundPort}`, token, instance, session,
     // Inert until P5C: nothing in the program calls it. It takes the stories a run handed over (transient-handoff.mjs) and keeps them in memory only.
     adoptTransient: (fetchedIds, items) => { const n = adoptTransient(session, fetchedIds, items); invalidate(); return n; },
-    // An approved run's result (P5C, not started): the one-shot hand-over, adopted once, re-decided per request, never written. Returns a count.
-    adoptRun: result => { const n = adoptRun(session, result); invalidate(); return n; },
+    // An approved run's result (P5C, not started): the one-shot hand-over, adopted once, re-decided whenever the state is recomputed, never written. Returns a count.
+    adoptRun: result => { const n = real ? adoptOwnRun(result) : adoptRun(session, result); invalidate(); return n; },
     refresh: doRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
     idle: async () => { while (session.refreshing || buildPromise) await (buildPromise || new Promise(r => setTimeout(r, 10))); },
-    close: () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()); }),
+    close: shutdown,   // closing stops a run in flight and ends every reading-only story
   };
 }
