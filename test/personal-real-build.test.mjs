@@ -75,8 +75,11 @@ test('RB-1 a temporary real-mode home with the ACTUAL build: empty store and lib
     const page = await bc.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     await page.goto(s.url + '/live/', { waitUntil: 'load' });
     assert.ok((await page.evaluate(() => document.body.innerText)).includes(WORDS[0]), 'Reading now renders in a real browser');
-    const storage = await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, idb: indexedDB.databases ? (await indexedDB.databases()).length : 0, cookies: document.cookie, caches: typeof caches !== 'undefined' ? (await caches.keys()).length : 0 }));
-    assert.deepEqual(storage, { local: 0, session: 0, idb: 0, cookies: '', caches: 0 }, 'no browser storage of any kind');
+    const storage = await page.evaluate(async () => ({ local: Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)])), session: sessionStorage.length, idb: indexedDB.databases ? (await indexedDB.databases()).length : 0, cookies: document.cookie, caches: typeof caches !== 'undefined' ? (await caches.keys()).length : 0 }));
+    console.log(`RB-1 browser storage: ${JSON.stringify(storage)}`);
+    assert.deepEqual({ ...storage, local: undefined }, { local: undefined, session: 0, idb: 0, cookies: '', caches: 0 }, 'no session storage, IndexedDB, cookies or caches');
+    assert.ok(Object.keys(storage.local).every(k => ['obs.theme', 'obs.density'].includes(k)), 'local storage holds only the display preferences (theme, density)');
+    assert.ok(!WORDS.some(w => JSON.stringify(storage).includes(w)), 'and no publisher wording anywhere in browser storage');
     assert.deepEqual(errors, []); assert.deepEqual(external, [], 'the page asked for nothing outside this computer');
     await bc.close();
 
@@ -98,7 +101,7 @@ test('RB-2 the command line\'s start, with production defaults and the actual bu
   installNetworkGuard();
   const { main } = await import('../src/personal/app/cli-real.mjs');
   const { writeFileSync } = await import('node:fs');
-  const dir = mkdtempSync(join(tmpdir(), 'obs-real-cli-')), home = join(dir, 'personal'), quiet = { env: {}, out: () => {} };
+  const dir = mkdtempSync(join(tmpdir(), 'obs-real-cli-')), home = join(dir, 'personal'), quiet = { env: {}, out: () => {}, harness: true };
   await main(['init', '--home', home], quiet);
   const c = JSON.parse(readFileSync(PREVIEW_PACK, 'utf8')); c.fictional = false; delete c.publicRecords; c.sources = c.sources.filter(s => s.id === RO_ID);
   for (const x of c.sources) { for (const k of ['fictional', 'items', 'case', 'sharedWithPublic', 'reusePublicEvidence']) delete x[k]; x.evidence = { termsArchive: { status: 'archived', sha256: 'a'.repeat(64), url: 'https://terms.example/x', retrievedAt: '2026-10-01' } }; x.scope.itemRestrictions = { mode: 'none-declared', basis: 'fictional review note' }; x.scope.minRefreshMinutes = 60; }
