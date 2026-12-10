@@ -30,3 +30,30 @@ jobs:
         run: node scripts/check-forbidden.mjs .
       - name: Workflow security lint (strict, pinned SHAs from config/pinned-actions.json)
         run: node scripts/check-workflows.mjs .github/workflows proposed-workflows
+
+  # The complete suite on Windows with Node 24, checked out as Git for Windows does by default (core.autocrlf=true, CRLF in the working
+  # tree), so line-ending and path problems surface here and not first on a person's computer. The runner can create symbolic links,
+  # so OBSERVABLE_REQUIRE_SYMLINK_TESTS=1 makes the symbolic-link assertions mandatory: a refusal fails, it is never a skip.
+  # Read-only: no secrets, no deploy, no schedule.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out with Windows line endings
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Confirm the checkout is the Windows one (text converted to CRLF, hash-pinned records left as committed)
+        shell: bash
+        run: |
+          git ls-files --eol package.json | grep -q 'w/crlf'
+          git ls-files --eol docs/grouping/baseline.json | grep -q 'w/lf'
+      - name: Unit and security tests (complete suite)
+        env:
+          OBSERVABLE_REQUIRE_SYMLINK_TESTS: '1'
+        run: npm test
