@@ -74,7 +74,7 @@ async function fiction(handler) {
 }
 const publisher = (over = {}) => (req, res) => {
   const host = String(req.headers.host).split('.')[0].replace(/^https?:\/\//, '');
-  if (req.url === '/robots.txt') { if (over.robots) return over.robots(req, res); res.writeHead(404); return res.end(); }
+  if (req.url === '/robots.txt') { if (over.robots) return over.robots(req, res, host); res.writeHead(404); return res.end(); }
   if (over.feed) return over.feed(req, res, host);
   res.writeHead(200, { ...XML, etag: '"v1"', 'last-modified': 'Sat, 05 Dec 2026 11:00:00 GMT' }); res.end(feedXml(host));
 };
@@ -276,7 +276,9 @@ test('P5A-13 a failure of any kind still starts the interval, so a failing sourc
 test('P5A-14 robots.txt is honoured: a disallow, a 401/403/429, a redirect, an error page or an unreachable file all stop the request', async () => {
   for (const [name, robots] of [['disallow', (q, s) => { s.writeHead(200, { 'content-type': 'text/plain' }); s.end('User-agent: *\nDisallow: /\n'); }], ['named', (q, s) => { s.writeHead(200); s.end('User-agent: ObservablePersonal\nDisallow: /feed.xml\n'); }], ['401', (q, s) => { s.writeHead(401); s.end(); }], ['403', (q, s) => { s.writeHead(403); s.end(); }], ['429', (q, s) => { s.writeHead(429); s.end(); }], ['redirect', (q, s) => { s.writeHead(301, { location: 'https://elsewhere.example/robots.txt' }); s.end(); }], ['500', (q, s) => { s.writeHead(500); s.end(); }]]) {
     const f = await fiction(publisher({ robots })), ctx = newCtx(), t = core(mkPlan(ctx), f), r = await t.get(A);
-    assert.equal(r.status, 'blocked', name); assert.equal(f.feedHits().length, 0, `${name}: the feed was not requested`); assert.ok(f.hits.every(h => h.host === 'sample-reading-only.example'), name);
+    if (['401', '403'].includes(name)) { assert.equal(r.status, 'error', name); assert.equal(r.code, 'suspended-by-publisher-answer', `${name}: since 10 December a refusing robots.txt also suspends the origin (P5A-98)`); }
+    else assert.equal(r.status, 'blocked', name);
+    assert.equal(f.feedHits().length, 0, `${name}: the feed was not requested`); assert.ok(f.hits.every(h => h.host === 'sample-reading-only.example'), name);
   }
   const f = await fiction(publisher({ robots: (q, s) => { s.writeHead(200); s.end('User-agent: *\nAllow: /feed.xml\nDisallow: /private/\n'); } })), ctx = newCtx(); assert.equal((await core(mkPlan(ctx), f).get(A)).status, 200);
   for (const code of [404, 410]) { const g = await fiction(publisher({ robots: (q, s) => { s.writeHead(code); s.end(); } })); assert.equal((await core(mkPlan(newCtx()), g).get(A)).status, 200, `${code} means none`); }
@@ -1226,4 +1228,41 @@ test('P5A-92 the session adopts runs only through the hand-over, and the server 
   const server = readFileSync(join(ROOT, 'src/personal/app/server.mjs'), 'utf8'), cli = readFileSync(join(ROOT, 'src/personal/app/cli.mjs'), 'utf8');
   assert.ok(!/runApprovedRefresh|real-run/.test(server + cli), 'the real entry stays inactive');
   assert.ok(/adoptRun: result =>/.test(server), 'the session method exists');
+});
+
+// ================= robots.txt refusals (review of 10 December 2026, 01:24) =================
+// A second reviewed source at the SAME origin (a sibling feed), as RUSI's two feeds share www.rusi.org.
+const addFeed = ctx => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); const ro = c.sources.find(x => x.id === 'sample-reading-only'); const two = JSON.parse(JSON.stringify(ro)); two.id = 'sample-reading-only-two'; two.name = 'Sample Reading Only (second feed)'; two.scope.feedUrls = ['https://sample-reading-only.example/other.xml']; c.sources.push(two); atomicWrite(ctx, rel.config, c); const u = readJson(ctx, rel.user, null); u.subscriptions['sample-reading-only-two'] = true; atomicWrite(ctx, rel.user, u); };
+const withOther = ctx => ({ sources: [...mkPlan(ctx).sources, { sourceId: 'sample-reading-only-two', feedUrl: 'https://sample-reading-only.example/other.xml', minIntervalMinutes: 30 }] });
+for (const status of [401, 403, 451]) test(`P5A-98 (${status}) a robots.txt answering ${status} sends no feed request, suspends the origin persistently, stops the other reviewed feeds there, and a later approved run does not contact the origin`, async () => {
+  const ctx = newCtx(); addFeed(ctx);
+  const s = await setup(publisher({ robots: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(status); return res.end(); } res.writeHead(404); res.end(); } }), { ctx, planOver: withOther(ctx) });
+  const res = await s.run();
+  assert.equal(s.f.feedHits().filter(h => h.host === 'sample-reading-only.example').length, 0, 'no feed request, for either reviewed feed at that origin');
+  assert.equal(s.f.hits.filter(h => h.host === 'sample-reading-only.example').length, 1, 'robots.txt was asked once, and nothing else at that origin');
+  assert.equal(res.sources['sample-reading-only'].status, 'error'); assert.equal(res.sources['sample-local-keeper'].status, 'ok', 'another origin carries on');
+  const st = readJson(ctx, FETCH_STATE_FILE, null); assert.equal(st.origins['https://sample-reading-only.example'].review.code, `suspended-robots-http-${status}`, 'the origin is suspended, and the record says robots.txt answered');
+  const hitsBefore = s.f.hits.filter(h => h.host === 'sample-reading-only.example').length;
+  const plan2 = mkPlan(ctx, { ...withOther(ctx), createdAt: '2026-12-05T13:00:00Z', expiresAt: '2026-12-06T13:00:00Z' }), nonce2 = recordApproval(ctx, plan2, { typedHash: planHash(plan2), now: NOW + 2 * 3600_000, validForMinutes: 60 });
+  await __executeWithTransportFactory(ctx, { plan: plan2, nonce: nonce2, now: RUN_AT + 2 * 3600_000 }, s.factory);
+  assert.equal(s.f.hits.filter(h => h.host === 'sample-reading-only.example').length, hitsBefore, 'a later run, with a fresh transport, does not contact the origin at all (robots.txt included)');
+  const srv = await boot(ctx); try { assert.match((await getFrom(srv.port, '/sources/')).text, new RegExp(`Suspended</b> since .*HTTP ${status}.*every reviewed feed at this address`)); } finally { await srv.close(); }
+});
+test('P5A-99 a missing robots.txt (404 or 410) keeps the reviewed robots policy: the feed is requested and nothing is suspended; a robots.txt 429 is back-off, not cessation', async () => {
+  for (const status of [404, 410]) {
+    const ctx = newCtx(), s = await setup(publisher({ robots: (req, res) => { res.writeHead(status); res.end(); } }), { ctx }); await s.run();
+    assert.ok(s.f.feedHits().some(h => h.host === 'sample-reading-only.example'), `${status}: the feed was requested`);
+    const st = readJson(ctx, FETCH_STATE_FILE, null); assert.ok(!(st.origins['https://sample-reading-only.example'] || {}).review && !(st.sources['sample-reading-only'] || {}).hold, `${status}: nothing suspended`);
+  }
+  const ctx = newCtx(), s = await setup(publisher({ robots: (req, res, host) => { if (host === 'sample-reading-only') { res.writeHead(429, { 'retry-after': '3600' }); return res.end(); } res.writeHead(404); res.end(); } }), { ctx }); await s.run();
+  const ob = readJson(ctx, FETCH_STATE_FILE, null).origins['https://sample-reading-only.example'];
+  assert.equal(s.f.feedHits().filter(h => h.host === 'sample-reading-only.example').length, 0); assert.ok(!ob.review, 'not a suspension'); assert.ok(ob.blockedUntil > RUN_AT, 'a back-off');
+});
+test('P5A-100 an explicit robots.txt disallow for the feed path prevents that request, while an allowed feed at the same origin is requested', async () => {
+  const ctx = newCtx(); addFeed(ctx);
+  const s = await setup(publisher({ robots: (req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('User-agent: *\nDisallow: /feed.xml\n'); } }), { ctx, planOver: withOther(ctx) });
+  await s.run();
+  const paths = s.f.feedHits().filter(h => h.host === 'sample-reading-only.example').map(h => h.path);
+  assert.ok(!paths.includes('/feed.xml'), 'the disallowed feed was not requested'); assert.ok(paths.includes('/other.xml'), 'the allowed feed at the same origin was');
+  const st = readJson(ctx, FETCH_STATE_FILE, null); assert.ok(!(st.origins['https://sample-reading-only.example'] || {}).review, 'a path disallow stops that request; it is not a suspension');
 });
