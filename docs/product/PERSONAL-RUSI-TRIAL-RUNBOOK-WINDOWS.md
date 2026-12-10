@@ -5,7 +5,7 @@ Prepared 10 December 2026. **Nothing in this runbook has been run on your comput
 The steps are in two parts:
 
 * **Part A (offline, steps 1 to 6):** preparation. It makes no request to any publisher. Step 2 uses the npm package registry, as every earlier acceptance did. Part A may be done once the pull requests it needs are merged (#47, #58, #59).
-* **Part B (P5C, steps 7 to 12): separately gated.** It needs your explicit P5C approval first. Step 7 is where you approve the exact plan, and step 9 is the only step that contacts RUSI: one `robots.txt` request and two feed requests, at most three in all.
+* **Part B (P5C, steps 7 to 12): separately gated.** It needs your explicit P5C approval first. Step 7 is where you approve the exact plan, and the Refresh in step 9 is the only automated collection from RUSI: one `robots.txt` request and two feed requests, at most three in all. Opening an original article afterwards (step 10) is an ordinary navigation you start yourself in your browser, and the browser may make further requests to the publisher's site for that page; those are not collection.
 
 Commands are for **Windows PowerShell**, run in your existing verification checkout (shown below as `C:\src\observable-news`; use your own path). Each block can be pasted as it is.
 
@@ -23,7 +23,7 @@ git pull --ff-only
 git log -1 --oneline
 ```
 
-The last line should show the merge commit you expect (the report names it). If `git pull --ff-only` refuses, stop: the checkout has local changes, and nothing should be mixed into a trial.
+The last line should show the merge commit you expect (the report names it). If `git pull --ff-only` fails, stop and run `git status` to see why. Do not assume the cause: it may be local changes, but it may also be a diverged branch, a different branch checked out, or a network problem. Nothing should be mixed into a trial, so continue only once the checkout is a clean copy of `main` at the expected commit.
 
 ### 2. Install or verify the dependencies
 
@@ -96,26 +96,27 @@ It prints `Observable Personal is running: http://127.0.0.1:4398/` and `No publi
 
 ### 9. Start the approved collection with Refresh
 
-Note the time, then press **Refresh** on the page. This is the only step that contacts RUSI. The approval is spent before the first request. A second Refresh says that no approved run is available (each further trial run needs a new plan and approval until standing approvals exist).
+Note the time, then press **Refresh** on the page. This is the only automated collection operation in the trial. The approval is spent before the first request. A second Refresh says that no approved run is available (each further trial run needs a new plan and approval until standing approvals exist).
 
 ### 10. Verify
 
 | Check | Where | Expected |
 |---|---|---|
 | Reading now | **Reading now** page | RUSI headlines in the feeds' order, each labelled reading only, with "Source: Royal United Services Institute (RUSI)"; no description, image or excerpt |
-| Original destinations | click a headline | the story opens on `www.rusi.org` (through Observable's link check) |
+| Original destinations | click a headline | the story opens on `www.rusi.org` (through Observable's link check); this is an ordinary navigation you start, and your browser may load further resources from the site, which is not collection |
 | Source status | **Sources** page and the status line | both RUSI sources read; if a source was refused, it shows "Suspended since ..." with the HTTP status; the status line distinguishes the last successful refresh from the last attempt |
 | Saved link | **Save** a RUSI story, then **Saved** | the saved entry is the link and your note, never the headline |
 | No retained wording | PowerShell, below | no file in the home holds a RUSI headline |
 
 ```powershell
 $personalHome = "$env:LOCALAPPDATA\Observable\personal"
-$headline = 'PASTE-A-WORD-OR-TWO-FROM-A-HEADLINE-YOU-SAW'
-Get-ChildItem $personalHome -Recurse -File | Where-Object { $_.FullName -notmatch '\\node_modules\\' } | Select-String -SimpleMatch $headline -List | Select-Object Path
+$sample = Read-Host 'Type a word or two from a headline you saw'
+Get-ChildItem $personalHome -Recurse -File | Where-Object { $_.FullName -notmatch '\\node_modules\\' } | Select-String -SimpleMatch $sample -List | Select-Object Path
+Remove-Variable sample
 npm run personal:real -- status
 ```
 
-The `Select-String` line should print nothing. (`status` prints the home's state without wording.) The run record in `state\runs\` holds counts, statuses and the plan hash only.
+`Read-Host` asks for the sample text when the line runs, so the publisher's wording is typed at the prompt and never becomes part of a command in PowerShell's history. The `Select-String` line should print nothing. This is a supplementary local check of the home's files, not proof that the wording is absent from every possible storage mechanism (for example the browser's own cache). (`status` prints the home's state without wording.) The run record in `state\runs\` holds counts, statuses and the plan hash only.
 
 ### 11. Measure refresh-to-readable on Windows
 
