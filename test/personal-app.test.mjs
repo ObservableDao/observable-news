@@ -527,7 +527,7 @@ test('P3-23 preview commands: a real Personal home is refused; stop never signal
     assert.match(cli(['stop', '--home', prev]).stdout, /Stopping/);
     await Promise.race([exited, sleep(15000).then(() => { throw new Error('the preview did not stop'); })]);
     assert.ok(!existsSync(join(prev, 'state', 'server.json')), 'the record is removed on shutdown');
-    assert.equal(cli(['clean', '--home', prev]).status, 0); assert.ok(!existsSync(prev));
+    const cleaned = cli(['clean', '--home', prev]); assert.equal(cleaned.status, 0, `clean after stop failed: ${cleaned.stderr}`); assert.ok(!existsSync(prev));
   } finally { child.kill(); }
 });
 
