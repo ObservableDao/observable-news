@@ -424,7 +424,10 @@ test('P5A-25 the production binding reaches the network only through https, only
     const r = await t.get(A);
     assert.equal(r.status, 'blocked', 'robots.txt could not be read, so the feed is not requested');
     assert.equal(calls.length, 1); const [u, o] = calls[0]; assert.equal(String(u.href || u), 'https://sample-reading-only.example/robots.txt'); assert.equal(o.headers['User-Agent'], UA);
-    assert.equal(o.agent, false, 'no connection reuse'); assert.ok(typeof o.lookup === 'function', 'the guarded lookup is installed');
+    // No connection reuse: a fresh agent for this one request (keep-alive off, one socket), issued by the guard's approved connector (11 December 2026).
+    assert.ok(o.agent instanceof https.Agent, 'a per-request agent'); assert.equal(o.agent.keepAlive, false, 'no connection reuse'); assert.equal(o.agent.maxSockets, 1);
+    assert.equal(o.rejectUnauthorized, true, 'certificate validation forced on'); assert.equal(o.servername, 'sample-reading-only.example', 'TLS server name set');
+    assert.ok(typeof o.lookup === 'function', 'the guarded lookup is installed');
     for (const x of ['https://elsewhere.example/feed.xml', 'http://sample-reading-only.example/feed.xml']) assert.equal((await t.get(x)).code, 'not-approved');
     assert.equal(calls.length, 1); assert.equal(httpCalls.length, 0, 'plain http is never used');
   } finally { https.request = orig.https; https.get = orig.get; http.request = orig.http; }

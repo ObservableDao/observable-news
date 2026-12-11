@@ -40,3 +40,56 @@ Reproduced on the reviewed head `b37a573` with the offline tests run against it:
 **Actual build.** `test/personal-real-build.test.mjs` (CI only) runs the real session on a temporary real-mode home with the ACTUAL Astro and Pagefind build and a real Chrome: RB-1 (empty store and library, no fictional or sample material presented as real, Personal identity, Reading now with attribution, refresh-to-readable recorded, no publisher wording in browser storage (local storage holds only the theme and density preferences the pages already keep; no session storage, IndexedDB, cookies or caches), no wording in any file including the decompressed Pagefind index, or in the logs, clean shutdown); RB-2 (the command line's `start` with production defaults: the actual build on opening, no request, the approval unspent; `stop` closes it).
 
 **Command line for the trial.** `npm run personal:real -- <init|configure|identify|plan|approve|start|status|stop>` (`src/personal/app/cli-real.mjs`): it works only on a real home, collects nothing itself, and reaches a publisher only through the real session's Refresh and the approved run entry. Tests CR-1 to CR-3. Runbook: `PERSONAL-RUSI-TRIAL-RUNBOOK-WINDOWS.md`.
+
+## Correction after the first trial attempt (11 December 2026)
+
+**What happened.** On Dream's Windows laptop at `67f3029` the first controlled RUSI trial was prepared and approved correctly (plan `4b6cc401…c5fa`). Refresh then failed at once for both sources: `robots.txt unreachable (network-disabled)`. The real command line installs the process-wide network guard (`installNetworkGuard()` in `cli-real.mjs`). That guard replaces `https.request` with a function that refuses, and refuses sockets to anything but loopback. The production transport (`createProductionTransport`) connected through the shared `guardedFetch`, which calls `https.request`, so the guard refused the authorised run along with everything else. The existing tests did not cover this boundary: RB-1 uses the offline transport seam, and RB-2 starts the actual command line but does not press Refresh.
+
+**Evidence that RUSI received nothing.** The guard's replacement throws synchronously, inside `https.request`, before a DNS lookup or a socket exists. The offline reproduction of the same run (RN-1, below, against `67f3029`) recorded the same reasons, with zero DNS lookups, zero connections and zero requests at the fictional publisher. The run record nevertheless says `"requests": 1`: the transport counted the robots.txt attempt before handing it to the connection. That field counts attempts, not requests sent. The approval was spent (correctly, before the first request), and the attempt started the per-source interval and the origin batch period. Those records are kept as they are.
+
+**The correction: an approved connector, not an exception to the guard.** The guard stays installed for the whole session and still refuses `fetch`, `https.request`/`get`, `http` to anything but loopback, and every socket to a non-loopback host. It now issues one capability, `issueApprovedConnector(urls)`. Only `createProductionTransport` calls it (a test pins this), with exactly the plan's feed addresses and their origins' `robots.txt`, and it is revoked when the run ends (`close()`, called by the run entry in a `finally`). A connector:
+
+* accepts a request only for one of those exact, normalised https addresses: default port, no credentials, no fragment, a public host;
+* connects through the guarded lookup (every DNS answer must be public, checked at connect time), on port 443 only, with a fresh per-request agent (no connection reuse) and TLS certificate and host-name validation forced on (`rejectUnauthorized: true`, server name set);
+* marks the sockets it creates. The guard lets a non-loopback socket connect only if it carries a live connector's mark for exactly that host, port and lookup. A socket anyone else makes, even to the approved host while the run is in progress, is refused;
+* refuses everything once revoked.
+
+All the transport's own safeguards still apply, in the same order, before anything reaches the connector:
+* exact endpoints;
+* permission, subscription, identifier and expiry rechecks immediately before every request;
+* robots.txt;
+* the request budget, the spacing between requests, the per-source interval and the origin batch period;
+* no redirects and no retries;
+* cancellation when the session closes.
+
+The connector is a second, independent check of the destination at the connection itself.
+
+*Why not the alternatives.* Removing the guard, or lifting it around Refresh, would let any code in the process reach any host during the run. An unrestricted "real mode" would do the same for the whole session. A separate collection process would also be sound, but it would need the approval, the home's state and the reading-only hand-over (which must never be written) to cross a process boundary. The connector keeps the reviewed run entry and hand-over exactly as they were, and narrows the exception to the plan's own addresses for the length of one run.
+
+*Security implications.* The connector is reachable by any code running in the same process: the guard is a safety net against accidental or misdirected requests, not a sandbox against hostile code that is already running. That was already true of the guard. Even through the connector, only the plan's exact addresses can be requested, only while that run is live. The connector does not widen what a plan can approve. The plan, the typed hash, single use, the home binding and the per-request checks decide that, unchanged.
+
+**Also corrected (found while testing this).** Node's own `net.connect`, `net.createConnection` and agents call `socket.connect` with one internal `[options, callback]` array. The guard read that form as "no host" and treated it as loopback, so `net.connect({ host: 'example.com', port: 443 })` was not refused (verified offline against `67f3029`). Nothing in Personal used it, so the trial was not affected. The guard now reads both forms (RN-4).
+
+**Run record.** The record keeps `requests` (attempts, as the budget counts them) and adds `wire: { attempted, answered, refusedLocally, noAnswer }`:
+* `answered`: the publisher sent an HTTP answer, which is evidence it received the request.
+* `refusedLocally`: refused inside this program before anything was sent.
+* `noAnswer`: handed to the network but no HTTP answer came, so whether the publisher saw it is unknown.
+
+Records written before this change have no `wire` field and do not distinguish these cases.
+
+**Regression tests** (`test/personal-real-network.test.mjs`, offline, on every platform):
+* **RN-1** drives the actual command line (`init`, `configure`, `identify`, `plan`, `approve`, `start`), presses Refresh through the session's API, and lets `runApprovedRefresh` and `createProductionTransport` run unmodified. Below the guard, a test-only interceptor (`test/wire-interceptor.mjs`) answers DNS for one fictional host with a public-looking address and turns its connections into loopback connections to a local TLS server. That server presents a certificate for the fictional host from a throwaway CA made at test time (`test/tls-test-cert.mjs`). RN-1 checks that:
+  * opening makes no request;
+  * Refresh makes exactly robots.txt and the two approved feed requests, once each, identified, over validated TLS, each through its own guarded connection;
+  * Reading now shows the stories;
+  * a second Refresh is refused (`no-approved-run`, `approval-already-used`);
+  * while the session runs, direct `https.request`, `https.get`, `fetch`, `http.request` and a socket to the approved host itself are still refused;
+  * the run record holds counts only.
+* **RN-2** covers the connector's limits and revocation.
+* **RN-3** pins that only the production transport obtains a connector, and that the preview command line and server reach none.
+* **RN-4** covers the socket forms.
+* **RN-5** covers the run-record accounting.
+
+All five fail against `67f3029` and pass with the correction. P5A-25's "no connection reuse" check now asserts the per-request agent (keep-alive off, one socket), forced certificate validation and the server name, instead of `agent: false`.
+
+**EASA.** The structure inspection command (`scripts/inspect-easa-structure-personal.mjs`) runs in its own process, uses `guardedFetch` directly and never installs the Personal guard, so it does not have this conflict. It is unchanged and was not run.
