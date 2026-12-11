@@ -17,27 +17,69 @@ Commands are for **Windows PowerShell**, run in your existing verification check
 
 ```powershell
 cd C:\src\observable-news
+git status --porcelain
+```
+
+`git status --porcelain` must print nothing. If it prints anything, stop: the checkout has local changes or untracked files, and nothing should be mixed into a trial. Then:
+
+```powershell
 git fetch origin
 git switch main
 git pull --ff-only
 git log -1 --oneline
 ```
 
-The last line should show the merge commit you expect (the report names it). If `git pull --ff-only` fails, stop and run `git status` to see why. Do not assume the cause: it may be local changes, but it may also be a diverged branch, a different branch checked out, or a network problem. Nothing should be mixed into a trial, so continue only once the checkout is a clean copy of `main` at the expected commit.
+The last line should show the merge commit you expect (the report names it). If `git pull --ff-only` fails, stop and run `git status` to see why. Do not assume the cause: it may be local changes, but it may also be a diverged branch, a different branch checked out, or a network problem. Continue only once the checkout is `main` at the expected commit.
 
-### 1a. Once: refresh the working tree so the protected records are checked out as committed
+### 1a. Once: restore the protected records to their committed bytes
 
-The repository's `.gitattributes` keeps hash-pinned records (benchmark results, verification and inspection records) byte for byte, while ordinary text may be checked out with Windows line endings. A checkout made before that file existed still holds converted copies, which `git pull` does not rewrite. With `git status` reporting a clean tree:
+The repository's `.gitattributes` marks the hash-pinned records (benchmark results, verification and inspection records) `-text`: they are checked out byte for byte, while ordinary text may be checked out with Windows line endings. A checkout made before that file existed still holds converted (CRLF) copies of those records, and `git pull` does not rewrite them. This step finds exactly those files, confirms each differs from the committed record only in its line endings, rewrites only them, and checks the result. It touches no other file. Do not use `git reset --hard` or `git rm --cached` for this.
+
+List the protected files whose line endings differ from the committed record:
 
 ```powershell
-git status
-git rm -r --cached -q .
-git reset --hard HEAD
-git status
-git ls-files --eol docs/grouping/baseline.json
+$stale = @(git ls-files --eol | Where-Object { $_ -match '^i/(\S+)\s+w/(\S+)\s+attr/-text' -and $Matches[1] -ne $Matches[2] } | ForEach-Object { $_.Split("`t")[-1] })
+$stale
 ```
 
-Both `git status` lines should report nothing to commit, and the last line should show `w/lf` and `attr/-text`. Do not run the middle two lines if the first `git status` shows any change: `git reset --hard` discards uncommitted changes.
+On a checkout made by Git for Windows before the update this lists seven files under `docs/grouping`, `docs/sources/inspection-records`, `docs/sources/verification-records` and `research/grouping/results`. If it lists nothing, go straight to the checks at the end of this step.
+
+`git status` may or may not list those same files as modified (whether Git notices depends on its cached timestamps). Anything else it lists is unrelated and means stop:
+
+```powershell
+@(git status --porcelain | Where-Object { $stale -notcontains $_.Substring(3) })
+```
+
+This must print nothing. Then confirm that each listed file is the committed record with converted line endings and nothing else (`--path=package.json` makes Git hash the file as ordinary text, undoing the conversion):
+
+```powershell
+foreach ($f in $stale) { if ((git hash-object --path=package.json -- $f) -ne (git ls-files -s -- $f).Split()[1]) { Write-Host "STOP: $f differs from the committed record" } }
+```
+
+This must print nothing. If it prints `STOP`, do not continue: the file holds something other than the committed record. Then rewrite only those files from the committed record:
+
+```powershell
+foreach ($f in $stale) { (Get-Item -LiteralPath $f).LastWriteTime = Get-Date }
+if ($stale.Count) { git checkout-index --force -u -- $stale }
+```
+
+The timestamp line is needed: `git checkout-index` skips a file whose size and time still match what Git recorded at checkout, even with `--force`, and that is exactly the state of an untouched older checkout. `-u` records the rewritten files in Git's index, so `git status` is clean afterwards.
+
+Check the result:
+
+```powershell
+git status --porcelain
+git ls-files --eol -- research/grouping/results/group-2.json docs/grouping/baseline.json docs/sources/inspection-records/verify-inspect-govuk-atom-2026-12-02.json docs/sources/verification-records/verify-2026-12-01-first-run.json
+$pinned = [ordered]@{
+  'research\grouping\results\group-2.json' = 'dabe1bab8270f962387de1b944b887ab6980b7a2c114b8b9aebdae108fd577a5'
+  'docs\grouping\baseline.json' = 'e5a79a35fe60e8d93723a9275509b803bee6d1e9ecfdf52deba62717b801b980'
+  'docs\sources\inspection-records\verify-inspect-govuk-atom-2026-12-02.json' = '1f317545f8184ae2e2387a2b5a03ecf83d5ad63fc21ce94728a68c5ef3f87605'
+  'docs\sources\verification-records\verify-2026-12-01-first-run.json' = 'ed0cbca389a4098d64a13d7c5a084d9e81a8e730efaf160e6dad7879be6af396'
+}
+foreach ($p in $pinned.Keys) { $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash; '{0}  {1}' -f $(if ($h -eq $pinned[$p]) { 'OK  ' } else { 'FAIL' }), $p }
+```
+
+`git status --porcelain` must print nothing; the four `ls-files` lines must each show `i/lf  w/lf  attr/-text`; and all four hash lines must start with `OK`. The pinned values are the ones the tests check (R1, G3, R-I1, R-V1). If any line says `FAIL`, stop.
 
 ### 2. Check Node and run the offline tests
 
