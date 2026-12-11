@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { createProductContext, initPersonalHome, personalHomeOf, ContextRefused, REPO_ROOT } from '../src/product/context.mjs';
 import { canonicalPath, isInside, hasLinkOnPath, PathRefused } from '../src/product/paths.mjs';
 import { admitPublicInput, InputRefused } from '../src/product/intake.mjs';
+import { symlinkSkip } from './symlink-support.mjs';
 
 const WIN = process.platform === 'win32';
 const opts = { skip: WIN ? false : 'Windows filesystem only (runs in the isolation-windows workflow)' };
@@ -37,8 +38,13 @@ test('W1 junctions and symbolic links are real reparse points: refused as a home
   refuses(() => ctx.resolveWrite(join(ctx.home, 'out', 'site', 'x.json')), ContextRefused, 'write-inside-repository');
   const elsewhere = scratch(); symlinkSync(elsewhere, join(ctx.home, 'ext'), 'junction');
   refuses(() => ctx.resolveWrite(join(ctx.home, 'ext', 'x.json')), ContextRefused);
-  let fileLink = true; try { symlinkSync(join(elsewhere, 'target.json'), join(dir, 'filelink.json'), 'file'); } catch (e) { if (e.code === 'EPERM') fileLink = false; else throw e; }
-  if (fileLink) assert.equal(hasLinkOnPath(join(dir, 'filelink.json')), true);
+  // (a file symbolic link: W1s, which needs the privilege to make one; it is never silently passed)
+});
+
+test('W1s a file symbolic link is a real reparse point too', { skip: WIN ? symlinkSkip() : opts.skip }, () => {
+  const dir = scratch(), elsewhere = scratch(); writeFileSync(join(elsewhere, 'target.json'), '{}');
+  symlinkSync(join(elsewhere, 'target.json'), join(dir, 'filelink.json'), 'file');
+  assert.equal(hasLinkOnPath(join(dir, 'filelink.json')), true);
 });
 
 test('W2 paths are case-insensitive on Windows: a different spelling of the repository or the home is the same place', opts, () => {

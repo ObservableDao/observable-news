@@ -14,6 +14,7 @@ import { createFetcher } from '../src/ingest/fetcher.mjs';
 import { validateRegister } from '../src/sources/register.mjs';
 import { isEntryPoint } from '../src/util/entrypoint.mjs';
 import { main } from '../scripts/verify-feeds.mjs';
+import { symlinkSkip } from './symlink-support.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // The first verification plan (23 requests, hash 3b798a60…) was approved and run against the register as it stood on 1 December 2026.
@@ -430,11 +431,12 @@ test('V21 output goes only to a dedicated, symlink-free directory that cannot be
   refused(resolve(repo, '..'), /contains the repository/);
   refused(join(repo, 'verification-runs', 'a', 'b'), /inside the repository|does not exist/);
   assert.throws(() => prepareOutputDir('', { repoRoot: repo }), OutputRefused);
-  // symlinks: the directory itself, and a link anywhere on the path
-  symlinkSync(join(repo, 'config'), join(outside, 'link-to-config'));
+  // directory links: the directory itself, and a link anywhere on the path. Junctions need no privilege on Windows (elsewhere the
+  // type is ignored and a symbolic link is made), so these run everywhere; directory symbolic links proper are V21s.
+  symlinkSync(join(repo, 'config'), join(outside, 'link-to-config'), 'junction');
   refused(join(outside, 'link-to-config'), /symbolic link/);
   refused(join(outside, 'link-to-config', 'x'), /symbolic link|passes through/);
-  mkdirSync(join(repo, 'verification-runs')); symlinkSync(join(repo, 'src'), join(repo, 'verification-runs', 'sneaky'));
+  mkdirSync(join(repo, 'verification-runs')); symlinkSync(join(repo, 'src'), join(repo, 'verification-runs', 'sneaky'), 'junction');
   refused(join(repo, 'verification-runs', 'sneaky'), /symbolic link/);
   // a directory holding other files is not dedicated
   writeFileSync(join(outside, 'notes.txt'), 'x');
@@ -447,17 +449,33 @@ test('V21 output goes only to a dedicated, symlink-free directory that cannot be
   assert.deepEqual(readdirSync(join(repo, 'config')), [], 'config/ was never touched');
 });
 
+test('V21s a directory symbolic link, as the output directory or on its path, is refused', { skip: symlinkSkip() }, () => {
+  const repo = tmp(); for (const d of ['config', 'src', 'scripts', '.git', 'docs']) mkdirSync(join(repo, d));
+  const outside = tmp();
+  const refused = (p, re) => assert.throws(() => prepareOutputDir(p, { repoRoot: repo }), e => e instanceof OutputRefused && re.test(e.message), p);
+  symlinkSync(join(repo, 'config'), join(outside, 'link-to-config'), 'dir');
+  refused(join(outside, 'link-to-config'), /symbolic link/);
+  refused(join(outside, 'link-to-config', 'x'), /symbolic link|passes through/);
+  mkdirSync(join(repo, 'verification-runs')); symlinkSync(join(repo, 'src'), join(repo, 'verification-runs', 'sneaky'), 'dir');
+  refused(join(repo, 'verification-runs', 'sneaky'), /symbolic link/);
+  assert.deepEqual(readdirSync(join(repo, 'config')), [], 'config/ was never touched');
+});
+
 test('V21b the result file is created exclusively: never overwritten, never written through a symbolic link', () => {
   const d = tmp(); const victim = join(d, 'victim.txt'); writeFileSync(victim, 'keep');
   const f = claimResultFile(d, 'run-abc-123'); f.write('{"a":1}\n');
   assert.equal(readFileSync(f.path, 'utf8'), '{"a":1}\n');
   assert.throws(() => claimResultFile(d, 'run-abc-123'), /already been used/);
-  const d2 = tmp(); const v2 = join(d2, 'victim.txt'); writeFileSync(v2, 'keep'); symlinkSync(v2, join(d2, 'verify-run-link-1.json'));
-  assert.throws(() => claimResultFile(d2, 'run-link-1'), OutputRefused);
-  assert.equal(readFileSync(v2, 'utf8'), 'keep', 'a planted symbolic link was not followed');
+  // (a planted file symbolic link in place of the result file: V21bs, which needs the privilege to make one on Windows)
   assert.throws(() => claimResultFile(d, '../escape'), OutputRefused);
   assert.throws(() => claimResultFile(d, 'x'), OutputRefused);
   assert.equal(readFileSync(victim, 'utf8'), 'keep');
+});
+
+test('V21bs the result file is never written through a planted file symbolic link', { skip: symlinkSkip() }, () => {
+  const d2 = tmp(); const v2 = join(d2, 'victim.txt'); writeFileSync(v2, 'keep'); symlinkSync(v2, join(d2, 'verify-run-link-1.json'), 'file');
+  assert.throws(() => claimResultFile(d2, 'run-link-1'), OutputRefused);
+  assert.equal(readFileSync(v2, 'utf8'), 'keep', 'a planted symbolic link was not followed');
 });
 
 // ---- shape of the tool ----

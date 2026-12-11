@@ -13,6 +13,7 @@ import { refresh } from '../src/personal/app/refresh.mjs';
 import { currentGeneration, listGenerations, buildGeneration, retireGenerations } from '../src/personal/app/build.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
 import { installNetworkGuard, NetworkRefused } from '../src/personal/app/guard.mjs';
+import { symlinkSkip } from './symlink-support.mjs';
 
 installNetworkGuard();
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -142,10 +143,22 @@ test('P3-5 only the live generation is served; traversal, dotfiles and encoded e
     // Windows-unsafe forms, unsupported file types, and a link inside the generation that points out of it
     for (const p of ['/index.html:stream', '/CON', '/aux.html', '/trailing./x', '/PROGRA~1/x', '/tool.exe', '/a%20/index.html']) { const r = await req(s, { path: p }); assert.ok([400, 404].includes(r.status), `${p} -> ${r.status}`); assert.doesNotMatch(r.text, /\bno\b$/); }
     const gdir = join(ctx.home, rel.generations, currentGeneration(ctx).id);
-    try { symlinkSync(join(ctx.home, 'state'), join(gdir, 'linked'), 'dir'); symlinkSync(join(ctx.home, rel.store), join(gdir, 'stolen.json'), 'file'); } catch { /* links unavailable here */ }
-    if (existsSync(join(gdir, 'stolen.json'))) for (const p of ['/stolen.json', '/linked/store.json', '/linked/']) { const r = await req(s, { path: p }); assert.equal(r.status, 400, p); assert.doesNotMatch(r.text, /"items"/); }
+    // a directory link out of the generation: a junction, which needs no privilege on Windows, so it is tested everywhere (P3-5s has
+    // the symbolic links proper; a link that cannot be made is never silently passed)
+    symlinkSync(join(ctx.home, 'state'), join(gdir, 'linked'), 'junction');
+    for (const p of ['/linked/store.json', '/linked/']) { const r = await req(s, { path: p }); assert.equal(r.status, 400, p); assert.doesNotMatch(r.text, /"items"/); }
     // a pointer naming anything but a real generation directory is refused, never joined onto a path
     for (const bad of ['../state', '..\\state', '/etc', 'abc', '']) { atomicWrite(ctx, rel.current, { id: bad, caps: 'x', validUntil: '2999-01-01' }); const r = await req(s, { path: '/' }); assert.notEqual(r.status, 200, `pointer ${bad}`); assert.doesNotMatch(r.text, /"items"|Home/); }
+  } finally { await s.close(); }
+});
+
+test('P3-5s a symbolic link inside the generation that points out of it, to a directory or to the store, is refused', { skip: symlinkSkip() }, async () => {
+  const { ctx, s } = await boot();
+  try {
+    await s.refresh(); await s.idle();
+    const gdir = join(ctx.home, rel.generations, currentGeneration(ctx).id);
+    symlinkSync(join(ctx.home, 'state'), join(gdir, 'linked'), 'dir'); symlinkSync(join(ctx.home, rel.store), join(gdir, 'stolen.json'), 'file');
+    for (const p of ['/stolen.json', '/linked/store.json', '/linked/']) { const r = await req(s, { path: p }); assert.equal(r.status, 400, p); assert.doesNotMatch(r.text, /"items"/); }
   } finally { await s.close(); }
 });
 
