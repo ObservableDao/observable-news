@@ -13,6 +13,7 @@ import { validateSnapshot } from '../src/site/validate.mjs';
 import { fixtureSnapshot } from '../scripts/build-site-data.mjs';
 import * as P from '../src/ingest/item-policy.mjs';
 import * as W from '../fixtures/site/world.mjs';
+import { fileURLToPath } from 'node:url';
 
 const NOW = Date.parse('2026-11-25T14:36:00Z');
 const REAL = JSON.parse(readFileSync(new URL('../config/sources.json', import.meta.url), 'utf8'));
@@ -349,9 +350,9 @@ test('A4-20 the built-site check refuses text of an excluded item anywhere in th
   mkdirSync(join(dir, 'pagefind'));
   writeFileSync(join(dir, 'index.html'), `<!doctype html><title>x</title><p>${W.ITEM_CANARY} leaked</p>`);
   writeFileSync(join(dir, '_headers'), "/*\n  Content-Security-Policy: default-src 'self'\n");
-  const res = spawnSync(process.execPath, [new URL('../site/scripts/check-dist.mjs', import.meta.url).pathname, dir], { encoding: 'utf8' });
+  const res = spawnSync(process.execPath, [fileURLToPath(new URL('../site/scripts/check-dist.mjs', import.meta.url)), dir], { encoding: 'utf8' });
   assert.notEqual(res.status, 0);
   assert.match(res.stderr, /item-policy canary found in \/index\.html/);
   const clean = mkdtempSync(join(tmpdir(), 'dist-')); writeFileSync(join(clean, 'index.html'), '<!doctype html><title>x</title><p>fine</p>'); writeFileSync(join(clean, '_headers'), "/*\n  Content-Security-Policy: default-src 'self'\n");
-  assert.ok(!/item-policy canary/.test(spawnSync(process.execPath, [new URL('../site/scripts/check-dist.mjs', import.meta.url).pathname, clean], { encoding: 'utf8' }).stderr));
+  assert.ok(!/item-policy canary/.test(spawnSync(process.execPath, [fileURLToPath(new URL('../site/scripts/check-dist.mjs', import.meta.url)), clean], { encoding: 'utf8' }).stderr));
 });

@@ -12,6 +12,7 @@ import { coverageLabel, COMPARE_LABEL, findRetiredPhrases, stripPublisherText, g
 import { ownerRows, describeAttribution } from '../src/site/attribution.mjs';
 import { collect, emptyState } from '../src/ingest/collect.mjs';
 import * as W from '../fixtures/site/world.mjs';
+import { fileURLToPath } from 'node:url';
 
 const snap = await fixtureSnapshot();
 const reg = new Map(W.register.sources.map(s => [s.id, s]));
@@ -151,7 +152,7 @@ test('B11 the marker scanner fails closed on malformed markup and handles void e
 // ---------- source-level checks of the Astro pages (they cannot be built here; the site workflow builds them) ----------
 
 const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
-const pages = walk(new URL('../site/src', import.meta.url).pathname).filter(f => f.endsWith('.astro') || f.endsWith('.ts'));
+const pages = walk(fileURLToPath(new URL('../site/src', import.meta.url))).filter(f => f.endsWith('.astro') || f.endsWith('.ts'));
 const read = f => readFileSync(f, 'utf8');
 
 test('B12 no component still calls the retired count helper or prints retired copy', () => {

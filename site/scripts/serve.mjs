@@ -4,6 +4,7 @@
 import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, resolve, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.xml': 'application/atom+xml; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain', '.wasm': 'application/wasm', '.pf_meta': 'application/octet-stream', '.pf_fragment': 'application/octet-stream', '.pf_index': 'application/octet-stream', '.pf_filter': 'application/octet-stream' };
 
@@ -42,7 +43,7 @@ export function serve(dir = 'dist', port = 4321) {
   return new Promise(r => server.listen(port, '127.0.0.1', () => r(server)));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const [dir = 'dist', port = '4321'] = process.argv.slice(2);
   await serve(dir, +port);
   console.log(`Observable preview: http://127.0.0.1:${port}/  (Ctrl+C to stop)`);

@@ -25,6 +25,7 @@ import { buildPublicSnapshot } from '../src/product/public-build.mjs';
 import { sealSnapshot, snapshotBoundaryProblems, assertSnapshotBoundary, SEALS } from '../site/src/lib/boundary.mjs';
 import { prepareBuildWorkspace, trackedSiteFiles } from '../src/product/workspace.mjs';
 import { makeKey, signedBundle, validContent, NOW as BNOW } from './helpers.mjs';
+import { symlinkSkip } from './symlink-support.mjs';
 
 const NOW = Date.parse('2026-11-25T14:36:00Z');
 const CANARY = `OBS-CANARY-${'PERSONAL'}-${randomBytes(8).toString('hex')}`;   // built in pieces so no tracked file contains it
@@ -216,12 +217,9 @@ test('P1-11 FORGED PROVENANCE: a Personal item relabelled "public" that names a 
 
 test('P1-12 a link or junction cannot redirect an allow-listed input, or a directory above it; an object must derive from its file', () => {
   const { dir, ctx } = fakeRepo([{ path: 'fixtures/state.json', route: 'fixture', kind: 'fixture-state' }, { path: 'fixtures/sub/inner.json', route: 'fixture', kind: 'fixture-state' }], { 'fixtures/state.json': '{"version":1}' });
-  const outside = join(scratch(), 'personal-state.json'); writeFileSync(outside, '{"version":1}');
   const at = f => ({ route: 'fixture', kind: 'fixture-state', path: join(dir, f) });
   assert.equal(admitPublicInput(ctx, at('fixtures/state.json')).ok, true);
-  // The listed file replaced by a link to a file elsewhere.
-  rmSync(join(dir, 'fixtures/state.json')); symlinkSync(outside, join(dir, 'fixtures/state.json'));
-  throwsCode(() => admitPublicInput(ctx, at('fixtures/state.json')), InputRefused, 'input-redirected-by-a-link');
+  // (The listed file replaced by a symbolic link to a file elsewhere: P1-12s, which needs the privilege to make one on Windows.)
   // A directory above the listed file replaced by a junction to a directory elsewhere.
   const otherDir = scratch(); writeFileSync(join(otherDir, 'inner.json'), '{"version":1}');
   symlinkSync(otherDir, join(dir, 'fixtures/sub'), 'junction');
@@ -233,6 +231,15 @@ test('P1-12 a link or junction cannot redirect an allow-listed input, or a direc
   throwsCode(() => admitPublicInput(pub(), { route: 'config', kind: 'register', path: real, artefact: { ...parsed, product: 'personal', homeId: 'h' } }), InputRefused, 'object-not-from-input');
   assert.equal(isTrustedRegister(loadPublicJson(pub(), { path: real, kind: 'register' })), true);
   assert.equal(isTrustedRegister(parsed), false, 'an object that merely equals the register is not trusted; only the loaded one is');
+});
+
+test('P1-12s a symbolic link in place of an allow-listed input file is refused', { skip: symlinkSkip() }, () => {
+  const { dir, ctx } = fakeRepo([{ path: 'fixtures/state.json', route: 'fixture', kind: 'fixture-state' }], { 'fixtures/state.json': '{"version":1}' });
+  const outside = join(scratch(), 'personal-state.json'); writeFileSync(outside, '{"version":1}');
+  const at = f => ({ route: 'fixture', kind: 'fixture-state', path: join(dir, f) });
+  assert.equal(admitPublicInput(ctx, at('fixtures/state.json')).ok, true);
+  rmSync(join(dir, 'fixtures/state.json')); symlinkSync(outside, join(dir, 'fixtures/state.json'));
+  throwsCode(() => admitPublicInput(ctx, at('fixtures/state.json')), InputRefused, 'input-redirected-by-a-link');
 });
 
 test('P1-13 DESK BUNDLE: only a result that acceptBundle produced, for these exact bytes, admits; a plain {ok:true} or a mismatched payload does not', () => {
@@ -426,15 +433,22 @@ test('P1-21 a home starts empty: unrelated non-empty directories are not adopted
     malformed: mk('m1', f => writeFileSync(f, '{not json')),
     'wrong product': mk('m2', f => writeFileSync(f, JSON.stringify({ product: 'public', homeId: 'a'.repeat(24) }))),
     'bad home id': mk('m3', f => writeFileSync(f, JSON.stringify({ product: 'personal', homeId: '../x' }))),
-    'linked marker': mk('m4', (f, h) => { const real = join(dir, 'elsewhere.json'); writeFileSync(real, marker); symlinkSync(real, f); }),
     'hard-linked marker': mk('m5', (f, h) => { const real = join(dir, 'other-marker.json'); writeFileSync(real, marker); linkSync(real, f); }),
   };
   for (const [name, h] of Object.entries(cases)) throwsCode(() => createProductContext({ product: 'personal', home: h }), ContextRefused, 'home-not-initialised');
-  assert.equal(personalHomeOf(cases['linked marker']), null, 'a linked marker does not even make a home as far as Public tools go');
+  // (A marker that is a symbolic link: P1-21s, which needs the privilege to make one on Windows.)
   // A file in the home with other hard links is not written through.
   const ctx = personal(newHome());
   const target = join(ctx.home, 'state.json'), alias = join(ctx.home, 'alias.json');
   writeFileSync(target, '{}'); linkSync(target, alias);
   throwsCode(() => ctx.resolveWrite(target), ContextRefused, 'hard-linked-file');
   assert.doesNotThrow(() => ctx.resolveWrite(join(ctx.home, 'fresh.json')));
+});
+
+test('P1-21s a marker that is a symbolic link is not a marker', { skip: symlinkSkip() }, () => {
+  const dir = scratch(), h = join(dir, 'm4'); mkdirSync(h);
+  const real = join(dir, 'elsewhere.json'); writeFileSync(real, JSON.stringify({ product: 'personal', homeId: 'a'.repeat(24), harness: true }));
+  symlinkSync(real, join(h, HOME_MARKER));
+  throwsCode(() => createProductContext({ product: 'personal', home: h }), ContextRefused, 'home-not-initialised');
+  assert.equal(personalHomeOf(h), null, 'a linked marker does not even make a home as far as Public tools go');
 });

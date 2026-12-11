@@ -29,7 +29,7 @@ for (const dir of dirs) {
     if (/\bpull_request\b/.test(onBlock) && /secrets\./.test(text)) problems.push(`${path}: pull-request workflow references secrets`);
     // YAML trap: an unquoted plain value containing ": " is invalid and GitHub
     // rejects the whole file without running any job.
-    text.split('\n').forEach((line, i) => {
+    text.split(/\r?\n/).forEach((line, i) => {
       const m = /^\s*(?:-\s+)?[A-Za-z_][\w-]*:\s+(.*)$/.exec(line);
       if (!m) return;
       const v = m[1].replace(/\s+#.*$/, '');

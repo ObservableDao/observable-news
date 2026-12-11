@@ -4,13 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as collectModule from '../src/ingest/collect.mjs';
 import { collect, emptyState } from '../src/ingest/collect.mjs';
 import { validateRegister } from '../src/sources/register.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const rel = f => relative(root, f).split(sep).join('/');   // a repository path as a logical identifier, with / on every platform
 const PRODUCTION = ['src', 'scripts', 'site/src', 'site/public', 'config', 'bench', '.github', 'proposed-workflows'];
 const walk = dir => {
   if (!existsSync(dir)) return [];
@@ -25,7 +26,7 @@ test('P1 nothing in production code, scripts, site or workflows refers to resear
   assert.ok(files.length > 50, 'the scan covers the production tree');
   const mentions = [];
   for (const f of [...files, join(root, 'package.json')]) {
-    readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (/research\/|research'|research"/.test(line)) mentions.push(`${relative(root, f)}:${i + 1}: ${line.trim()}`); });
+    readFileSync(f, 'utf8').split(/\r?\n/).forEach((line, i) => { if (/research\/|research'|research"/.test(line)) mentions.push(`${rel(f)}:${i + 1}: ${line.trim()}`); });
   }
   // Only a test command may name research/: running its tests is not importing it.
   const stray = mentions.filter(m => !/node --test .*research\/grouping\/test\/\*\.test\.mjs/.test(m));
@@ -35,7 +36,7 @@ test('P1 nothing in production code, scripts, site or workflows refers to resear
 
 test('P2 production has no trace of the experimental grouper, its vocabulary or its proposed fields', () => {
   const banned = /group2|group-2|Grouper2|group-lexicon|summary-scope|GROUP_RULES|textScope|groupSummary|groupRules|OBS_GROUPING/;
-  const hits = files.filter(f => banned.test(readFileSync(f, 'utf8'))).map(f => relative(root, f));
+  const hits = files.filter(f => banned.test(readFileSync(f, 'utf8'))).map(rel);
   assert.deepEqual(hits, []);
 });
 
@@ -69,6 +70,6 @@ test('P4 collect() cannot be pointed at another grouper: no option, argument or 
 });
 
 test('P5 research depends on production, never the reverse: research files are all under research/grouping', () => {
-  const research = walk(join(root, 'research')).map(f => relative(root, f));
+  const research = walk(join(root, 'research')).map(rel);
   assert.ok(research.length > 0 && research.every(f => f.startsWith('research/grouping/')), research.join(', '));
 });
