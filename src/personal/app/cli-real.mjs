@@ -12,8 +12,18 @@
 //                                                (default 24, at most 168), check it, save it, and print it with its hash. Nothing is approved.
 //   approve    --hash HASH [--minutes N]        record the approval after the person has typed the hash shown by `plan` (default 60 min, at most 1440)
 //   start      [--port N]                       start the real session: no request is made until Refresh is pressed in the page
-//   status                                     configuration, identifier, plan and approval state, suspensions, last refresh (content-free)
+//   status                                     configuration, identifier, plan and approval state, suspensions, last refresh, standing approvals
+//                                                (content-free; writes nothing)
 //   stop                                       ask the running session to close (it stops any run in flight)
+//
+// Standing per-source approvals (PR 1: recorded offline only; Refresh does not use them yet). See docs/product/PERSONAL-STANDING-APPROVALS.md.
+//   eligibility [--source ID]                  READ-ONLY: for each configured source, whether a successful single-use trial of its exact feed address is
+//                                                verified by the trial's own files, and whether eligibility is recorded. Writes nothing.
+//   eligibility --record --source ID           record that verified trial evidence in state/trial-eligibility.json (content-free; never changes the trial files)
+//   grant --source ID                          show the exact scope a standing approval would bind, then record it if the person types the source id
+//   renew --source ID                          the same, for a source that already has a standing approval (re-confirmation; never resets the terms age)
+//   withdraw --source ID                       withdraw the source's standing approval
+//   approvals                                  list the standing approvals, after lowering any ceiling a narrowing requires (never widens anything)
 import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { homedir } from 'node:os';
@@ -29,13 +39,24 @@ import { validatePlan, planHash, describePlan, recordApproval, checkApproval, AP
 import { checkProjectPolicy } from './project-policy.mjs';
 import { holdsFor } from './fetch-state.mjs';
 import { startRealSession } from './real-session.mjs';
+import { prepareGrant, confirmGrant, withdrawStanding, listStanding, evaluateStanding, readLedger, approvalStatus, currentScopes } from './standing-ledger.mjs';
+import { scopeCode } from './standing-scope.mjs';
+import { findTrialEvidence, verifyEligibility, recordEligibility, readEligibility, keepPlanCopy } from './trial-eligibility.mjs';
 
 export const PLAN_FILE = 'state/trial-plan.json';   // the prepared plan and, once approved, its nonce (the approval itself is in the approval ledger)
 const programVersion = () => JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
 
 // `harness` exists for the offline tests only (not a command-line option): it marks a temporary test home, which the program refuses to create outside the
 // system's temporary folder and which is the only kind of home allowed in CI.
-export async function main(argv, { env = process.env, out = s => console.log(s), now = () => Date.now(), onSession = null, harness = false } = {}) {
+// `ask` (tests only) answers a confirmation prompt; the command line reads the answer from the terminal.
+async function askTerminal(question) {
+  const { createInterface } = await import('node:readline/promises');
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try { return await rl.question(question); } finally { rl.close(); }
+}
+const isoDay = ms => new Date(ms).toISOString().slice(0, 10);
+
+export async function main(argv, { env = process.env, out = s => console.log(s), now = () => Date.now(), onSession = null, harness = false, ask = askTerminal } = {}) {
   installNetworkGuard();
   const cmd = argv[0] || 'help', flag = n => { const i = argv.indexOf('--' + n); return i > 0 ? argv[i + 1] : null; }, has = n => argv.includes('--' + n);
   const base = env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Observable') : join(homedir(), '.observable');
@@ -63,6 +84,9 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const c = { ...JSON.parse(JSON.stringify(cfg)), homeId: ctx.homeId, fictional: false };
       validatePersonalConfig(c, { today: new Date(now()).toISOString().slice(0, 10) });
       for (const s of c.sources) if (!identificationOf(s)) throw new Error(`${s.id}: its identification requirement is unresolved; a source must have a reviewed requirement before it is configured for real use.`);
+      // Standing approvals see every configuration change before it is written: first the current record (a lapse by date since the last look), then
+      // the new one. A narrowing lowers the ceiling; a widening or restoration moves the approval to needs review. No ledger: nothing is done.
+      await evaluateStanding(ctx, { now: now() }); await evaluateStanding(ctx, { now: now(), cfg: c });
       atomicWrite(ctx, rel.config, c);
       const u = readJson(ctx, rel.user, defaultUser()); u.subscriptions = Object.fromEntries(c.sources.map(s => [s.id, true])); atomicWrite(ctx, rel.user, u);
       out(`Configuration recorded for this home (${c.sources.length} source(s), subscribed): ${c.sources.map(s => s.id).join(', ')}.\nNothing has been requested.`);
@@ -75,6 +99,7 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const st = identifierStatus(rec); if (!st.active) throw new Error(`The identifier record is not valid: ${st.reason}`);
       const cfg = readJson(ctx, rel.config, null), lines = [];
       for (const s of (cfg && cfg.sources) || []) { let ua; try { ua = userAgentFor(rec, programVersion(), identificationOf(s)); } catch (e) { ua = `not usable (${e.code})`; } lines.push(`  ${s.id} (${identificationOf(s) || 'unresolved'}): ${ua}`); }
+      await evaluateStanding(ctx, { now: now() }); await evaluateStanding(ctx, { now: now(), identifierRecord: rec });   // as for configure
       atomicWrite(ctx, IDENTIFIER_RECORD, rec);
       out(`Operator identifier recorded. Contact route monitored: ${m}.${url ? ` Contact URL: ${url}.` : ' No contact URL.'}\nEach configured source would be sent:\n${lines.join('\n') || '  (no source configured yet)'}`);
       return rec;
@@ -88,6 +113,7 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const cfg = readJson(ctx, rel.config, null); if (!cfg) throw new Error('Record the configuration first (configure).');
       for (const p of plan.sources) { const s = cfg.sources.find(x => x.id === p.sourceId); if (!s || !(s.scope.feedUrls || []).includes(p.feedUrl)) throw new Error(`${p.sourceId}: the plan's feed address is not the configured one`); }
       atomicWrite(ctx, PLAN_FILE, { plan, nonce: null });
+      keepPlanCopy(ctx, plan);   // also kept under its own hash (state/trial-plans/), so a later plan never replaces the evidence of this one
       out(`${describePlan(plan)}\n\nPlan hash:\n${planHash(plan)}\n\nNothing is approved. To approve this exact plan, type its hash:  npm run personal:real -- approve --hash <the hash above>`);
       return { plan, hash: planHash(plan) };
     }
@@ -105,7 +131,7 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const ctx = open(), cfg = readJson(ctx, rel.config, null), id = identifierStatus(readJson(ctx, IDENTIFIER_RECORD, null)), saved = readJson(ctx, PLAN_FILE, null), h = loadHealth(ctx);
       let approval = 'none';
       if (saved && saved.nonce) { try { checkApproval(ctx, saved.plan, saved.nonce, now()); approval = 'approved and unused'; } catch (e) { approval = `not usable (${e.code})`; } }
-      const st = { home: ctx.home, homeId: ctx.homeId, sources: cfg ? cfg.sources.map(s => ({ id: s.id, identification: identificationOf(s) || 'unresolved' })) : [], identifier: id.active ? { active: true, contactRouteMonitored: id.contactRouteMonitored, contactUrl: id.contactUrl } : { active: false, reason: id.reason }, plan: saved && saved.plan ? planHash(saved.plan) : null, approval, suspended: cfg ? holdsFor(ctx, cfg.sources) : {}, lastSuccessfulRefresh: h.lastSuccessfulRefresh };
+      const st = { home: ctx.home, homeId: ctx.homeId, sources: cfg ? cfg.sources.map(s => ({ id: s.id, identification: identificationOf(s) || 'unresolved' })) : [], identifier: id.active ? { active: true, contactRouteMonitored: id.contactRouteMonitored, contactUrl: id.contactUrl } : { active: false, reason: id.reason }, plan: saved && saved.plan ? planHash(saved.plan) : null, approval, suspended: cfg ? holdsFor(ctx, cfg.sources) : {}, lastSuccessfulRefresh: h.lastSuccessfulRefresh, standing: standingSummary(ctx, now()) };
       out(JSON.stringify(st, null, 2)); return st;
     }
     case 'start': {
@@ -129,6 +155,65 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       if (!ok) rmSync(record, { force: true });
       out(ok ? 'Closing Observable Personal.' : 'Not running (the old record was removed). No process was touched.'); return ok;
     }
-    default: out('Commands: init | configure | identify | plan | approve | start | status | stop   (see the top of src/personal/app/cli-real.mjs)'); return null;
+    case 'eligibility': {
+      const ctx = open(), only = flag('source'), cfg = readJson(ctx, rel.config, null);
+      if (!cfg) throw new Error('Record the configuration first (configure).');
+      if (has('record')) {
+        if (!only) throw new Error('--record needs --source ID');
+        const s = cfg.sources.find(x => x.id === only); if (!s) throw new Error(`${only}: not a configured source`);
+        const r = await recordEligibility(ctx, s.id, (s.scope && s.scope.feedUrls || [])[0], { now: now() });
+        out(`${r.created ? 'Recorded' : 'Already recorded'}: ${s.id} is eligible for a standing approval at ${r.entry.feedUrl}, from the single-use trial run ${r.entry.runRecord} (plan ${r.entry.planHash}, approval ${r.entry.approval}, consumed ${r.entry.approvalUsedAt}).\nThe trial ledger, plan file and run records were not changed. No approval was granted. Nothing has been requested.`);
+        return r;
+      }
+      // Read-only: nothing in this branch writes to the home.
+      let recorded = null; try { recorded = readEligibility(ctx); } catch (e) { recorded = { error: e.code || e.message }; }
+      const rows = cfg.sources.filter(s => !only || s.id === only).map(s => {
+        const feed = (s.scope && s.scope.feedUrls || [])[0] || null;
+        let rec; try { const e = verifyEligibility(ctx, s.id, feed); rec = { verified: true, runRecord: e.runRecord, planHash: e.planHash, approval: e.approval }; } catch (e) { rec = { verified: false, reason: e.code || e.message }; }
+        const ev = feed ? findTrialEvidence(ctx, s.id, feed) : { found: [], problems: [] };
+        return { sourceId: s.id, feedUrl: feed, recorded: rec, trialEvidence: ev.found.map(f => ({ runRecord: f.runRecord, runAt: f.runAt, planHash: f.planHash, approval: f.approval, approvalUsedAt: f.approvalUsedAt, userAgent: f.userAgent, outcome: f.outcome })), notVerified: ev.problems };
+      });
+      const res = { homeId: ctx.homeId, eligibilityRecord: recorded && recorded.error ? recorded : recorded && recorded.absent ? 'absent' : 'present', sources: rows };
+      out(JSON.stringify(res, null, 2) + '\nRead only: nothing was written. To record verified evidence: eligibility --record --source ID');
+      return res;
+    }
+    case 'grant': case 'renew': {
+      const ctx = open(), id = flag('source'); if (!id) throw new Error('--source ID is required');
+      let prepared = prepareGrant(ctx, id, { now: now(), mode: cmd });
+      for (let round = 0; round < 3; round++) {
+        out(`${prepared.text}\n\nNothing is recorded yet. ${cmd === 'renew' ? 'Renewing never resets the terms evidence age.' : ''} To ${cmd} exactly the scope above, type the source id; anything else cancels.`);
+        const typed = String(await ask(`Type ${id} to ${cmd} scope ${prepared.code}: `) || '').trim();
+        if (typed !== id) { out('Cancelled. Nothing was recorded.'); return { recorded: false }; }
+        try {
+          const r = await confirmGrant(ctx, prepared, typed, { now: now() });
+          out(`Recorded: standing approval ${r.id} for ${id}, scope code ${scopeCode(r.digest)}.\nNothing has been requested. Refresh does not use standing approvals yet.`);
+          return { recorded: true, ...r };
+        } catch (e) {
+          if (e.code === 'scope-changed-while-open') { out('The reviewed record changed while this was open. Nothing was recorded. This is the scope now:'); prepared = e.prepared; continue; }
+          if (e.code === 'approvals-changed-while-open') { out('The standing approvals changed while this was open. Nothing was recorded. This is the scope now:'); prepared = prepareGrant(ctx, id, { now: now(), mode: cmd }); continue; }
+          throw e;
+        }
+      }
+      out('The record kept changing while it was open. Nothing was recorded.'); return { recorded: false };
+    }
+    case 'withdraw': {
+      const ctx = open(), id = flag('source'); if (!id) throw new Error('--source ID is required');
+      const r = await withdrawStanding(ctx, id, { now: now(), by: 'command' });
+      out(`Withdrawn: the standing approval for ${id} (${r.id}). Kept stories, saved links and notes are unchanged.`); return r;
+    }
+    case 'approvals': {
+      const ctx = open(), r = await listStanding(ctx, { now: now() });
+      const lines = r.absent ? ['No standing approvals: this home has no standing-approval ledger yet. Nothing is collected through one.'] : r.rows.map(x => `${x.sourceId}: ${x.state}${x.usable ? '' : ' (not usable)'}, ${x.kind} ${x.since}, ceiling ${x.ceiling}${x.narrowings ? `, narrowed ${x.narrowings} time(s)` : ''}${x.evidence && x.evidence.retrievedAt ? `; terms reviewed ${x.evidence.retrievedAt}${x.evidence.state === 'reminder' ? ' (project policy: consider re-reading them)' : ''}` : ''}${x.reasons && x.reasons.length ? `; ${x.reasons.map(q => `${q.path}: ${q.detail}`).join('; ')}` : ''}`);
+      out(lines.join('\n') || 'No current standing approvals.'); return r;
+    }
+    default: out('Commands: init | configure | identify | plan | approve | start | status | stop | eligibility | grant | renew | withdraw | approvals   (see the top of src/personal/app/cli-real.mjs)'); return null;
   }
+}
+
+// What `status` shows of the standing approvals: in memory only (status writes nothing; `approvals` persists a narrowing).
+function standingSummary(ctx, nowMs) {
+  let r; try { r = readLedger(ctx); } catch (e) { return { ledger: 'not usable', reason: e.code || e.message }; }
+  if (r.absent) return { ledger: 'absent', approvals: [] };
+  const today = isoDay(nowMs), cur = currentScopes(ctx, today);
+  return { ledger: 'present', revision: r.ledger.revision, approvals: r.ledger.approvals.filter(x => x.supersededBy === null).map(x => { const st = approvalStatus(x, cur.scopes ? cur.scopes.get(x.sourceId) : undefined, today); return { sourceId: x.sourceId, state: st.state, usable: !cur.unusable && st.usable }; }) };
 }

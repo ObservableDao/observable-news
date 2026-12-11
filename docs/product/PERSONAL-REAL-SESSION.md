@@ -41,6 +41,8 @@ Reproduced on the reviewed head `b37a573` with the offline tests run against it:
 
 **Command line for the trial.** `npm run personal:real -- <init|configure|identify|plan|approve|start|status|stop>` (`src/personal/app/cli-real.mjs`): it works only on a real home, collects nothing itself, and reaches a publisher only through the real session's Refresh and the approved run entry. Tests CR-1 to CR-3. Runbook: `PERSONAL-RUSI-TRIAL-RUNBOOK-WINDOWS.md`.
 
+**Standing approvals, PR 1 (12 December 2026).** The same command line also has `eligibility`, `grant`, `renew`, `withdraw` and `approvals`. They record standing per-source approvals offline, and nothing collects through them yet. See `PERSONAL-STANDING-APPROVALS.md`.
+
 ## Correction after the first trial attempt (11 December 2026)
 
 **What happened.** On Dream's Windows laptop at `67f3029` the first controlled RUSI trial was prepared and approved correctly (plan `4b6cc401…c5fa`). Refresh then failed at once for both sources: `robots.txt unreachable (network-disabled)`. The real command line installs the process-wide network guard (`installNetworkGuard()` in `cli-real.mjs`). That guard replaces `https.request` with a function that refuses, and refuses sockets to anything but loopback. The production transport (`createProductionTransport`) connected through the shared `guardedFetch`, which calls `https.request`, so the guard refused the authorised run along with everything else. The existing tests did not cover this boundary: RB-1 uses the offline transport seam, and RB-2 starts the actual command line but does not press Refresh.
