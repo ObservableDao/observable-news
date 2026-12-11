@@ -7,14 +7,15 @@
 //     name fails with ENOTFOUND. Nothing is ever sent to that address.
 //   - sockets: a connection to the fictional host is redirected to a local TLS server on loopback, after the socket's own lookup was used; any other
 //     non-loopback connection that reaches this layer is refused and recorded, so a test can never touch the internet.
-//   - TLS: the local server presents a certificate for the fictional host from a throwaway CA made at test time, added to the trusted set; the
-//     client validates chain and host name as it would for a publisher.
+//   - TLS: the local server presents a certificate for the fictional host from a throwaway CA made at test time (tls-test-cert.mjs). The scenario
+//     process trusts that CA through NODE_EXTRA_CA_CERTS, which every Node release reads at start (no newer TLS API is needed), and the client
+//     validates chain and host name as it would for a publisher.
 import net from 'node:net';
 import dns from 'node:dns';
-import tls from 'node:tls';
 import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
-import { makeTestTls } from './tls-test-cert.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export const FICTIONAL_HOST = 'feeds.fictional-publisher.example';
 export const FICTIONAL_ADDRESS = '1.2.3.4';   // a public address by the guard's rules; the interceptor never connects to it
@@ -52,19 +53,23 @@ net.Socket.prototype.connect = function (...args) {
   return this;
 };
 
-// The fictional publisher: a local TLS server for FICTIONAL_HOST, with responses supplied by the test. Returns { close }.
-export async function startFictionalPublisher(routes) {
-  if (typeof tls.setDefaultCACertificates !== 'function') throw new Error('this test needs Node 22.19+ or 24.5+ (tls.setDefaultCACertificates)');
-  const t = makeTestTls(FICTIONAL_HOST);
-  tls.setDefaultCACertificates([...tls.getCACertificates('default'), t.caPem]);
-  const server = https.createServer({ key: t.keyPem, cert: t.certPem }, (req, res) => {
+// The fictional publisher: a local TLS server for FICTIONAL_HOST, with responses supplied by the test. `cert` picks the server certificate from the
+// scenario folder written by writeTestTls (OBS_TEST_TLS_DIR): 'trusted' (the CA the process trusts through NODE_EXTRA_CA_CERTS), 'wrong-host'
+// (another host name, same CA) or 'untrusted' (a CA that is never trusted). Returns { close, openConnections }.
+export async function startFictionalPublisher(routes, { cert = 'trusted' } = {}) {
+  const dir = process.env.OBS_TEST_TLS_DIR;
+  if (!dir) throw new Error('the offline network scenarios run in their own process (test/personal-real-network.test.mjs starts it with OBS_TEST_TLS_DIR and NODE_EXTRA_CA_CERTS)');
+  const server = https.createServer({ key: readFileSync(join(dir, `${cert}.key.pem`)), cert: readFileSync(join(dir, `${cert}.cert.pem`)) }, (req, res) => {
     wire.requests.push({ path: req.url, method: req.method, servername: req.socket.servername, userAgent: req.headers['user-agent'], cookie: req.headers.cookie, referer: req.headers.referer, accept: req.headers.accept });
     const r = routes[req.url];
     if (!r) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('not found'); }
+    if (typeof r === 'function') return r(req, res);   // a test-supplied handler (for example a response that stalls part-way)
     res.writeHead(r.status || 200, { 'content-type': r.type }); res.end(r.body);
   });
+  const sockets = new Set(); server.on('connection', so => { sockets.add(so); so.on('close', () => sockets.delete(so)); });
+  server.on('tlsClientError', () => {});   // a client refusing the certificate is expected in the TLS scenarios
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   serverPort = server.address().port;
-  return { close: () => new Promise(ok => { serverPort = null; server.closeAllConnections?.(); server.close(() => ok()); }) };
+  return { openConnections: () => sockets.size, close: () => new Promise(ok => { serverPort = null; for (const so of sockets) so.destroy(); server.close(() => ok()); }) };
 }
 export const restoreDnsForCleanup = () => { dns.lookup = realLookup; syncBuiltinESMExports(); };

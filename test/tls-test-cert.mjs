@@ -3,6 +3,8 @@
 // server can present a certificate the client validates normally (chain and host name), once the test has added this CA to the trusted set.
 // A minimal DER (X.509 v3) encoder over node:crypto: EC P-256 keys, ECDSA with SHA-256.
 import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const len = n => n < 0x80 ? Buffer.from([n]) : (() => { const b = []; while (n) { b.unshift(n & 0xff); n >>= 8; } return Buffer.from([0x80 | b.length, ...b]); })();
 const tlv = (tag, body) => Buffer.concat([Buffer.from([tag]), len(body.length), body]);
@@ -31,11 +33,30 @@ function certificate({ subject, issuer, publicKey, signingKey, ca, dnsName }) {
   return seq(tbs, ECDSA_SHA256, bits(sign('sha256', tbs, signingKey)));
 }
 
-// { caPem, certPem, keyPem } for `host`. The CA's private key is discarded once the server certificate is signed.
-export function makeTestTls(host) {
-  const ca = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), leaf = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const caName = 'Observable offline test CA (not trusted anywhere else)';
-  const caDer = certificate({ subject: caName, issuer: caName, publicKey: ca.publicKey, signingKey: ca.privateKey, ca: true });
-  const leafDer = certificate({ subject: host, issuer: caName, publicKey: leaf.publicKey, signingKey: ca.privateKey, ca: false, dnsName: host });
-  return { caPem: pem('CERTIFICATE', caDer), certPem: pem('CERTIFICATE', leafDer), keyPem: leaf.privateKey.export({ type: 'pkcs8', format: 'pem' }) };
+// A throwaway certificate authority: { name, pem, privateKey }.
+export function makeCa(label) {
+  const k = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), name = `Observable offline test CA: ${label} (not trusted anywhere else)`;
+  return { name, privateKey: k.privateKey, pem: pem('CERTIFICATE', certificate({ subject: name, issuer: name, publicKey: k.publicKey, signingKey: k.privateKey, ca: true })) };
+}
+// A server certificate for `host`, signed by `ca`: { certPem, keyPem }.
+export function issueLeaf(ca, host) {
+  const k = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  return { certPem: pem('CERTIFICATE', certificate({ subject: host, issuer: ca.name, publicKey: k.publicKey, signingKey: ca.privateKey, ca: false, dnsName: host })), keyPem: k.privateKey.export({ type: 'pkcs8', format: 'pem' }) };
+}
+// { caPem, certPem, keyPem } for `host` (a CA and one server certificate it signed).
+export function makeTestTls(host) { const ca = makeCa('trusted'), leaf = issueLeaf(ca, host); return { caPem: ca.pem, ...leaf }; }
+
+// The TLS material for the offline network scenarios, written to `dir` (a new temporary folder): ca.pem (the ONLY certificate the scenario
+// process is told to trust, through NODE_EXTRA_CA_CERTS, which every Node release reads at start) and three server certificates:
+//   trusted     for `host`, from that CA
+//   wrong-host  for another host name, from the same CA (host-name validation must refuse it)
+//   untrusted   for `host`, from a second CA that is never trusted (chain validation must refuse it)
+// No private key of a CA is written; the leaf keys exist only for the local test server.
+export function writeTestTls(dir, host) {
+  const trusted = makeCa('trusted'), stranger = makeCa('never trusted');
+  writeFileSync(join(dir, 'ca.pem'), trusted.pem);
+  for (const [name, leaf] of [['trusted', issueLeaf(trusted, host)], ['wrong-host', issueLeaf(trusted, `other-host.${host}`)], ['untrusted', issueLeaf(stranger, host)]]) {
+    writeFileSync(join(dir, `${name}.cert.pem`), leaf.certPem); writeFileSync(join(dir, `${name}.key.pem`), leaf.keyPem);
+  }
+  return join(dir, 'ca.pem');
 }
