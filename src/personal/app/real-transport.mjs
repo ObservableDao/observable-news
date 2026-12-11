@@ -16,7 +16,8 @@
 //      EVERY request that reaches the wire (robots.txt included), after any wait, on the real clock
 // robots.txt is honoured for every origin (shared fetcher, verification mode: a robots.txt redirect or any 4xx other than 404 and 410 means stop).
 import { randomBytes } from 'node:crypto';
-import { createFetcher, guardedFetch } from '../../ingest/fetcher.mjs';
+import { createFetcher } from '../../ingest/fetcher.mjs';
+import { issueApprovedConnector } from './guard.mjs';
 import { PRODUCT_TOKEN } from './operator-id.mjs';
 import { validatePlan } from './run-plan.mjs';
 
@@ -62,12 +63,21 @@ export const retryAfterMs = (header, now, defaultBackoffMinutes) => parseRetryAf
 // source now (default: never). Both are called with nothing the network supplied.
 const SUSPEND = new Set([401, 403, 410, 451]);
 const ROBOTS_REFUSAL = new Set([401, 403, 451]);
+// A body whose consumer is followed to the end: `release` runs once it is read to the end, abandoned (return), or fails, whichever comes first.
+async function* heldUntilDone(body, release) { try { for await (const chunk of body) yield chunk; } finally { release(); } }
+
 export function createTransportCore({ plan, userAgent, fetchImpl, load, save, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), isPermitted = () => true, mayUseValidators = () => false, signal = null }) {
   validatePlan(plan);
   if (typeof userAgent !== 'string' || !userAgent.startsWith(`${PRODUCT_TOKEN}/`)) throw new RealTransportRefused('no-identifier');
   if (typeof fetchImpl !== 'function' || typeof load !== 'function' || typeof save !== 'function') throw new RealTransportRefused('incomplete-dependencies');
   const L = plan.limits, byUrl = new Map(plan.sources.map(s => [s.feedUrl, s]));
   const runId = randomBytes(8).toString('hex');   // this transport's run: the reviewed feeds of one origin are one batch only within one run
+  // What each attempted request became, for the content-free run record (11 December 2026): `answered` means an HTTP response arrived (evidence
+  // the publisher received the request); `refusedLocally` means it was refused inside this program before anything was sent (the network guard
+  // or the public-destination check); `noAnswer` means the attempt produced no HTTP response. noAnswer does NOT establish that an HTTP request was
+  // sent or reached the publisher: a DNS, connection or TLS failure comes before any HTTP request is transmitted, while a timeout or cancellation
+  // may come after. `requests` (attempts) still counts every one against the budget and intervals.
+  const outcome = { answered: 0, refusedLocally: 0, noAnswer: 0 };
   let requests = 0, lastWire = 0, attempted = false, refusal = null, current = null, getRequests = 0, spacingLoaded = false, robotsRefusal = null;
   const pending429 = [];   // responses seen during one get() that ask us to back off: { origin, header }
   const pendingValidators = new Map();   // sourceId -> { etag, lastModified }: handed to the refresh, which keeps them only after the body was kept
@@ -91,15 +101,27 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     // A stop signal (the session closing) also aborts a request already on the wire.
     // A stop signal (the session closing) also aborts a request already on the wire. The two signals (the fetcher's time limit and the stop) are
     // joined by hand, and the listeners removed when the request ends.
+    // The joined signal (the fetcher's time limit, and the stop) must govern the WHOLE response, body and decompression included, so its listeners
+    // stay attached until the body is finished (read to the end, abandoned, too large, failed or aborted), not only until the headers arrive
+    // (corrected 11 December 2026, second review: a stalled body outlived both the time limit and the session's stop).
     let res;
-    if (!signal) res = await fetchImpl(url, o);
-    else {
-      const ac = new AbortController(), onAbort = () => ac.abort(), inner = o && o.signal;
-      if (signal.aborted || (inner && inner.aborted)) ac.abort();
-      signal.addEventListener('abort', onAbort, { once: true }); if (inner) inner.addEventListener('abort', onAbort, { once: true });
-      try { res = await fetchImpl(url, { ...o, signal: ac.signal }); }
-      finally { signal.removeEventListener('abort', onAbort); if (inner) inner.removeEventListener('abort', onAbort); }
+    try {
+      if (!signal) res = await fetchImpl(url, o);
+      else {
+        const ac = new AbortController(), inner = o && o.signal;
+        const onStop = () => { if (!refusal) refusal = 'session-closed'; ac.abort(); }, onAbort = () => ac.abort();
+        let released = false;
+        const release = () => { if (released) return; released = true; signal.removeEventListener('abort', onStop); if (inner) inner.removeEventListener('abort', onAbort); };
+        if (signal.aborted || (inner && inner.aborted)) ac.abort();
+        signal.addEventListener('abort', onStop, { once: true }); if (inner) inner.addEventListener('abort', onAbort, { once: true });
+        try { res = await fetchImpl(url, { ...o, signal: ac.signal }); } catch (e) { release(); throw e; }
+        if (res && res.body) res = { ...res, body: heldUntilDone(res.body, release) }; else release();
+      }
+    } catch (e) {
+      if (e && (e.code === 'network-disabled' || e.code === 'EUNSAFEDEST')) outcome.refusedLocally++; else outcome.noAnswer++;
+      throw e;
     }
+    outcome.answered++;
     if (res.status === 429 || res.status === 503) pending429.push({ origin: cur.origin, header: res.headers.get('retry-after') });
     // The shared fetcher turns a refusing robots.txt into a plain "blocked" (no feed request is made, as before); the Personal transport keeps the
     // original status, because 401, 403 and 451 on robots.txt refuse this program at that origin. (404 and 410 mean "no robots.txt" under the
@@ -183,13 +205,22 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
   let chain = Promise.resolve();
   const get = url => { const run = chain.then(() => doGet(url), () => doGet(url)); chain = run.catch(() => {}); return run; };
   const takeValidators = () => { const o = Object.fromEntries(pendingValidators); pendingValidators.clear(); return o; };
-  return { get, stats: () => ({ requests, userAgent }), fetcher, takeValidators };
+  return { get, stats: () => ({ requests, userAgent, wire: { attempted: requests, ...outcome } }), fetcher, takeValidators, close: () => {} };
 }
 
-// The binding a run uses. The connection is the shared guarded fetch (public destinations only, node:https with certificate validation), fixed
-// here. The one environment variable this module reads is the one that would switch certificate validation off: if it does, nothing is built.
+// The binding a run uses. The connection is the network guard's APPROVED CONNECTOR (guard.mjs), issued here, and only here, for exactly this plan's
+// addresses: each feed address and its origin's robots.txt. It connects only to those addresses, through the guarded public-address lookup, with TLS
+// certificate validation forced on and no connection reuse, and the guard refuses every other outbound connection of the process meanwhile.
+// close() revokes it; the run entry calls close() when the run ends, whatever happened. The one environment variable this module reads is the one
+// that would switch certificate validation off: if it does, nothing is built.
 export function createProductionTransport({ plan, userAgent, load, save, isPermitted, mayUseValidators, signal = null }) {
   if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new RealTransportRefused('tls-verification-disabled');
+  validatePlan(plan);
+  const addresses = [...new Set(plan.sources.flatMap(s => [s.feedUrl, `${new URL(s.feedUrl).origin}/robots.txt`]))];
+  const connector = issueApprovedConnector(addresses);
   // No clock or sleep is accepted here: a real run always uses the real clock (simulated time exists only in the offline test seam).
-  return createTransportCore({ plan, userAgent, fetchImpl: guardedFetch, load, save, isPermitted, mayUseValidators, signal });
+  let core;
+  try { core = createTransportCore({ plan, userAgent, fetchImpl: connector.request, load, save, isPermitted, mayUseValidators, signal }); }
+  catch (e) { connector.revoke(); throw e; }
+  return { ...core, close: () => connector.revoke() };
 }

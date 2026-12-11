@@ -92,8 +92,12 @@ export function validatorsAllowed(ctx, clock) {
 const excludedOf = result => { const q = result.quarantine || {}; const o = Object.fromEntries(Object.entries(q).filter(([k, n]) => k.startsWith('excluded:') && Number.isInteger(n)).map(([k, n]) => [k.slice(9), n])); return Object.keys(o).length ? o : null; };
 
 // The run record: counts, status classes and the plan hash, kept in the home. No headline, summary or address of the person's own.
+// `requests` counts attempts (as the budget does). `wire` (from 11 December 2026) says what they became: `answered` (an HTTP response arrived),
+// `refusedLocally` (refused inside this program before anything was sent) or `noAnswer` (no HTTP response; this does not establish that an HTTP
+// request was sent or reached the publisher, since DNS, connection and TLS failures come before one). A record without `wire` (earlier runs)
+// does not distinguish them.
 function writeRunRecord(ctx, { at, plan, nonce, userAgent, result, stats }) {
-  const record = { at, planHash: planHash(plan), approval: nonce, applicationVersion: programVersion(), userAgent, requests: stats.requests,
+  const record = { at, planHash: planHash(plan), approval: nonce, applicationVersion: programVersion(), userAgent, requests: stats.requests, ...(stats.wire ? { wire: stats.wire } : {}),
     sources: Object.fromEntries(Object.entries(result.sources || {}).map(([id, r]) => [id, { status: r.status, ...(r.reason ? { reason: r.reason } : {}), ...(r.fetched !== undefined ? { fetched: r.fetched, stored: r.stored, transient: r.transient } : {}) }])),
     superseded: !!result.superseded, ...(excludedOf(result) ? { excluded: excludedOf(result) } : {}) };
   atomicWrite(ctx, `${RUNS_DIR}/${at.replace(/[:.]/g, '-')}.json`, record);
@@ -112,7 +116,9 @@ async function execute(ctx, { plan, nonce, now, signal = null }, makeTransport) 
   const userAgent = userAgentFor(readJson(ctx, IDENTIFIER_RECORD, null), version, requirement);  // inactive today: refuses here
   await consumeApproval(ctx, plan, nonce, t0);                                                 // spent before the first request
   const transport = makeTransport({ plan, userAgent, now: clock, load: () => readJson(ctx, FETCH_STATE_FILE, emptyFetchState()), save: s => atomicWrite(ctx, FETCH_STATE_FILE, s), isPermitted: stoppable(permitNow(ctx, plan, nonce, clock, { userAgent, version, requirement }), signal), signal, mayUseValidators: validatorsAllowed(ctx, clock) });
-  const result = await refresh(ctx, { transport, now: t0, only, clock });
+  let result;
+  try { result = await refresh(ctx, { transport, now: t0, only, clock }); }
+  finally { if (typeof transport.close === 'function') transport.close(); }   // the production connector is revoked when the run ends
   const record = writeRunRecord(ctx, { at: new Date(t0).toISOString(), plan, nonce, userAgent, result, stats: transport.stats() });
   return { homeId: ctx.homeId, at: new Date(t0).toISOString(), record, excluded: excludedOf(result), takeTransient: holdTransient(result.transient), sources: result.sources, superseded: !!result.superseded, retainedCount: Object.values(result.sources).reduce((n, r) => n + (r.stored || 0), 0) };
 }
