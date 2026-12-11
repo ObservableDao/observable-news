@@ -20,6 +20,7 @@ import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
 import zlib from 'node:zlib';
+import { pipeline, PassThrough } from 'node:stream';
 import { checkUrl, guardedLookup } from '../../ingest/netguard.mjs';
 
 export class NetworkRefused extends Error { constructor(what) { super(`outbound network refused in Personal: ${what}`); this.name = 'NetworkRefused'; this.code = 'network-disabled'; } }
@@ -83,7 +84,11 @@ class ApprovedAgent extends https.Agent {
 }
 
 // Issued for the exact addresses of one approved plan (its feed addresses and their origins' robots.txt). Returns { request, revoke, stats }.
-// request(url, { headers, signal }) resolves to the part of a fetch Response the shared fetcher uses, as the shared guarded fetch does.
+// request(url, { headers, signal }) resolves, when the response headers arrive, to the part of a fetch Response the shared fetcher uses.
+// The signal governs the WHOLE response, not only the wait for headers (corrected 11 December 2026, second review): aborting it while the body
+// is being read, or decompressed, destroys the request, the response and the body stream, so the reader gets an error at once and the socket
+// closes. The body always runs through stream.pipeline (a decompressor, or a pass-through), so destroying either end destroys both; the signal's
+// listener is removed when the body closes, however it ends (read to the end, abandoned, too large, failed or aborted).
 export function issueApprovedConnector(urls) {
   if (!Array.isArray(urls) || !urls.length) throw new NetworkRefused('a connector needs the exact approved addresses');
   const hrefs = new Set(), hosts = new Set();
@@ -96,15 +101,24 @@ export function issueApprovedConnector(urls) {
     const a = approvable(url);
     if (a.why) return no(`not an approvable address (${a.why})`);
     if (!grant.hrefs.has(a.href) || a.href !== url) return no(`not an approved address: ${String(url).slice(0, 120)}`);
+    const aborted = () => Object.assign(new Error('The operation was aborted'), { name: 'AbortError', code: 'ABORT_ERR' });
+    if (signal && signal.aborted) return reject(aborted());
     const lookup = guardedLookup(), agent = new ApprovedAgent(grant, a.host, lookup);
     const send = installed ? original.httpsRequest : https.request;   // never the guard's refusing replacement
+    let req = null, res = null, body = null;
+    const onAbort = () => { const e = aborted(); if (body) body.destroy(e); if (res) res.destroy(e); if (req) req.destroy(e); };
+    const release = () => { if (signal) signal.removeEventListener('abort', onAbort); };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
     counts.connecting++;
-    const req = send(new URL(a.href), { method: 'GET', headers: { 'Accept-Encoding': 'gzip, deflate, br', ...headers }, agent, lookup, signal, servername: a.host, rejectUnauthorized: true }, res => {
+    req = send(new URL(a.href), { method: 'GET', headers: { 'Accept-Encoding': 'gzip, deflate, br', ...headers }, agent, lookup, servername: a.host, rejectUnauthorized: true }, r => {
+      res = r;
       const enc = String(res.headers['content-encoding'] || '').toLowerCase();
-      const body = enc === 'gzip' ? res.pipe(zlib.createGunzip()) : enc === 'deflate' ? res.pipe(zlib.createInflate()) : enc === 'br' ? res.pipe(zlib.createBrotliDecompress()) : res;
+      const step = enc === 'gzip' ? zlib.createGunzip() : enc === 'deflate' ? zlib.createInflate() : enc === 'br' ? zlib.createBrotliDecompress() : new PassThrough();
+      body = pipeline(res, step, () => {});   // errors and destruction travel both ways; the reader sees them through the body
+      body.once('close', release);
       resolve({ status: res.statusCode, headers: { get: k => { const v = res.headers[k.toLowerCase()]; return v === undefined ? null : Array.isArray(v) ? v.join(', ') : String(v); } }, body });
     });
-    req.on('error', reject);
+    req.on('error', e => { release(); reject(e); });   // before the headers: reject; after them the body carries the error (this reject is then a no-op)
     req.end();
   });
   return { request, revoke: () => { grant.revoked = true; }, stats: () => ({ ...counts }), isRevoked: () => grant.revoked };

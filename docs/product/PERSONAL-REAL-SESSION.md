@@ -71,11 +71,11 @@ The connector is a second, independent check of the destination at the connectio
 **Also corrected (found while testing this).** Node's own `net.connect`, `net.createConnection` and agents call `socket.connect` with one internal `[options, callback]` array. The guard read that form as "no host" and treated it as loopback, so `net.connect({ host: 'example.com', port: 443 })` was not refused (verified offline against `67f3029`). Nothing in Personal used it, so the trial was not affected. The guard now reads both forms (RN-4).
 
 **Run record.** The record keeps `requests` (attempts, as the budget counts them) and adds `wire: { attempted, answered, refusedLocally, noAnswer }`:
-* `answered`: the publisher sent an HTTP answer, which is evidence it received the request.
+* `answered`: an HTTP response arrived, which is evidence the publisher received the request.
 * `refusedLocally`: refused inside this program before anything was sent.
-* `noAnswer`: handed to the network but no HTTP answer came, so whether the publisher saw it is unknown.
+* `noAnswer`: the attempt produced no HTTP response. This does **not** establish that an HTTP request was sent or reached the publisher. A DNS, connection or TLS failure comes before any HTTP request is transmitted, while a timeout or cancellation may come after one.
 
-Records written before this change have no `wire` field and do not distinguish these cases.
+Records written before this change have no `wire` field and do not distinguish these cases. The first trial's record is not changed.
 
 **Regression tests** (`test/personal-real-network.test.mjs`, offline, on every platform):
 * **RN-1** drives the actual command line (`init`, `configure`, `identify`, `plan`, `approve`, `start`), presses Refresh through the session's API, and lets `runApprovedRefresh` and `createProductionTransport` run unmodified. Below the guard, a test-only interceptor (`test/wire-interceptor.mjs`) answers DNS for one fictional host with a public-looking address and turns its connections into loopback connections to a local TLS server. That server presents a certificate for the fictional host from a throwaway CA made at test time (`test/tls-test-cert.mjs`). RN-1 checks that:
@@ -93,3 +93,43 @@ Records written before this change have no `wire` field and do not distinguish t
 All five fail against `67f3029` and pass with the correction. P5A-25's "no connection reuse" check now asserts the per-request agent (keep-alive off, one socket), forced certificate validation and the server name, instead of `agent: false`.
 
 **EASA.** The structure inspection command (`scripts/inspect-easa-structure-personal.mjs`) runs in its own process, uses `guardedFetch` directly and never installs the Personal guard, so it does not have this conflict. It is unchanged and was not run.
+
+## Second review corrections (11 December 2026, PR #63)
+
+**A. Cancellation and the time limit now cover the whole response.** ChatGPT's review found that the transport removed its joined abort signal's listeners as soon as the connector resolved, which is when the response headers arrive. That signal joins the fetcher's time limit and the session's stop. From then on, neither could reach a response whose body was still being read.
+
+Reproduced through the actual production transport and the offline TLS interceptor, before the correction. The publisher sent headers and a first part of the body, then stalled; the time limit was 5 s:
+
+| Case | Before | After |
+|---|---|---|
+| with the session's stop signal (the real-session path) | still reading after 15 s, connection open | ended at 5.0 s, `timeout` |
+| stop signal fired mid-body | still reading after 17 s | ended at once, `session-closed` |
+| gzip body that stalls, even **without** a stop signal | still reading after 15 s | ended at 5.0 s, `timeout` |
+| without a stop signal (control) | ended at 5.0 s but recorded as `ECONNRESET` | ended at 5.0 s, `timeout` |
+
+The gzip case is a second cause. The connector decompressed with `res.pipe(...)`, which does not pass destruction on: when the time limit destroyed the response, the decompressor never ended.
+
+The correction:
+* **Connector.** The connector itself handles the abort signal for the whole response: headers, body and decompression. Aborting destroys the request, the response and the body stream together, so the reader gets an error at once and the socket closes. The body always runs through `stream.pipeline` (a decompressor or a pass-through), so destroying either end destroys both. The signal's listener is removed when the body closes, however it ends.
+* **Transport core.** The joined signal stays attached until the body is read to the end, abandoned, too large, failed or aborted. A stop during the body is recorded as `session-closed`, not `timeout`.
+
+No limit changed (the reviewed plan still has `timeoutMs` 20000 and spacing 2000), and nothing retries.
+
+The plan's time limit is measured from when the fetcher hands the request to the transport, so it includes the spacing wait. With the reviewed limits that leaves at least 18 s for the request itself. This is unchanged.
+
+The shared `guardedFetch` used by Public has the same `pipe` pattern. Personal no longer uses it, and it is not changed here.
+
+**B. Coverage while the connector is live, and TLS refusal in CI.**
+* **RN-7** holds a feed body stalled with the approved connector live. While that request is in flight it checks that every direct route out is still refused, and makes no new connection: `https.request`, `https.get`, `fetch`, `http.request`, `net.connect` and `socket.connect` to the approved host. It then closes the actual session. The in-flight body is aborted, the run ends and records `session-closed` within 3 s, the second feed is never requested, nothing is adopted, and the approval stays spent.
+* **RN-8** checks TLS validation on the production path:
+  * a certificate from a CA that is never trusted is refused (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`);
+  * a trusted certificate for another host name is refused (`ERR_TLS_CERT_ALTNAME_INVALID`);
+  * in both cases the TCP connection is made but no HTTP request reaches the publisher, and the record shows an attempt without an answer.
+* **RN-6** checks that a stalled body ends within the time limit (plain and gzip, with and without the stop signal), that no listener is left on the stop signal, and that the connection is closed.
+* **RN-9** checks the same clean-up on success, an oversized body, an oversized compressed body and a connection dropped mid-body.
+
+RN-6 and RN-7 fail on the reviewed head `358d386` and pass with the correction. RN-8 and RN-9 pass on both: they are new coverage, not regressions.
+
+**C. Wording.** `noAnswer` is redefined as above, in the code, the run-record comment and this document. The field names and `requests` are unchanged.
+
+**D. Node compatibility.** The first version of the test helper trusted its test CA through `tls.setDefaultCACertificates`, which needs Node 22.19+ or 24.5+, while the project supports Node 22 or newer. The TLS scenarios now each run in their own Node process. That process trusts only the throwaway CA, through `NODE_EXTRA_CA_CERTS`, which every Node release reads at start, so they run on any supported Node and are skipped nowhere. The application's runtime requirement is unchanged, and production code needs no TLS test API.
