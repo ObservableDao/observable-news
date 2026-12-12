@@ -157,7 +157,7 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
 
     // Press Refresh in the page itself.
     const clicked = Date.now();
-    await page.click('[data-personal-refresh]');
+    await page.locator('[data-personal-refresh]:visible').first().click();   // the page has two Refresh controls; the one in view
     // Reading now updates in the browser while the Refresh is still collecting.
     let readSeenMs = null, collectingThen = null;
     while (Date.now() - clicked < 30_000) {
