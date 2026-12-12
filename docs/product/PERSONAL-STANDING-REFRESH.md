@@ -131,7 +131,7 @@ Gates 2 to 4 check the approval and any publisher hold or review on the source o
   * work deferred before a request (`request-budget`, `more-than-19-feeds-at-this-origin`);
   * `limits-narrowed`.
 * **Outcomes per source.** read, not-due, deferred, blocked, held, cancelled, failed, superseded.
-* **Progressive.** After each origin's batch is committed its stories are handed to the session in memory (no extra disk or browser storage), through the existing one-shot hand-over and provenance; an open page reloads Reading now when more stories arrive, unless a confirmation is open. A later batch's failure never removes earlier results.
+* **Progressive.** After each origin's batch is committed its stories are handed to the session in memory (no extra disk or browser storage), through the existing one-shot hand-over and provenance; an open page reloads Reading now when more stories arrive, unless a confirmation is open. A later batch's failure never removes earlier results. The page keeps following a Refresh whose first state answer arrived before the server had registered it (a real-browser test, RB-3, found that the page stopped following in that case and never reloaded); it counts stories handed over from its first answer, so none is missed.
 * **One build, started after the commits.** No per-origin builds. If any source keeps stories (or there is no site yet), one build runs after the lock is released. It is a build that starts after the request: if another build is already running (its snapshot taken earlier), one follow-up build runs after it, and later requests share that follow-up. Its time and outcome (`ok`, `failed`, `superseded`) are reported separately. A failed or superseded build is never reported as a current generation, and does not turn a successful collection into a failure; its message is shown.
 * **Timings**, monotonic, from the press:
   * `firstReadableMs`: the first stories a reader can actually open, either reading-only stories handed over to Reading now or kept stories once a generation containing them is live. A committed store write alone is not readable;
@@ -192,6 +192,7 @@ What earlier versions of this document and of the PR 2 design said that is no lo
 * Eligibility "re-verified at every Refresh": now at every origin batch.
 * The 40/45 s limits "from the press" used the wall clock and started after lock acquisition: now monotonic, from the press, acquisition included.
 * `firstReadableMs` counted a store write as readable, and `buildOk` was derived from "a generation exists". Both were replaced as described above.
+* Reading now in the browser "reloads when more stories arrive": it did not when the page's first answer came before the server had registered the Refresh. Corrected, and checked in a real browser (RB-3).
 * "A deadline mid-origin … the remaining feeds wait": unchanged. A session close, by contrast, now commits nothing of the unfinished batch.
 
 ## Not in this PR
