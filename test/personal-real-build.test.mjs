@@ -157,7 +157,9 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
 
     // Press Refresh in the page itself.
     const clicked = Date.now();
-    await page.locator('[data-personal-refresh]:visible').first().click();   // the page has two Refresh controls; the one in view
+    // As a person would: open the menu (a real home has no preview banner; Refresh is in the menu's "Observable Personal" section) and press it.
+    await page.locator('[data-menu-open="panel"]:visible').first().click();
+    await page.locator('#menu [data-personal-refresh]').click();
     // Reading now updates in the browser while the Refresh is still collecting.
     let readSeenMs = null, collectingThen = null;
     while (Date.now() - clicked < 30_000) {
