@@ -39,7 +39,9 @@ export function updateFetchState(ctx, fn) {
   for (;;) {
     try { fd = openSync(lock, 'wx'); break; }
     catch (e) {
-      if (e.code !== 'EEXIST') throw e;
+      // EEXIST: another writer holds it. On Windows a lock file that its holder is deleting cannot be opened at all for a moment (EPERM, EACCES,
+      // EBUSY): that is the same "held, wait" (found by the Windows CI run of RV-D4).
+      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
       try { if (Date.now() - statSync(lock).mtimeMs > 600_000) { rmSync(lock, { force: true }); continue; } } catch { /* gone meanwhile */ }
       if (performance.now() - t0 > 5000) throw new FetchStateRefused('retrieval-state-busy', 'another process holds the retrieval-state lock');
       pause(2);

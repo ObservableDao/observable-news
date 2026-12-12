@@ -168,6 +168,11 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
       await new Promise(r => setTimeout(r, 100));
     }
     console.log(`RB-3 reading-only story visible in the browser after ${readSeenMs} ms (still collecting: ${collectingThen})`);
+    if (readSeenMs === null) {   // diagnostics only: what the session and the page say
+      const st = await state().catch(e => ({ error: String(e) }));
+      const html = await page.content().catch(() => '');
+      console.log(`RB-3 diagnostics: state ${JSON.stringify({ refreshing: st.refreshing, status: st.status, adopted: st.adopted, lastAttempt: st.lastAttempt, error: st.error })}; requests ${net.log.length}; page has a Refresh control: ${html.includes('data-personal-refresh')}; script handles it: ${/data-personal-refresh\]/.test(html)}; url ${page.url()}; errors ${JSON.stringify(errors)}`);
+    }
     assert.ok(readSeenMs !== null, 'the reading-only story appeared in the browser'); assert.equal(collectingThen, true, 'while the Refresh was still collecting (progressive)');
 
     // A build starts while the kept origin is still answering: it took its snapshot before the commit, so it cannot stand in for the final build.
