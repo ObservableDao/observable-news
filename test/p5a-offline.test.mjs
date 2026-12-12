@@ -454,7 +454,8 @@ test('P5A-27 no route in the program reaches the real run with a test transport,
   const run = read(join(ROOT, 'src/personal/app/real-run.mjs')), tr = read(join(ROOT, 'src/personal/app/real-transport.mjs'));
   assert.ok(!/FixtureTransport|previewTransport|feeds\.mjs/.test(run + tr), 'no fixture transport is imported');
   assert.equal((run.match(/__executeWithTransportFactory/g) || []).length, 1, 'the test seam is declared once and used nowhere in the program');
-  assert.equal((run.match(/createProductionTransport/g) || []).length, 2, 'imported once, used once: the only transport the real entry builds');
+  assert.equal((run.match(/createProductionTransport/g) || []).length, 3, 'imported once, used once by each real entry (the single-use trial, and the standing Refresh from PR 2): the only transport they build');
+  assert.equal((run.match(/__runStandingForTests/g) || []).length, 1, 'the standing test seam is declared once and used nowhere in the program');
   const env = [...(run + tr + read(join(ROOT, 'src/personal/app/run-plan.mjs')) + read(join(ROOT, 'src/personal/app/operator-id.mjs'))).matchAll(/process\.env\.([A-Z0-9_]+)/g)].map(m => m[1]);
   assert.deepEqual([...new Set(env)], ['NODE_TLS_REJECT_UNAUTHORIZED'], 'the one variable read is the one that would weaken validation, and it only refuses');
   assert.ok(!/argv|process\.env\.[A-Z_]*(TEST|MODE|FIXTURE|DEBUG)/i.test(run + tr), 'no command-line or environment switch');

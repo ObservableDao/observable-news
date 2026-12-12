@@ -7,7 +7,7 @@
 // release at start, so no newer TLS API is needed and nothing is skipped on any supported Node 22 or later), with a test-only interceptor beneath
 // the network guard (wire-interceptor.mjs) that answers DNS for one fictional host and turns its connections into loopback connections to a local
 // TLS server. RN-2 to RN-5 run here. No real publisher is contacted and nothing reaches the internet.
-import { wire, FICTIONAL_HOST } from './wire-interceptor.mjs';   // first: a safety net beneath the guard in this process too
+import { wire, FICTIONAL_HOST, FICTIONAL_HOSTS } from './wire-interceptor.mjs';   // first: a safety net beneath the guard in this process too
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
@@ -25,20 +25,24 @@ const ORIGIN = `https://${FICTIONAL_HOST}`;
 const proposal = () => JSON.parse(readFileSync(join(ROOT, 'docs/sources/proposed-inactive/personal-rusi-real-configuration.json'), 'utf8').split('https://www.rusi.org').join(ORIGIN).split('www.rusi.org').join(FICTIONAL_HOST));
 
 // One folder of test TLS material for all scenarios; each scenario process is told to trust its CA, and nothing else is added.
-const TLS_DIR = mkdtempSync(join(tmpdir(), 'obs-test-tls-')), CA_FILE = writeTestTls(TLS_DIR, FICTIONAL_HOST);
+const TLS_DIR = mkdtempSync(join(tmpdir(), 'obs-test-tls-')), CA_FILE = writeTestTls(TLS_DIR, FICTIONAL_HOST, FICTIONAL_HOSTS.slice(1));
 const scenario = name => new Promise(ok => {
   const env = { ...process.env, OBS_TEST_TLS_DIR: TLS_DIR, NODE_EXTRA_CA_CERTS: CA_FILE }; delete env.NODE_TEST_CONTEXT;
   const c = spawn(process.execPath, [join(ROOT, 'test/real-network-scenarios.mjs'), name], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   let out = ''; c.stdout.on('data', d => (out += d)); c.stderr.on('data', d => (out += d));
   c.on('close', code => ok({ code, out }));
 });
-const run = name => async () => { const r = await scenario(name); assert.equal(r.code, 0, `scenario ${name} failed:\n${r.out}`); };
+const run = name => async () => { const r = await scenario(name); for (const l of r.out.split('\n').filter(x => x.startsWith('TIMING '))) console.log(l); assert.equal(r.code, 0, `scenario ${name} failed:\n${r.out}`); };
 
 test('RN-1 the actual command line, Refresh, the real run entry and the PRODUCTION transport reach the guarded connection boundary: exactly robots.txt and the two approved feeds, once, identified, over validated TLS', { timeout: 120_000 }, run('RN-1'));
 test('RN-6 a stalled response body ends within the configured time limit on the production transport, with and without the session stop signal, plain and compressed; listeners released, connection closed', { timeout: 120_000 }, run('RN-6'));
 test('RN-7 closing the actual session while a feed body is stalled aborts it, makes no later request, adopts nothing and ends the run; while the connector is live with that request in flight, every direct route out is still refused', { timeout: 120_000 }, run('RN-7'));
 test('RN-8 production TLS validation: an untrusted certificate and a certificate for another host name are refused, and no HTTP request reaches the publisher', { timeout: 120_000 }, run('RN-8'));
 test('RN-9 listeners and connections are released on success, an oversized body, an oversized compressed body and a connection dropped mid-body', { timeout: 120_000 }, run('RN-9'));
+
+test('RN-S1 everyday Refresh, end to end in real time: the actual command line (start), the standing entry, the production transport and connector over validated TLS; two fast feeds at one origin, 2 s apart, readable within the target', { timeout: 120_000 }, run('RN-S1'));
+test('RN-S2 everyday Refresh, end to end in real time: five independent origins, one batch each, readable origin by origin, ten requests', { timeout: 120_000 }, run('RN-S2'));
+test('RN-S3 everyday Refresh, end to end in real time: withdrawal from the page while a body is stalled on the wire aborts it; nothing of it is kept or shown; the other origins are read', { timeout: 120_000 }, run('RN-S3'));
 
 test('RN-2 the approved connector is a narrow capability: exact addresses only, its own sockets only, public hosts by name over https on 443, refused once revoked', async () => {
   // (These checks do not depend on whether the guard is installed.)

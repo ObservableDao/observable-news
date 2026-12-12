@@ -1,6 +1,10 @@
 # Personal: standing per-source approvals, PR 1 (model, ledger and offline controls)
 
-Design: "Observable Personal: standing per-source approvals" (amended design accepted by Dream on 11 December 2026, 23:32, with D1 to D6 approved). This is PR 1 of two. **Nothing collects through a standing approval yet.** Refresh, the real session, the run entry, the transport and the server are unchanged and do not read the new files (pinned by SA-22). Recording an approval makes no request.
+Design: "Observable Personal: standing per-source approvals" (amended design accepted by Dream on 11 December 2026, 23:32, with D1 to D6 approved). This is PR 1 of two; it was merged as #64.
+
+> **Status after PR 2.** The everyday Refresh through standing approvals is PR 2, described in [PERSONAL-STANDING-REFRESH.md](PERSONAL-STANDING-REFRESH.md) and in the accepted design "Observable Personal: standing approvals PR 2, everyday Refresh design". That design **supersedes** this document's work-budget text (no batch after 8 minutes, a batch up to about 14 minutes) and the description of PR 2 below: the accepted budget is a 45-second hard collection deadline, no new request after 40 seconds, at most 20 requests, sequential collection. "Nothing collects through a standing approval yet" and SA-22's original reach described PR 1 only; SA-22 now pins that only the trial and standing modules that need each other import each other.
+
+As merged in PR 1: Refresh, the real session, the run entry, the transport and the server were unchanged and did not read the new files (pinned by SA-22). Recording an approval makes no request.
 
 ## What PR 1 adds
 
@@ -170,8 +174,8 @@ To be performed by Dream on his laptop, in his verification checkout (`C:\Users\
    ```
    npm run personal:real -- eligibility
    ```
-   For each RUSI source, the expected result (not yet seen on the laptop) is one `trialEvidence` entry with:
-   * `runRecord` `2026-12-11T22-40-33-049Z.json`;
+   For each RUSI source, the expected result is one `trialEvidence` entry with (verified by Dream on 12 December 2026 for both RUSI sources; the failed first attempt `2026-12-11T20-28-41-965Z.json` appeared under `notVerified` as `source-outcome-error`, and the 10,179 file hashes of the home were unchanged by the check):
+   * `runRecord` `2026-12-11T22-40-33-050Z.json` (an earlier draft of this document said `049Z`; the file on Dream's laptop, verified on 12 December, is `050Z`);
    * `planHash` `2b99f75ae005456accde102c920afd0ffe0facc48ecb6b8610d8783cc8938529`;
    * an `approvalUsedAt` on 11 December;
    * `userAgent` `ObservablePersonal/0.5.0`;
@@ -187,9 +191,9 @@ To be performed by Dream on his laptop, in his verification checkout (`C:\Users\
 
 If the expected evidence is not found, nothing is guessed. The output names the reason (for example `trial-plan-not-available` if the plan file was replaced), and a repeat trial would be considered only for a demonstrated reason.
 
-## Requirements recorded for PR 2 (not implemented in PR 1)
+## Requirements recorded for PR 2 (as written before PR 2; see PERSONAL-STANDING-REFRESH.md for how each is met)
 
-All five stay open for PR 2:
+These were open when PR 1 merged:
 1. Collection-lock ownership and reliable abandonment detection.
 2. A bounded refresh design, with the 60-second target unchanged.
 3. Compatibility of mixed identification requirements and limits (batching; PR 1 already refuses a same-origin mismatch at grant).
@@ -198,7 +202,7 @@ All five stay open for PR 2:
 
 **Collection exclusivity (requirement 3).** The shared `collection` lock must identify its owner reliably, accounting for process-id reuse and for long-running operations. It needs at least a random owner token and the process id, with a start-time or session-instance check, rather than the process id alone. A live holder must never lose exclusivity merely because time has passed. Today's `withLock` (stale after 10 minutes by modification time, never renewed) is unchanged in PR 1 and is not used for collection exclusivity by anything new here.
 
-**Bounded refresh (requirement 4).** The amended design's figures (no batch starts after 8 minutes, a running batch up to about 14 minutes) allow a Refresh of about 22 minutes. That is excessive against the unchanged 60-second laptop refresh-to-readable target. Before PR 2 is implemented, a proportionate bounded approach will be proposed for review. It will cover:
+**Bounded refresh (requirement 4; superseded by the PR 2 design's 45-second budget).** The amended design's figures (no batch starts after 8 minutes, a running batch up to about 14 minutes) allow a Refresh of about 22 minutes. That is excessive against the unchanged 60-second laptop refresh-to-readable target. Before PR 2 is implemented, a proportionate bounded approach will be proposed for review. It will cover:
 * an overall deadline and cancellation;
 * progressive availability of stories already collected;
 * slow or unresponsive publishers;
@@ -209,7 +213,7 @@ It will add no background collection, no automatic retry and no complex schedule
 
 ## Unchanged
 
-* The trial path (`plan`, `approve`, `start`, the single-use ledger, consumption, run records). `plan`'s only addition is keeping a copy of the plan under its hash.
+* The trial path (`plan`, `approve`, `start`, the single-use ledger, consumption, run records). `plan`'s only addition is keeping a copy of the plan under its hash. (Since PR 2 the trial session is `start --trial`; `start` opens the standing session.)
 * Retrieval state, holds, permissions, item policy, network safeguards, the approved connector.
 * Public isolation.
 * The deferred usability items.

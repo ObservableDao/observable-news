@@ -18,6 +18,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const FICTIONAL_HOST = 'feeds.fictional-publisher.example';
+// Further fictional hosts (independent origins) for the standing Refresh scenarios; each resolves and connects exactly like FICTIONAL_HOST.
+export const FICTIONAL_HOSTS = [FICTIONAL_HOST, ...['b', 'c', 'd', 'e'].map(x => `feeds-${x}.fictional-publisher.example`)];
+const FICTIONAL = new Set(FICTIONAL_HOSTS);
 export const FICTIONAL_ADDRESS = '1.2.3.4';   // a public address by the guard's rules; the interceptor never connects to it
 export const wire = { lookups: [], connects: [], refused: [], requests: [] };
 
@@ -26,7 +29,7 @@ dns.lookup = function (hostname, options, callback) {
   if (typeof options === 'function') { callback = options; options = {}; }
   if (net.isIP(hostname) || hostname === 'localhost') return realLookup.call(dns, hostname, options, callback);   // loopback and literals: no network
   wire.lookups.push(hostname);
-  if (hostname !== FICTIONAL_HOST) return process.nextTick(() => callback(Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname} (offline test)`), { code: 'ENOTFOUND' })));
+  if (!FICTIONAL.has(hostname)) return process.nextTick(() => callback(Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname} (offline test)`), { code: 'ENOTFOUND' })));
   const list = [{ address: FICTIONAL_ADDRESS, family: 4 }];
   process.nextTick(() => (options && options.all) ? callback(null, list) : callback(null, list[0].address, 4));
 };
@@ -40,7 +43,7 @@ net.Socket.prototype.connect = function (...args) {
   const norm = Array.isArray(args[0]) ? args[0] : args, o = norm[0], cb = typeof norm[norm.length - 1] === 'function' ? norm[norm.length - 1] : undefined;
   const host = o && typeof o === 'object' ? (o.host || o.path || 'localhost') : (typeof norm[1] === 'string' ? norm[1] : 'localhost');
   if ((o && typeof o === 'object' && o.path) || loopback(host)) return realConnect.apply(this, args);
-  if (host !== FICTIONAL_HOST || serverPort === null) { wire.refused.push(String(host)); throw new Error(`wire interceptor: no real network in tests (${host})`); }
+  if (!FICTIONAL.has(host) || serverPort === null) { wire.refused.push(String(host)); throw new Error(`wire interceptor: no real network in tests (${host})`); }
   // The socket's own lookup (the production guarded lookup) decides the address; only then is the connection redirected to loopback.
   const record = { host, port: Number(o.port), viaLookup: typeof o.lookup === 'function', address: null };
   wire.connects.push(record);
@@ -60,8 +63,9 @@ export async function startFictionalPublisher(routes, { cert = 'trusted' } = {})
   const dir = process.env.OBS_TEST_TLS_DIR;
   if (!dir) throw new Error('the offline network scenarios run in their own process (test/personal-real-network.test.mjs starts it with OBS_TEST_TLS_DIR and NODE_EXTRA_CA_CERTS)');
   const server = https.createServer({ key: readFileSync(join(dir, `${cert}.key.pem`)), cert: readFileSync(join(dir, `${cert}.cert.pem`)) }, (req, res) => {
-    wire.requests.push({ path: req.url, method: req.method, servername: req.socket.servername, userAgent: req.headers['user-agent'], cookie: req.headers.cookie, referer: req.headers.referer, accept: req.headers.accept });
-    const r = routes[req.url];
+    wire.requests.push({ host: req.socket.servername, path: req.url, method: req.method, servername: req.socket.servername, userAgent: req.headers['user-agent'], cookie: req.headers.cookie, referer: req.headers.referer, accept: req.headers.accept, at: Date.now() });
+    // A route is keyed by host and path ('feeds-b.fictional-publisher.example/a.xml'), or by path alone for FICTIONAL_HOST (as before).
+    const r = routes[`${req.socket.servername}${req.url}`] || (req.socket.servername === FICTIONAL_HOST || !req.socket.servername ? routes[req.url] : undefined);
     if (!r) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('not found'); }
     if (typeof r === 'function') return r(req, res);   // a test-supplied handler (for example a response that stalls part-way)
     res.writeHead(r.status || 200, { 'content-type': r.type }); res.end(r.body);

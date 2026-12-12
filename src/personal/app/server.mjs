@@ -10,6 +10,8 @@ import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel, pathIn, withLock } from './home.mjs';
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
 import { adoptTransient, adoptRun } from './transient-handoff.mjs';
+import { acquireCollectionLock, holdsCollection } from './collection-lock.mjs';
+import { STANDING_FILE, standingAuthorises, withdrawStanding, readLedger, currentRecord, approvalStatus, currentScopes } from './standing-ledger.mjs';
 import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, readTaxonomy, realRunner } from './build.mjs';
 import { categoryFor, kickerHtml, sectionIndex } from './category.mjs';
 import { decisionDigest } from './decision.mjs';
@@ -47,13 +49,13 @@ export async function startServer(ctx, opts = {}) { return serve(ctx, { ...opts,
 // results it produced itself, for this home. This module does not import the run entry, so the preview and the command line cannot reach it.
 export async function __serveRealSession(ctx, opts = {}) { return serve(ctx, { ...opts, mode: 'real' }); }
 
-async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
+async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMode = null, mode, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
   try { verifyStoredShell(ctx, { remove: true }); } catch { /* a shell that cannot be read is simply not used */ }   // runtime safeguard: a stored shell that holds anything this program holds is removed before any page is served
   const real = mode === 'real';
   if (real) {
     if (transport) throw new Error('a real session takes no transport: requests go only through the approved run entry');
     if (ctx.fictionalPreview) throw new Error('a real session never serves a fictional preview home');
-    if (typeof runOnce !== 'function') throw new Error('a real session needs its approved run entry');
+    if (sessionMode === 'standing' ? typeof runStanding !== 'function' || runOnce : sessionMode !== 'trial' || typeof runOnce !== 'function' || runStanding) throw new Error('a real session needs exactly one run entry for its mode');
   } else {
     if (mode !== 'preview') throw new Error('unknown server mode');
     if (!transport) throw new Error('the server needs an injected fixture transport (P3 allows no real collection)');
@@ -62,7 +64,7 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
   const startedAt = now(), ownRuns = new WeakSet();   // real session: the run results this session itself produced
   let closed = false; const stop = new AbortController();   // real session: closing stops the run in flight and anything after it
   const token = randomBytes(24).toString('hex'), instance = randomBytes(8).toString('hex');
-  const session = { transient: [], refreshing: false, building: false, lastError: null, lastRefresh: null, refreshInfo: {}, sweptKey: null, failedClosed: false, buildFailedAt: 0 };
+  const session = { transient: [], refreshing: false, building: false, lastError: null, lastRefresh: null, refreshInfo: {}, sweptKey: null, failedClosed: false, buildFailedAt: 0, mode: real ? sessionMode : 'preview', progress: null, adopted: 0, lockOwnerId: null, abortSource: null };
   let boundPort = 0;
   const allowedHosts = () => new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
   const allowedOrigins = () => new Set([`http://127.0.0.1:${boundPort}`, `http://localhost:${boundPort}`]);
@@ -85,8 +87,11 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
   function reassessTransient(S, user, O, cfg) {
     const policy = cfg.itemPolicy || NO_ITEM_POLICY, t = now();
     const held = holdsFor(ctx, cfg.sources);   // a source suspended by the publisher's answer, or whose origin is under review, shows nothing it was given earlier
+    // A story collected under a standing approval is shown only while that approval still authorises it (withdrawal, needs review, lapse, a new grant:
+    // gone at once; a new grant does not bring it back). Decided once per approval per recompute.
+    const approvalOk = new Map(), standingOk = x => { if (!x.approval) return session.mode !== 'standing'; if (!approvalOk.has(x.approval)) approvalOk.set(x.approval, standingAuthorises(ctx, x.source, x.approval, t).ok); return approvalOk.get(x.approval); };
     session.transient = session.transient.flatMap(x => {
-      const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true || held[x.source]) return [];
+      const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true || held[x.source] || !standingOk(x)) return [];
       const v = viewItem({ id: x.id, title: x.title, summary: x.excerpt || '', url: x.url, publishedAt: x.publishedAt }, s, O);
       if (!v.headline || !v.url || v.retainable || !hostOk(s, v.url)) return [];
       const d = decideTransient({ ...x, title: v.headline, excerpt: v.excerpt, url: v.url }, s, derivedSource(s, O), policy, t);
@@ -100,7 +105,7 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
   const sig = () => {
     const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } };
     const h = n => { try { return createHash('sha256').update(readFileSync(pathIn(ctx, n))).digest('hex').slice(0, 16); } catch { return 'x'; } };
-    return `${h(rel.config)}|${h(rel.user)}|${f(rel.current)}|${f(rel.store)}|${h(rel.itemPolicy)}|${h(FETCH_STATE_FILE)}|${isoDate(now())}`;
+    return `${h(rel.config)}|${h(rel.user)}|${f(rel.current)}|${f(rel.store)}|${h(rel.itemPolicy)}|${h(FETCH_STATE_FILE)}|${h(STANDING_FILE)}|${isoDate(now())}`;   // the standing ledger too: a withdrawal in another window applies at once
   };
   function reconcile() {
     const t = now(), asOf = isoDate(t), key = sig();
@@ -143,10 +148,28 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
   }
   // Real session: Refresh runs the approved run entry once (the controlled trial). Its reading-only stories are adopted through the one-shot hand-over,
   // and only the content-free part (statuses and counts) is kept for the status line.
+  // The collection lock (collection-lock.mjs), for both modes: held from before selection until the last batch has committed, been handed over and its
+  // connector revoked; released before the final build (which needs no exclusivity: the build and generation handling have their own guards).
+  async function takeCollection() {
+    try { const l = await acquireCollectionLock(ctx, { instance, port: boundPort, mode: sessionMode }); session.lockOwnerId = l.ownerId; return { lock: l }; }
+    catch (e) {
+      const why = e.code === 'busy' ? (e.detail === 'this-session-or-process-is-collecting' ? 'already-refreshing' : 'another-collection-running')
+        : e.code === 'unsupported-filesystem' ? 'unsupported-filesystem' : e.code === 'ambiguous' ? 'collection-lock-ambiguous' : 'collection-lock-refused';
+      session.lastError = why === 'another-collection-running' ? 'Another Observable window is collecting for this home now. Nothing was sent. Try again when it has finished.'
+        : why === 'collection-lock-ambiguous' ? `A collection lock from an earlier Observable process could not be proved abandoned (${e.detail}). Nothing was sent. Close every Observable window and restart the computer; see "npm run personal:real -- collection-lock".`
+        : why === 'unsupported-filesystem' ? 'This Personal home is on a volume without hard links, which the collection lock needs. Nothing was sent. Use a local NTFS or ext4 volume.' : `The collection lock could not be taken (${e.code || 'error'}). Nothing was sent.`;
+      invalidate(); return { refused: why };
+    }
+  }
+  async function giveBackCollection(l) { if (!l) return; try { await l.release(); } catch { /* the next contender proves it gone */ } session.lockOwnerId = null; }
   async function doRealRefresh() {
     if (closed) return { status: 'closed' };
     if (session.refreshing) return { status: 'already-refreshing' };
+    if (sessionMode === 'standing') return doStandingRefresh();
     session.refreshing = true; const pressedAt = now();
+    const taken = await takeCollection();
+    if (taken.refused) { session.refreshing = false; return { status: taken.refused }; }
+    let lockHeld = taken.lock;
     try {
       const res = await runOnce(stop.signal);
       if (!res) { session.lastError = 'No approved run is available. A real refresh needs a new, separately approved run.'; invalidate(); return { status: 'no-approved-run' }; }
@@ -154,6 +177,7 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
       // Closed while the run was in flight: nothing is adopted, and the hand-over is discarded. (The approval was spent before the first request.)
       if (closed) { try { res.takeTransient(); } catch { /* already empty */ } return { status: 'closed' }; }
       const n = adoptOwnRun(res);
+      await giveBackCollection(lockHeld); lockHeld = null;   // committed, handed over and its connector revoked: exclusivity ends before the build
       session.refreshInfo = Object.fromEntries(Object.entries(res.sources || {}).map(([id, v]) => [id, { status: v.status === 'ok' ? 'ok' : v.status === 'skipped' || v.status === 'unavailable' ? v.status : 'error', ...(v.reason || v.code ? { reason: String(v.reason || v.code).slice(0, 60) } : {}) }]));
       const o = outcomeOf(res); session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: new Date(pressedAt).toISOString(), readableAfterMs: now() - pressedAt, ...o };   // readableAfterMs: from Refresh to the stories being on Reading now
       if (o.ok > 0) session.lastRefresh = session.lastAttempt.at;   // the last SUCCESSFUL refresh: at least one source read
@@ -162,7 +186,65 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
       if (o.ok > 0 || !liveGenerationId()) await scheduleBuild({ force: true });
       return { status: res.superseded ? 'superseded' : o.kind, transient: n, ...o };
     } catch (e) { session.lastAttempt = { at: new Date(now()).toISOString(), kind: 'failed', ok: 0, summary: `the approved run did not start or did not finish (${e.code || 'error'})` }; session.lastError = `The approved run did not start or did not finish (${e.code || 'error'}).`; logSafe(`approved run refused: ${e.code || 'error'}`); invalidate(); return { status: 'failed', error: session.lastError }; }
-    finally { session.refreshing = false; }
+    finally { await giveBackCollection(lockHeld); session.refreshing = false; }
+  }
+
+  // ---- the everyday Refresh, through standing approvals (PR 2) ----
+  // Each origin's batch is handed over as it finishes (gate 4 here, before anything is shown), so reading-only stories become readable origin by origin.
+  // One build at the end, only if retained stories changed or no site exists. The attempt records honest per-source outcomes and the actual times.
+  function adoptStandingBatch(res) {
+    const take = res && res.takeTransient;
+    if (!ownRuns.has(res) || typeof take !== 'function' || take.taken) throw Object.assign(new Error('result-not-from-this-session'), { code: 'result-not-from-this-session' });
+    if (closed) { take(); throw Object.assign(new Error('session-closed'), { code: 'session-closed' }); }
+    if (res.homeId !== ctx.homeId || !(Date.parse(res.at) >= startedAt)) { take(); throw Object.assign(new Error('result-not-from-this-session'), { code: 'result-not-from-this-session' }); }
+    const items = take();
+    if (res.superseded) return 0;
+    const read = Object.entries(res.sources || {}).filter(([, v]) => v && v.status === 'ok').map(([k]) => k), t = now();
+    const allowed = new Set(read.filter(id => res.approvals && res.approvals[id] && standingAuthorises(ctx, id, res.approvals[id].approvalId, t).ok));   // gate 4
+    adoptTransient(session, new Set(read), items.filter(x => x && allowed.has(x.source) && x.approval === res.approvals[x.source].approvalId));
+    return items.filter(x => x && allowed.has(x.source)).length;
+  }
+  const OUTCOME_WORDS = { read: 'read', 'not-due': 'not due yet', deferred: 'deferred to the next refresh', blocked: 'blocked', held: 'held by the publisher\'s answer or for review', cancelled: 'cancelled', failed: 'failed', superseded: 'superseded by a change during the refresh' };
+  async function doStandingRefresh() {
+    session.refreshing = true; const pressedAt = now();
+    const taken = await takeCollection();
+    if (taken.refused) { session.refreshing = false; return { status: taken.refused }; }
+    let lockHeld = taken.lock;
+    const marks = { first: null, last: null }; let stored = 0, adopted = 0;
+    session.progress = { read: 0, batches: 0 }; invalidate();
+    try {
+      const sum = await runStanding({ signal: stop.signal, registerAbort: f => { session.abortSource = f; }, onBatch: async b => {
+        ownRuns.add(b);
+        let n = 0; try { n = adoptStandingBatch(b); } catch (e) { logSafe(`hand-over refused: ${e.code || 'error'}`); }
+        const read = Object.values(b.sources || {}).filter(v => v && v.status === 'ok').length;
+        stored += b.retainedCount || 0; adopted += n; session.adopted += n;
+        if (n > 0 || (b.retainedCount || 0) > 0) { const t = now() - pressedAt; if (marks.first === null) marks.first = t; if (n > 0) marks.last = t; }
+        session.progress = { read: session.progress.read + read, batches: session.progress.batches + 1 };
+        invalidate();
+      } });
+      session.abortSource = null;
+      await giveBackCollection(lockHeld); lockHeld = null;
+      const collectionMs = now() - pressedAt, counts = {};
+      for (const v of Object.values(sum.outcomes)) counts[v.outcome] = (counts[v.outcome] || 0) + 1;
+      session.refreshInfo = Object.fromEntries(Object.entries(sum.outcomes).map(([id, v]) => [id, { status: v.outcome, ...(v.reason ? { reason: String(v.reason).slice(0, 80) } : {}), ...(v.until ? { nextAllowedAt: v.until } : {}) }]));
+      const ok = counts.read || 0, total = Object.keys(sum.outcomes).length;
+      const summary = Object.entries(counts).map(([k, n]) => `${n} ${OUTCOME_WORDS[k] || k}`).join(', ') || 'no source has a usable standing approval';
+      let buildMs = null, buildOk = null;
+      let buildError = null;
+      if (stored > 0 || !liveGenerationId()) { const b0 = now(); await scheduleBuild({ force: true }); buildMs = now() - b0; buildOk = !!liveGenerationId() && !session.buildFailedAt; if (!buildOk) buildError = session.lastError; }
+      const kind = total && ok === total ? 'ok' : ok > 0 ? 'partial' : 'failed';
+      session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: new Date(pressedAt).toISOString(), kind, ok, total, counts, summary, requests: sum.requests, refreshId: sum.refreshId,
+        timings: { firstReadableMs: marks.first, finalReadingOnlyMs: marks.last, collectionMs, buildMs, buildOk, totalMs: now() - pressedAt }, readableAfterMs: marks.last ?? marks.first };
+      if (ok > 0) session.lastRefresh = session.lastAttempt.at;
+      // A build that failed is reported apart from the collection, which succeeded or not on its own.
+      session.lastError = ok === 0 && total > 0 && !counts['not-due'] ? `No source could be read in this refresh: ${summary}.` : buildError;
+      invalidate();
+      return { status: kind, ...session.lastAttempt, outcomes: sum.outcomes, transient: adopted };
+    } catch (e) {
+      session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: new Date(pressedAt).toISOString(), kind: 'failed', ok: 0, summary: `the refresh did not start or did not finish (${e.code || 'error'})` };
+      session.lastError = `The refresh did not start or did not finish (${e.code || 'error'}).`; logSafe(`standing refresh refused: ${e.code || 'error'}`); invalidate();
+      return { status: 'failed', error: session.lastError };
+    } finally { session.abortSource = null; await giveBackCollection(lockHeld); session.progress = null; session.refreshing = false; invalidate(); }
   }
   // An honest account of a run: how many sources were read, suspended, unavailable or failed. Content-free (counts and codes).
   function outcomeOf(res) {
@@ -272,20 +354,36 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
   }
   const when = iso => iso ? esc(new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC') : 'never';
   const statusLine = health => {
-    if (session.refreshing) return 'Refreshing now';
+    if (session.refreshing) return session.progress ? `Refreshing: ${session.progress.read} source${session.progress.read === 1 ? '' : 's'} read so far` : 'Refreshing now';
     const ok = health.lastSuccessfulRefresh ? `Last successful refresh ${when(health.lastSuccessfulRefresh)}` : 'Not refreshed successfully yet';
     const a = session.lastAttempt;   // real session: the last ATTEMPT, kept apart from the last success
     if (!a || (a.kind === 'ok' && health.lastSuccessfulRefresh === a.at)) return ok;
-    return `${ok}. Last attempt ${when(a.at)}: ${a.kind === 'partial' ? 'partly successful' : a.kind === 'ok' ? 'successful' : 'not successful'} (${esc(a.summary)})`;
+    return `${ok}. Last attempt ${when(a.at)}: ${a.kind === 'partial' ? 'partly successful' : a.kind === 'ok' ? 'successful' : 'not successful'} (${esc(a.summary)})${a.timings && a.timings.firstReadableMs !== null ? `; first stories readable after ${(a.timings.firstReadableMs / 1000).toFixed(1)} s` : ''}${a.timings && a.timings.buildOk === false ? '; the pages could not be rebuilt' : ''}`;
   };
 
   // Deleting kept stories is destructive, so each Delete control only opens a confirmation. Nothing is sent until the confirm button inside it is used;
   // Cancel (or Escape) closes it and changes nothing. The region is hidden until opened, and the script in patches.mjs shows and hides it.
   const confirmOpener = (id, label) => `<button type="button" class="toggle" data-confirm-open aria-expanded="false" aria-controls="${id}">${label}</button>`;
   const confirmRegion = (id, heading, scopeText, api, body, confirmLabel) => `<div class="confirm" id="${id}" role="group" aria-labelledby="${id}-h" data-confirm hidden><p class="hl hC" id="${id}-h">${heading}</p><p class="body-s">${scopeText} The copies kept on this computer cannot be recovered once deleted. This does not unsubscribe you from any source and does not remove your saved links. It does not stop a later refresh from fetching a source's current stories again, if its rules allow and you are still subscribed.</p><div class="row gap16"><button type="button" class="btnk" data-api="${api}" data-body="${esc(JSON.stringify(body))}">${confirmLabel}</button><button type="button" class="toggle" data-confirm-cancel>Cancel</button></div></div>`;
+  // The approval state on Sources and health (standing sessions only): one plain line, and whether it can be withdrawn here.
+  function standingLine(sourceId, st) {
+    if (session.mode !== 'standing') return null;
+    let ledger; try { ({ ledger } = readLedger(ctx)); } catch (e) { return { state: 'unusable', text: `Standing approvals cannot be read (${e.code || 'error'}): nothing is collected.`, withdrawable: false }; }
+    const r = currentRecord(ledger, sourceId);
+    if (!r) return { state: 'none', text: 'No standing approval: not collected. Granting is done at the command line.', withdrawable: false };
+    if (r.state === 'withdrawn') return { state: 'withdrawn', text: `Standing approval withdrawn ${when(r.stateAt)}: not collected.`, withdrawable: false };
+    const cur = currentScopes(ctx, st.asOf), a = approvalStatus(r, cur.scopes ? cur.scopes.get(sourceId) : undefined, st.asOf);
+    const reason = (a.reasons || [])[0];
+    if (!a.usable) return { state: a.state, text: a.state === 'needs-review' ? `Standing approval needs review${reason ? `: ${reason.path} (${reason.detail})` : ''}. Not collected until granted again.` : a.state === 'lapsed' ? 'Standing approval lapsed: terms evidence over 24 months old (project policy). Not collected.' : `Standing approval ${a.state}: not collected.`, withdrawable: true };
+    const ri = session.refreshInfo[sourceId];
+    const next = ri && ri.nextAllowedAt ? ` Next refresh possible after ${when(ri.nextAllowedAt)}.` : '';
+    const remind = a.evidence && a.evidence.state === 'reminder' ? ` Terms reviewed ${a.evidence.retrievedAt}: project policy suggests re-reading them.` : '';
+    return { state: 'active', text: `Standing approval: active since ${when(r.grantedAt)}${a.narrowed ? ', narrowed' : ''}.${next}${remind}`, withdrawable: true };
+  }
   function dynamicPage(path, st) {
     const { cfg, user, O, S } = st; const store = loadStore(ctx), health = loadHealth(ctx);
-    const status = `<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
+    const modeLine = session.mode === 'standing' ? '<p class="meta-s" data-session-mode="standing">Everyday refresh session: sources with a standing approval</p>' : session.mode === 'trial' ? '<p class="meta-s" data-session-mode="trial">Single-use trial session</p>' : '';
+    const status = `${modeLine}<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
     if (path === '/live/') {
       const catOf = labels(st);
       // The source's reviewed attribution (a condition of reading for publishers such as RUSI), shown with every story, next to it.
@@ -334,9 +432,12 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
         else if (!sub) state = 'Not subscribed.';
         else if (h.error) state = `Could not be read at the last attempt (${esc(h.error)}). Your kept stories are unchanged; it is tried again at the next refresh${h.lastAttemptMs ? '' : ''}.`;
         else if (ri.status === 'skipped') state = `Skipped: ${esc(ri.reason)}. Next allowed ${when(ri.nextAllowedAt)}.`;
+        else if (['not-due', 'deferred', 'blocked', 'cancelled', 'superseded'].includes(ri.status)) state = `Last refresh: ${esc(OUTCOME_WORDS[ri.status] || ri.status)}${ri.reason ? ` (${esc(ri.reason)})` : ''}.${h.lastOk ? ` Last read ${when(h.lastOk)}.` : ''}`;
         else if (ri.status === 'unavailable') state = `Not refreshed: ${esc(ri.reason)}.`;
         else state = h.lastOk ? `Working. Last read ${when(h.lastOk)}.` : 'Not read yet.';
-        return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span class="meta">${state}</span><span>${sourceChips(s, O)}</span></div></li>`;
+        const ap = standingLine(s.id, st), i = cfg.sources.indexOf(s);
+        const control = ap && ap.withdrawable ? `${confirmOpener(`confirm-wd-${i}`, 'Withdraw standing approval')}<div class="confirm" id="confirm-wd-${i}" role="group" aria-labelledby="confirm-wd-${i}-h" data-confirm hidden><p class="hl hC" id="confirm-wd-${i}-h">Withdraw the standing approval for ${esc(s.name)}?</p><p class="body-s">Refresh stops collecting this source, and a request to it in progress is cancelled. Its reading-only stories leave Reading now. Kept stories, saved links and notes stay. Granting again is done at the command line.</p><div class="row gap16"><button type="button" class="btnk" data-api="/api/standing/withdraw" data-body="${esc(JSON.stringify({ sourceId: s.id }))}">Withdraw</button><button type="button" class="toggle" data-confirm-cancel>Cancel</button></div></div>` : '';
+        return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span class="meta">${state}</span>${ap ? `<span class="meta-s" data-standing="${esc(ap.state)}">${esc(ap.text)}</span>` : ''}<span>${sourceChips(s, O)}</span></div>${control}</li>`;
       });
       return shell(st, 'Sources and health', `${status}<p class="body-s" data-explain="sources">Each line shows what a source's rules allow here. <b>Keeps: yes</b> means its headlines and links may stay on this computer for a limited time and are then removed. A source that does not say so is read while this program runs and is never stored.</p><ul class="stack gap16">${rows.join('')}</ul>`);
     }
@@ -358,7 +459,7 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
   async function api(req, res, path, body, st) {
     const { cfg, user, O, S } = st;
     switch (path) {
-      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale, lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
+      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, mode: session.mode, progress: session.progress, adopted: session.adopted, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale, lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
       case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
       case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
       case '/api/preferences': return withLock(ctx, 'state', async () => {   // P4: a topic level, or a reset; nothing else is accepted
@@ -407,6 +508,13 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
         const u = loadUser(ctx); if (!u.customFeeds.some(f => f.url === url)) u.customFeeds.push({ url, addedAt: new Date(now()).toISOString(), status: 'pending' });
         saveUser(ctx, u); invalidate(); return json(res, 200, { ok: true, status: 'pending-not-fetched' });
       });
+      case '/api/standing/withdraw': {   // PR 2: one source's standing approval, withdrawn from the page; a request of it on the wire is cancelled
+        if (session.mode !== 'standing') return json(res, 409, { ok: false, error: 'not-a-standing-session' });
+        const id = body && body.sourceId; if (typeof id !== 'string' || !S[id]) return json(res, 400, { ok: false, error: 'unknown-source' });
+        try { await withdrawStanding(ctx, id, { by: 'app' }); } catch (e) { return json(res, 409, { ok: false, error: e.code || 'refused' }); }
+        if (typeof session.abortSource === 'function') session.abortSource(id);
+        invalidate(); return json(res, 200, { ok: true });
+      }
       case '/api/stop': json(res, 200, { ok: true }); setTimeout(() => (onStop ? onStop() : shutdown()), 20); return;
       default: return deny(res, 404, 'not-found');
     }
@@ -420,6 +528,8 @@ async function serve(ctx, { port = 0, transport, runOnce, mode, now = () => Date
       const sfs = req.headers['sec-fetch-site']; if (sfs !== undefined && !['same-origin', 'none'].includes(sfs)) return deny(res, 403, 'cross-site');
       if (!['GET', 'HEAD', 'POST'].includes(req.method)) return deny(res, 405, 'method');
       const u = new URL(req.url, `http://${host}`); const path = u.pathname;
+      // The collection lock's live challenge (collection-lock.mjs): read-only, no token, nothing changed. It says whether THIS session holds the named lock.
+      if (path === '/api/collection-owner' && req.method === 'GET') { const id = String(u.searchParams.get('ownerId') || ''); return json(res, 200, { instance, homeId: ctx.homeId, holding: !!id && session.lockOwnerId === id && holdsCollection(id, ctx.homeId) }); }
       const st = reconcile();
       if (!st.ok && path.startsWith('/api/')) return deny(res, 503, 'configuration-unusable');
       if (!st.ok) return send(res, 503, shell(null, 'Configuration problem', `<p class="body-s">The permission configuration cannot be used (${esc(st.error)}). Nothing is shown until it is fixed; nothing from before is shown once it is.</p>`));

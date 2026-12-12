@@ -102,8 +102,22 @@ export function reconcileStore(ctx, now = Date.now()) {
   return rep;
 }
 
+// A lock taken by another process is refused at once by withLock; the standing commit waits briefly for it instead (local contention only, never a
+// network retry): a withdrawal or a configuration change in another window takes milliseconds.
+async function withLockWaiting(ctx, name, fn, ms = 3000) {
+  const t0 = Date.now();
+  for (;;) { try { return await withLock(ctx, name, fn); } catch (e) { if (e.code !== 'locked' || Date.now() - t0 > ms) throw e; await new Promise(r => setTimeout(r, 50)); } }
+}
+
 // `force` asks for an update now; it can never override a source's minimum retrieval interval (a mandatory publisher condition).
-export async function refresh(ctx, { transport, now = Date.now(), only = null, clock = null } = {}) {   // `only`: a Set of source ids, so a run can be limited to the sources of an approved plan
+// Standing collection (PR 2) adds two gates and keeps the trial path exactly as it was when they are absent:
+//   - `contentGate(sourceId)`: asked when a feed body has arrived, BEFORE it is parsed (gate 2); anything but true drops the body unparsed;
+//   - `commitGate.decide(commitAt)`: asked at commit (gate 3) under the 'standing' lock and then the 'state' lock, in that order (nothing takes them
+//     the other way round, so no deadlock), so no withdrawal or configuration change can land between the decision and the write. It returns
+//     a Map of sourceId -> reason for every source whose material may not be committed; their items are neither kept nor handed over.
+// `refreshStartedAt`: the start of the whole Refresh, recorded as the last successful refresh when this batch read a source (one definition for
+// every batch of a Refresh).
+export async function refresh(ctx, { transport, now = Date.now(), only = null, clock = null, contentGate = null, commitGate = null, refreshStartedAt = null } = {}) {   // `only`: a Set of source ids, so a run can be limited to the sources of an approved plan
   if (!transport || typeof transport.get !== 'function') throw new Error('refresh needs an injected transport (P3 allows only fictional fixtures)');
   return withLock(ctx, 'refresh', async () => {
     // Phase 1: decide from the current configuration, fetch and collect. Nothing is written. The decisions used are remembered as a digest.
@@ -123,10 +137,17 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
     }
     const register = derivedRegister(cfg, asOf, canFetch);
     const scratch = emptyState(ctx.stamp());   // never persisted: the store is the only retained record
-    const r = await collect({ register, state: scratch, fetchSource: async src => transport.get(src.feeds[0].url), now, itemPolicy: cfg.itemPolicy || NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
+    const fetchSource = async src => {
+      const got = await transport.get(src.feeds[0].url);
+      if (contentGate && got && (got.status === 200 || got.status === 304)) { const g = contentGate(src.id); if (g !== true) return { status: 'error', code: (g && g.code) || 'not-authorised' }; }
+      return got;
+    };
+    const r = await collect({ register, state: scratch, fetchSource, now, itemPolicy: cfg.itemPolicy || NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
     // Phase 2: commit, under the state lock, only if the decisions are still the ones the content was produced under. Otherwise nothing is
     // written and the person's later change (a withdrawal, a deletion, a subscription change) stands.
-    return withLock(ctx, 'state', async () => {
+    const stateLock = fn => (commitGate ? withLockWaiting(ctx, 'state', fn) : withLock(ctx, 'state', fn));
+    const commit = () => stateLock(async () => {
+      const denied = commitGate ? commitGate.decide(Math.max(now, typeof clock === 'function' ? Number(clock()) || now : now)) : new Map();
       const cfg2 = loadConfig(ctx), user2 = loadUser(ctx);
       // Collection can take time, and permission or retention dates end at midnight: the commit is decided as of the time it happens, not of the run's start.
       // If the date has moved on and anything that decides what may be kept differs, nothing is written; otherwise it is committed under the later date.
@@ -137,7 +158,7 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
       result.swept = sweep(store, S, O); result.swept.itemLevel = sweepItemLevel(store, cfg2, O, commitAt);
       const perSource = {};
       for (const it of Object.values(r.state.items)) {
-        const s = S[it.sourceId]; if (!s || !it.title || !canFetch.has(s.id)) continue;
+        const s = S[it.sourceId]; if (!s || !it.title || !canFetch.has(s.id) || denied.has(s.id)) continue;
         const item = { id: it.id, title: it.title, summary: it.excerpt || '', url: it.url, publishedAt: it.publishedAt };
         const v = viewItem(item, s, O);
         const c = perSource[s.id] = perSource[s.id] || { fetched: 0, stored: 0, transient: 0 };
@@ -156,18 +177,23 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
       }
       for (const id of canFetch) {
         const meta = r.state.sources[id] || {};
-        const ok = meta.health === 'ok';
         const prev = health.sources[id] || {};
+        if (denied.has(id)) {   // retrieved (or attempted) under an approval that no longer stands: nothing from it is kept or shown
+          health.sources[id] = { lastAttemptMs: now, lastAttempt: result.at, lastOk: prev.lastOk || null, error: denied.get(id), failStreak: prev.failStreak || 0 };
+          result.sources[id] = { status: 'cancelled', reason: denied.get(id) }; continue;
+        }
+        const ok = meta.health === 'ok';
         health.sources[id] = { lastAttemptMs: now, lastAttempt: result.at, lastOk: ok ? result.at : prev.lastOk || null, error: ok ? null : (meta.lastError || 'no response'), failStreak: meta.failStreak || 0 };
         result.sources[id] = ok ? { status: 'ok', ...(perSource[id] || { fetched: 0, stored: 0, transient: 0 }) } : { status: 'error', reason: meta.lastError || 'no response' };
       }
       persistStore(ctx, store, cfg2, O);
       syncValidators(ctx, { store, cfg: cfg2, O, result, pend: typeof transport.takeValidators === 'function' ? transport.takeValidators() : {} });
-      if ([...canFetch].some(id => result.sources[id].status === 'ok')) health.lastSuccessfulRefresh = result.at;
+      if ([...canFetch].some(id => result.sources[id].status === 'ok')) health.lastSuccessfulRefresh = refreshStartedAt ? new Date(refreshStartedAt).toISOString() : result.at;
       atomicWrite(ctx, rel.health, health);
       result.quarantine = r.state.quarantine;
       result.digest = D0;
       return result;
     });
+    return commitGate ? withLockWaiting(ctx, 'standing', commit) : commit();
   });
 }
