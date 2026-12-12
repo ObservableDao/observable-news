@@ -26,7 +26,7 @@ function certificate({ subject, issuer, publicKey, signingKey, ca, dnsName }) {
   const now = Date.now();
   const extensions = [ext('2.5.29.19', true, ca ? seq(tlv(0x01, Buffer.from([0xff]))) : seq())];
   if (ca) extensions.push(ext('2.5.29.15', true, tlv(0x03, Buffer.from([0x01, 0x06]))));                 // keyCertSign, cRLSign
-  if (dnsName) extensions.push(ext('2.5.29.17', false, seq(tlv(0x82, Buffer.from(dnsName)))));          // subjectAltName: dNSName
+  if (dnsName) extensions.push(ext('2.5.29.17', false, seq(...[].concat(dnsName).map(n => tlv(0x82, Buffer.from(n))))));   // subjectAltName: dNSName (one or more)
   const tbs = seq(explicit(0, int(Buffer.from([2]))), int(randomBytes(12)), ECDSA_SHA256, name(issuer),
     seq(time(new Date(now - 86_400_000)), time(new Date(now + 86_400_000))), name(subject),
     publicKey.export({ type: 'spki', format: 'der' }), explicit(3, seq(...extensions)));
@@ -38,10 +38,10 @@ export function makeCa(label) {
   const k = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), name = `Observable offline test CA: ${label} (not trusted anywhere else)`;
   return { name, privateKey: k.privateKey, pem: pem('CERTIFICATE', certificate({ subject: name, issuer: name, publicKey: k.publicKey, signingKey: k.privateKey, ca: true })) };
 }
-// A server certificate for `host`, signed by `ca`: { certPem, keyPem }.
+// A server certificate for `host` (a name, or a list of names: the first is the subject), signed by `ca`: { certPem, keyPem }.
 export function issueLeaf(ca, host) {
-  const k = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  return { certPem: pem('CERTIFICATE', certificate({ subject: host, issuer: ca.name, publicKey: k.publicKey, signingKey: ca.privateKey, ca: false, dnsName: host })), keyPem: k.privateKey.export({ type: 'pkcs8', format: 'pem' }) };
+  const k = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }), names = [].concat(host);
+  return { certPem: pem('CERTIFICATE', certificate({ subject: names[0], issuer: ca.name, publicKey: k.publicKey, signingKey: ca.privateKey, ca: false, dnsName: names })), keyPem: k.privateKey.export({ type: 'pkcs8', format: 'pem' }) };
 }
 // { caPem, certPem, keyPem } for `host` (a CA and one server certificate it signed).
 export function makeTestTls(host) { const ca = makeCa('trusted'), leaf = issueLeaf(ca, host); return { caPem: ca.pem, ...leaf }; }
@@ -52,10 +52,11 @@ export function makeTestTls(host) { const ca = makeCa('trusted'), leaf = issueLe
 //   wrong-host  for another host name, from the same CA (host-name validation must refuse it)
 //   untrusted   for `host`, from a second CA that is never trusted (chain validation must refuse it)
 // No private key of a CA is written; the leaf keys exist only for the local test server.
-export function writeTestTls(dir, host) {
+// `extraHosts`: further fictional host names the trusted certificate also covers (the standing scenarios use several independent origins).
+export function writeTestTls(dir, host, extraHosts = []) {
   const trusted = makeCa('trusted'), stranger = makeCa('never trusted');
   writeFileSync(join(dir, 'ca.pem'), trusted.pem);
-  for (const [name, leaf] of [['trusted', issueLeaf(trusted, host)], ['wrong-host', issueLeaf(trusted, `other-host.${host}`)], ['untrusted', issueLeaf(stranger, host)]]) {
+  for (const [name, leaf] of [['trusted', issueLeaf(trusted, [host, ...extraHosts])], ['wrong-host', issueLeaf(trusted, `other-host.${host}`)], ['untrusted', issueLeaf(stranger, host)]]) {
     writeFileSync(join(dir, `${name}.cert.pem`), leaf.certPem); writeFileSync(join(dir, `${name}.key.pem`), leaf.keyPem);
   }
   return join(dir, 'ca.pem');

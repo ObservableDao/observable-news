@@ -1,7 +1,7 @@
 // The offline network scenarios, run one per process by test/personal-real-network.test.mjs (not itself a test file). Each process trusts only
 // the throwaway test CA (NODE_EXTRA_CA_CERTS) and has the wire interceptor beneath the network guard (imported first), so the real production
 // path runs down to a validated TLS connection to a fictional host, with no real network. Usage: node real-network-scenarios.mjs <scenario>
-import { wire, FICTIONAL_HOST, FICTIONAL_ADDRESS, startFictionalPublisher } from './wire-interceptor.mjs';
+import { wire, FICTIONAL_HOST, FICTIONAL_HOSTS, FICTIONAL_ADDRESS, startFictionalPublisher } from './wire-interceptor.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import https from 'node:https';
@@ -79,7 +79,7 @@ const scenarios = {
     const { home, quiet, hash } = await preparedHome();
     let s = null, down = null;
     try {
-      await main(['start', '--home', home, '--port', '0'], { ...quiet, onSession: (x, d) => { s = x; down = d; } });
+      await main(['start', '--trial', '--home', home, '--port', '0'], { ...quiet, onSession: (x, d) => { s = x; down = d; } });
       await sleep(300);
       assert.deepEqual(wire.connects, [], 'opening made no connection'); assert.deepEqual(wire.requests, [], 'opening made no request');
       assert.equal((await main(['status', '--home', home], quiet)).approval, 'approved and unused');
@@ -151,7 +151,7 @@ const scenarios = {
     const { home, quiet } = await preparedHome();
     let s = null, down = null;
     try {
-      await main(['start', '--home', home, '--port', '0'], { ...quiet, onSession: (x, d) => { s = x; down = d; } });
+      await main(['start', '--trial', '--home', home, '--port', '0'], { ...quiet, onSession: (x, d) => { s = x; down = d; } });
       const pressed = call(s, '/api/refresh', { method: 'POST', body: {} }).catch(e => ({ closedWhileWaiting: e.code || true }));
       await until(() => wire.requests.some(q => q.path === new URL(a).pathname), 10_000, 'the first feed request is in flight');
       await sleep(300);   // its body has started and is stalled; the approved connector is live
@@ -187,6 +187,74 @@ const scenarios = {
     }
   },
 };
+
+// ---- PR 2: the everyday Refresh, end to end: the ACTUAL command line (`start`, a standing session), Refresh through the session's API, the standing
+// run entry, the PRODUCTION transport and the approved connector, over validated TLS to fictional hosts. The standing approvals rest on trial evidence
+// made beforehand by the single-use trial's own logic (offline seam, in the past) and on eligibility recorded and grants confirmed through the CLI.
+const standingSources = async n => { const { source } = await import('./standing-refresh-support.mjs'); return FICTIONAL_HOSTS.slice(0, n).map((h, i) => source(`fictional-${'abcde'[i]}`, { host: h })); };
+async function standingSessionFor(sources) {
+  const { standingHome } = await import('./standing-refresh-support.mjs');
+  const h = await standingHome(sources);
+  let s = null, down = null;
+  await main(['start', '--home', h.home, '--port', '0'], { env: {}, out: () => {}, harness: true, onSession: (x, d) => { s = x; down = d; } });
+  return { ...h, s, down };
+}
+const timing = (name, t0, st, extra = {}) => console.log(`TIMING ${JSON.stringify({ case: name, pressToResponseMs: Date.now() - t0, requests: wire.requests.length, ...st.lastAttempt.timings, outcomes: Object.fromEntries(Object.entries(st.sources).map(([k, v]) => [k, v.refresh && `${v.refresh.status}${v.refresh.reason ? `:${v.refresh.reason}` : ''}`])), ...extra })}`);
+// Each fictional publisher links to its own pages (a story linking to another host is not this source's story).
+const hostFeed = (h, title) => ({ type: 'application/rss+xml', body: rssOf({ id: 'fictional', name: 'Fictional publisher', homepage: `https://${h}/` }, [{ title, link: `https://${h}/commentary/fictional-1`, published: Date.now() - 3600_000, summary: 'Fictional description that is never kept' }]) });
+const feedPaths = (n) => Object.fromEntries(FICTIONAL_HOSTS.slice(0, n).flatMap(h => [[`${h}/robots.txt`, ROBOTS], [`${h}/feed.xml`, hostFeed(h, `Sample: fictional story from ${h}`)]]));
+Object.assign(scenarios, {
+  // Two fast feeds at one origin (RUSI-shaped): robots.txt and two feeds, 2 s apart, identified, over validated TLS; readable after about 4 s.
+  async 'RN-S1'() {
+    const { source } = await import('./standing-refresh-support.mjs');
+    const S = [source('fictional-a', { host: FICTIONAL_HOST, path: 'a.xml' }), source('fictional-b', { host: FICTIONAL_HOST, path: 'b.xml' })];
+    const publisher = await startFictionalPublisher({ '/robots.txt': ROBOTS, '/a.xml': feed(HEADLINES[0], 1), '/b.xml': feed(HEADLINES[1], 2) });
+    const x = await standingSessionFor(S);
+    try {
+      await sleep(300); assert.deepEqual(wire.requests, [], 'opening made no request');
+      const t0 = Date.now(), r = JSON.parse((await call(x.s, '/api/refresh', { method: 'POST', body: {} })).text); await x.s.idle();
+      const st = JSON.parse((await call(x.s, '/api/state')).text); timing('RN-S1 two fast feeds, one origin (real time)', t0, st);
+      assert.equal(r.status, 'ok', JSON.stringify(r)); assert.deepEqual(wire.requests.map(q => q.path), ['/robots.txt', '/a.xml', '/b.xml']);
+      for (const q of wire.requests) { assert.equal(q.userAgent, UA, 'the recorded product identifier (as the trial evidence)'); assert.equal(q.method, 'GET'); assert.equal(q.referer, undefined); assert.equal(q.servername, FICTIONAL_HOST); assert.equal(q.cookie, undefined); }
+      assert.ok(wire.requests[2].at - wire.requests[0].at >= 3900, 'spacing of 2 s between requests');
+      const live = (await call(x.s, '/live/')).text; for (const h of HEADLINES) assert.ok(live.includes(h), h);
+      assert.ok(st.lastAttempt.timings.firstReadableMs < 10_000, 'readable well within the 10 s target');
+      assert.deepEqual(wire.refused, []);
+    } finally { await x.down(); await publisher.close(); }
+  },
+  // Five independent origins: one batch each, readable origin by origin; ten requests, about 18 s.
+  async 'RN-S2'() {
+    const publisher = await startFictionalPublisher(feedPaths(5));
+    const x = await standingSessionFor(await standingSources(5));
+    try {
+      const t0 = Date.now(), r = JSON.parse((await call(x.s, '/api/refresh', { method: 'POST', body: {} })).text); await x.s.idle();
+      const st = JSON.parse((await call(x.s, '/api/state')).text); timing('RN-S2 five independent origins (real time)', t0, st);
+      assert.equal(r.status, 'ok', JSON.stringify(r.outcomes)); assert.equal(wire.requests.length, 10);
+      assert.deepEqual([...new Set(wire.requests.map(q => q.servername))].sort(), FICTIONAL_HOSTS.slice(0, 5).sort());
+      assert.ok(st.lastAttempt.timings.firstReadableMs < st.lastAttempt.timings.finalReadingOnlyMs, 'readable origin by origin');
+      assert.ok(st.lastAttempt.timings.collectionMs < 45_000);
+      const runs = readdirSync(join(x.home, RUNS_DIR)).filter(n => n.includes('-standing-')); assert.equal(runs.length, 5, 'one content-free run record per origin batch');
+    } finally { await x.down(); await publisher.close(); }
+  },
+  // Withdrawal from the page while one origin's body is stalled on the wire: that request is aborted, nothing of it is kept or shown; the others are read.
+  async 'RN-S3'() {
+    const hosts = FICTIONAL_HOSTS.slice(0, 3), routes = feedPaths(3); routes[`${hosts[1]}/feed.xml`] = stalled();
+    const publisher = await startFictionalPublisher(routes);
+    const x = await standingSessionFor(await standingSources(3));
+    try {
+      const t0 = Date.now(), pressed = call(x.s, '/api/refresh', { method: 'POST', body: {} });
+      await until(() => wire.requests.some(q => q.servername === hosts[1] && q.path === '/feed.xml'), 30_000, 'the stalled feed is on the wire');
+      await sleep(300);
+      const w = JSON.parse((await call(x.s, '/api/standing/withdraw', { method: 'POST', body: { sourceId: 'fictional-b' } })).text); assert.equal(w.ok, true);
+      const r = JSON.parse((await pressed).text); await x.s.idle();
+      const st = JSON.parse((await call(x.s, '/api/state')).text); timing('RN-S3 withdrawal during collection (real time)', t0, st);
+      assert.equal(r.outcomes['fictional-b'].outcome, 'cancelled'); assert.equal(r.outcomes['fictional-b'].reason, 'approval-withdrawn');
+      assert.equal(r.outcomes['fictional-a'].outcome, 'read'); assert.equal(r.outcomes['fictional-c'].outcome, 'read');
+      await until(() => publisher.openConnections() === 0, 3000, 'the stalled connection was closed');
+      const live = (await call(x.s, '/live/')).text; assert.ok(!live.includes(hosts[1]), 'nothing of the withdrawn source'); assert.ok(live.includes(hosts[0]) && live.includes(hosts[2]));
+    } finally { await x.down(); await publisher.close(); }
+  },
+});
 
 const name = process.argv[2];
 if (!scenarios[name]) { console.error(`unknown scenario ${name}`); process.exit(2); }

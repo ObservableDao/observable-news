@@ -66,7 +66,16 @@ const ROBOTS_REFUSAL = new Set([401, 403, 451]);
 // A body whose consumer is followed to the end: `release` runs once it is read to the end, abandoned (return), or fails, whichever comes first.
 async function* heldUntilDone(body, release) { try { for await (const chunk of body) yield chunk; } finally { release(); } }
 
-export function createTransportCore({ plan, userAgent, fetchImpl, load, save, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), isPermitted = () => true, mayUseValidators = () => false, signal = null }) {
+// Standing collection (PR 2, 12 December 2026) adds, for every request that would reach the wire:
+//   - `startCutoffAt` (ms): no request starts at or after it, checked AFTER the spacing wait ('refresh-start-cutoff', nothing sent);
+//   - `deadlineAt` (ms): a request still in flight then is aborted, body and decompression included ('refresh-deadline');
+//   - `sourceSignal(sourceId)`: an AbortSignal for one source (an in-app withdrawal of its standing approval: 'approval-withdrawn');
+// each with its own reason code, apart from 'session-closed' (the session's stop signal). `setTimer` exists for the offline seam only.
+// It also RESERVES every attempt in the persisted fetch state before the connection is opened (review finding B): the source's interval, the
+// origin's batch and the global spacing are written first, then the request is sent, then the record is reconciled with what happened. A process
+// that ends while a request is in flight therefore leaves the attempt recorded (with `reservedAt`), conservatively; a reservation does not mean
+// the publisher received anything, and nothing is invented about an answer that never arrived.
+export function createTransportCore({ plan, userAgent, fetchImpl, load, save, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), isPermitted = () => true, mayUseValidators = () => false, signal = null, startCutoffAt = null, deadlineAt = null, sourceSignal = null, setTimer = (f, ms) => { const t = setTimeout(f, ms); return () => clearTimeout(t); } }) {
   validatePlan(plan);
   if (typeof userAgent !== 'string' || !userAgent.startsWith(`${PRODUCT_TOKEN}/`)) throw new RealTransportRefused('no-identifier');
   if (typeof fetchImpl !== 'function' || typeof load !== 'function' || typeof save !== 'function') throw new RealTransportRefused('incomplete-dependencies');
@@ -85,6 +94,16 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
   const coded = code => Object.assign(new Error(code), { code });
   const verdict = (sourceId, req) => { const r = isPermitted(sourceId, req); return r === true || (r && r.ok === true) ? null : (r && typeof r === 'object' && r.code) || 'permission-withdrawn'; };
 
+  // The reservation: the attempt is written to the CURRENT persisted state before anything is sent (the source's interval runs from now, the origin's
+  // batch is this run's, the global spacing is from now) and marked `reservedAt` until doGet reconciles it. If writing fails, nothing is sent.
+  const reserve = (cur, at) => {
+    const fresh = load() || emptyFetchState(); fresh.sources ||= {}; fresh.origins ||= {};
+    const fs = fresh.sources[cur.src.sourceId] || (fresh.sources[cur.src.sourceId] = {});
+    fs.lastRequestAt = Math.max(Number(fs.lastRequestAt) || 0, at); fs.reservedAt = at;
+    fresh.lastWireAt = Math.max(Number(fresh.lastWireAt) || 0, at);
+    const ob = fresh.origins[cur.origin] || (fresh.origins[cur.origin] = {}); if (ob.batchRun !== runId) { ob.batchAt = at; ob.batchRun = runId; }
+    save(fresh);
+  };
   // Every request that reaches the wire goes through here, in this order: the exact endpoint, the global spacing wait, the permission check (so a
   // withdrawal during the wait, or during the previous request, stops this one), the budget, and only then the connection.
   const wire = async (url, o) => {
@@ -97,7 +116,12 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     if (why) { refusal = why; throw coded(why); }
     if (requests >= L.maxRequests) throw coded('request-budget-exhausted');
     if (signal && signal.aborted) { refusal = 'session-closed'; throw coded('session-closed'); }
+    const ss = typeof sourceSignal === 'function' ? sourceSignal(cur.src.sourceId) : null;
+    if (ss && ss.aborted) { refusal = 'approval-withdrawn'; throw coded('approval-withdrawn'); }
+    if (startCutoffAt !== null && now() >= startCutoffAt) { refusal = 'refresh-start-cutoff'; throw coded('refresh-start-cutoff'); }
+    if (deadlineAt !== null && now() >= deadlineAt) { refusal = 'refresh-deadline'; throw coded('refresh-deadline'); }
     requests++; getRequests++; attempted = true; lastWire = now();
+    reserve(cur, lastWire);   // persisted before the connection is opened
     // A stop signal (the session closing) also aborts a request already on the wire.
     // A stop signal (the session closing) also aborts a request already on the wire. The two signals (the fetcher's time limit and the stop) are
     // joined by hand, and the listeners removed when the request ends.
@@ -106,14 +130,17 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     // (corrected 11 December 2026, second review: a stalled body outlived both the time limit and the session's stop).
     let res;
     try {
-      if (!signal) res = await fetchImpl(url, o);
+      if (!signal && !ss && deadlineAt === null) res = await fetchImpl(url, o);
       else {
+        // The session's stop, the source's own withdrawal and the Refresh deadline are joined with the fetcher's time limit by hand; each keeps its
+        // own reason, and all of them govern the WHOLE response (body and decompression), with listeners removed when the body is finished.
         const ac = new AbortController(), inner = o && o.signal;
-        const onStop = () => { if (!refusal) refusal = 'session-closed'; ac.abort(); }, onAbort = () => ac.abort();
+        const onStop = () => { if (!refusal) refusal = 'session-closed'; ac.abort(); }, onWithdraw = () => { if (!refusal) refusal = 'approval-withdrawn'; ac.abort(); }, onAbort = () => ac.abort();
+        const clearDeadline = deadlineAt === null ? () => {} : setTimer(() => { if (!refusal) refusal = 'refresh-deadline'; ac.abort(); }, Math.max(deadlineAt - now(), 0));
         let released = false;
-        const release = () => { if (released) return; released = true; signal.removeEventListener('abort', onStop); if (inner) inner.removeEventListener('abort', onAbort); };
-        if (signal.aborted || (inner && inner.aborted)) ac.abort();
-        signal.addEventListener('abort', onStop, { once: true }); if (inner) inner.addEventListener('abort', onAbort, { once: true });
+        const release = () => { if (released) return; released = true; clearDeadline(); if (signal) signal.removeEventListener('abort', onStop); if (ss) ss.removeEventListener('abort', onWithdraw); if (inner) inner.removeEventListener('abort', onAbort); };
+        if ((signal && signal.aborted) || (inner && inner.aborted)) ac.abort();
+        if (signal) signal.addEventListener('abort', onStop, { once: true }); if (ss) ss.addEventListener('abort', onWithdraw, { once: true }); if (inner) inner.addEventListener('abort', onAbort, { once: true });
         try { res = await fetchImpl(url, { ...o, signal: ac.signal }); } catch (e) { release(); throw e; }
         if (res && res.body) res = { ...res, body: heldUntilDone(res.body, release) }; else release();
       }
@@ -187,10 +214,11 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     // Written onto the CURRENT state (not the copy read at the start), so a deletion made while the request was in flight is not undone.
     const fresh = load() || emptyFetchState(); fresh.sources ||= {}; fresh.origins ||= {};
     const fs = fresh.sources[src.sourceId] || (fresh.sources[src.sourceId] = {});
+    delete fs.reservedAt;                                                                          // reconciled: the attempt's outcome is known
     if (attempted) {
-      fs.lastRequestAt = after;                                                                    // a request left: the interval runs from now, answer or no answer
-      fresh.lastWireAt = lastWire;
-      const o = fresh.origins[origin] || (fresh.origins[origin] = {}); if (o.batchRun !== runId) { o.batchAt = t; o.batchRun = runId; }
+      fs.lastRequestAt = Math.max(Number(fs.lastRequestAt) || 0, after);                           // a request left: the interval runs from now, answer or no answer
+      fresh.lastWireAt = Math.max(Number(fresh.lastWireAt) || 0, lastWire);
+      const o = fresh.origins[origin] || (fresh.origins[origin] = {}); if (o.batchRun !== runId) { o.batchAt = t; o.batchRun = runId; }   // (set already by the reservation)
     }
     if (!useValidators && (fs.etag !== undefined || fs.lastModified !== undefined) && mayUseValidators(src.sourceId) !== true) { delete fs.etag; delete fs.lastModified; }
     if (hold) fs.hold = hold;
@@ -213,14 +241,14 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
 // certificate validation forced on and no connection reuse, and the guard refuses every other outbound connection of the process meanwhile.
 // close() revokes it; the run entry calls close() when the run ends, whatever happened. The one environment variable this module reads is the one
 // that would switch certificate validation off: if it does, nothing is built.
-export function createProductionTransport({ plan, userAgent, load, save, isPermitted, mayUseValidators, signal = null }) {
+export function createProductionTransport({ plan, userAgent, load, save, isPermitted, mayUseValidators, signal = null, startCutoffAt = null, deadlineAt = null, sourceSignal = null }) {
   if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new RealTransportRefused('tls-verification-disabled');
   validatePlan(plan);
   const addresses = [...new Set(plan.sources.flatMap(s => [s.feedUrl, `${new URL(s.feedUrl).origin}/robots.txt`]))];
   const connector = issueApprovedConnector(addresses);
   // No clock or sleep is accepted here: a real run always uses the real clock (simulated time exists only in the offline test seam).
   let core;
-  try { core = createTransportCore({ plan, userAgent, fetchImpl: connector.request, load, save, isPermitted, mayUseValidators, signal }); }
+  try { core = createTransportCore({ plan, userAgent, fetchImpl: connector.request, load, save, isPermitted, mayUseValidators, signal, startCutoffAt, deadlineAt, sourceSignal }); }
   catch (e) { connector.revoke(); throw e; }
   return { ...core, close: () => connector.revoke() };
 }

@@ -317,3 +317,30 @@ export async function listStanding(ctx, { now = Date.now() } = {}) {
   });
   return { absent, revision: ledger.revision, rows, evaluation: ev, configurationUnusable: cur.unusable };
 }
+
+// ---- PR 2: the standing approval at run time (read by the gates; nothing here makes a request) ----
+// Whether the approval `approvalId` still authorises source `sourceId`, from the files as they are now: the current record must be that approval,
+// active, with the current scope within its ceiling and the terms evidence inside the backstop. Returns { ok: true, record, scope } or { ok: false, code }.
+// The codes say which: 'approval-withdrawn', 'approval-replaced', 'approval-needs-review', 'approval-lapsed', 'approval-not-active', 'ledger-*'.
+export function standingAuthorises(ctx, sourceId, approvalId, now = Date.now()) {
+  let ledger; try { ({ ledger } = readLedger(ctx)); } catch (e) { return { ok: false, code: e.code || 'ledger-unusable' }; }
+  const r = currentRecord(ledger, sourceId);
+  if (!r) return { ok: false, code: 'approval-withdrawn' };
+  if (r.id !== approvalId) return { ok: false, code: 'approval-replaced' };
+  if (r.state === 'withdrawn') return { ok: false, code: 'approval-withdrawn' };
+  const today = isoDay(now), cur = currentScopes(ctx, today);
+  if (cur.unusable) return { ok: false, code: 'configuration-unusable' };
+  const scope = cur.scopes.get(sourceId), st = approvalStatus(r, scope, today);
+  if (!st.usable) return { ok: false, code: st.state === 'needs-review' ? 'approval-needs-review' : st.state === 'lapsed' ? 'approval-lapsed' : `approval-${st.state}` };
+  return { ok: true, record: r, scope: scope || null, cfg: cur.cfg };
+}
+// Evaluate and persist the ledger while the CALLER already holds the 'standing' lock (the commit of a standing batch takes it, then 'state').
+// A narrowing lowers the ceiling and a widening moves to needs review, so a detected narrowing or expiry can never be reversed silently. No ledger: nothing.
+export function evaluateUnderHeldLock(ctx, now = Date.now()) {
+  const r = readLedger(ctx);
+  if (r.absent) return { absent: true, report: [] };
+  const ledger = clone(r.ledger), report = evaluateIn(ctx, ledger, now);
+  if (report.unusable) return { unusable: report.unusable, report: [] };
+  if (report.length) { ledger.revision = r.ledger.revision + 1; writeLedger(ctx, ledger); }
+  return { report };
+}

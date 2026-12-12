@@ -110,7 +110,7 @@ test('RB-2 the command line\'s start, with production defaults and the actual bu
   const p = await main(['plan', '--home', home, '--file', file], quiet); await main(['approve', '--home', home, '--hash', p.hash], quiet);
   const ctx = openHome(home);
   let session = null, down = null;
-  await main(['start', '--home', home, '--port', '0'], { ...quiet, onSession: (s, d) => { session = s; down = d; } });
+  await main(['start', '--trial', '--home', home, '--port', '0'], { ...quiet, onSession: (s, d) => { session = s; down = d; } });
   try {
     const t0 = Date.now(); while (!currentGeneration(ctx) && Date.now() - t0 < 600_000) await new Promise(r => setTimeout(r, 500));
     await session.idle(); assert.ok(currentGeneration(ctx), 'the actual build ran on opening');

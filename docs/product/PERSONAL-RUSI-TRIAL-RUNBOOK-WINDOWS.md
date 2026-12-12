@@ -145,7 +145,7 @@ A hash that is not this plan's is refused, and then nothing is recorded. The app
 ### 8. Start the real Personal session, without collecting anything
 
 ```powershell
-npm run personal:real -- start
+npm run personal:real -- start --trial   # since PR 2; plain `start` opens the standing session
 ```
 
 It prints `Observable Personal is running: http://127.0.0.1:4398/` and `No publisher has been contacted.` Open that address in your browser. Opening builds the pages from the existing (empty) state; **no request is made, and the approval is not spent.** Leave this PowerShell window open.
