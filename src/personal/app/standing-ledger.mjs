@@ -180,14 +180,47 @@ function evaluateInPlace(ledger, scopes, today, nowIso) {
   return report;
 }
 
-// Evaluate and persist. `inputs` may name a configuration or identifier record about to be written (configure, identify). Returns { absent } for a
+// Evaluate and persist, under the lock, from the home as it is when the lock is held (never from scopes read before it). Returns { absent } for a
 // home with no ledger (nothing is created), { unusable } when the configuration cannot be loaded (nothing is written), or { report }.
-export async function evaluateStanding(ctx, { now = Date.now(), ...inputs } = {}) {
-  const r0 = readLedger(ctx);
-  if (r0.absent || !r0.ledger.approvals.some(r => r.supersededBy === null && r.state === 'active')) return { absent: r0.absent, report: [] };
-  const today = isoDay(now), cur = currentScopes(ctx, today, inputs);
-  if (cur.unusable) return { unusable: cur.unusable, report: [] };
-  return mutate(ctx, async ledger => { const report = evaluateInPlace(ledger, cur.scopes, today, new Date(now).toISOString()); return { changed: report.length > 0, report }; });
+export function evaluateStanding(ctx, { now = Date.now() } = {}) {
+  return mutate(ctx, async (ledger, { absent }) => {
+    if (absent) return { changed: false, absent: true, report: [] };
+    const report = evaluateIn(ctx, ledger, now);
+    if (report.unusable) return { changed: false, unusable: report.unusable, report: [] };
+    return { changed: report.length > 0, report };
+  });
+}
+// The evaluation itself, on a ledger read under the lock. Scopes are computed here, from the files as they are now.
+function evaluateIn(ctx, ledger, now) {
+  if (!ledger.approvals.some(r => r.supersededBy === null && r.state === 'active')) return [];
+  const today = isoDay(now), cur = currentScopes(ctx, today);
+  if (cur.unusable) { const r = []; r.unusable = cur.unusable; return r; }
+  return evaluateInPlace(ledger, cur.scopes, today, new Date(now).toISOString());
+}
+
+// A change to the files a standing approval is evaluated against (the configuration, the identifier record), committed coherently with the ledger.
+// Everything happens under the home's 'standing' lock, which every grant, renewal, withdrawal and evaluation also takes, so none of them can run
+// between these steps:
+//   1. evaluate the home AS IT IS NOW and persist the result (a narrowing already on disk, e.g. a permission that lapsed by date, is recorded first);
+//   2. write the change (`write`, one atomic file replacement);
+//   3. evaluate the home again, now including the change, and persist the result.
+// Interrupted after 1: the change was not written; the ledger matches the files. Interrupted after 2: the change is on disk and the ledger reflects the
+// state before it; the next evaluation (any command, and in PR 2 every collection) classifies the change against the ceiling, a narrowing lowers it
+// and a widening or restoration needs review. No narrowing can be lost, because the state before the change was recorded before it was replaced.
+// A ledger that cannot be read refuses the whole change (nothing is written). With no ledger, only the write happens and no ledger is created.
+export function commitHomeChange(ctx, { now = Date.now(), write }) {
+  if (typeof write !== 'function') return Promise.reject(new StandingRefused('bad-change'));
+  return withLock(ctx, 'standing', async () => {
+    const r = readLedger(ctx);
+    let ledger = clone(r.ledger), revision = ledger.revision;
+    const persist = report => { if (report.length) { ledger.revision = ++revision; writeLedger(ctx, ledger); ledger = clone(ledger); } };
+    const before = r.absent ? [] : evaluateIn(ctx, ledger, now);
+    if (!before.unusable) persist(before);
+    write();
+    const after = r.absent ? [] : evaluateIn(ctx, ledger, now);
+    if (!after.unusable) persist(after);
+    return { before: before.unusable ? { unusable: before.unusable } : before, after: after.unusable ? { unusable: after.unusable } : after, revision };
+  });
 }
 
 // ---- granting ----
@@ -247,9 +280,8 @@ export function confirmGrant(ctx, prepared, typedId, { now = Date.now() } = {}) 
     if (revision !== prepared.ledgerRevision) throw new StandingRefused('approvals-changed-while-open', 'the standing approvals changed while this was open; nothing was recorded');
     const fresh = prepareGrant(ctx, prepared.sourceId, { now, mode: prepared.mode });
     if (fresh.digest !== prepared.digest) { const e = new StandingRefused('scope-changed-while-open', 'the reviewed record changed while this was open; nothing was recorded'); e.prepared = fresh; throw e; }
-    const nowIso = new Date(now).toISOString(), today = isoDay(now);
-    const cur = currentScopes(ctx, today);
-    evaluateInPlace(ledger, cur.scopes, today, nowIso);   // other approvals brought up to date in the same write
+    const nowIso = new Date(now).toISOString();
+    evaluateIn(ctx, ledger, now);   // other approvals brought up to date in the same write, from the files as they are under the lock
     const prev = currentRecord(ledger, prepared.sourceId);
     if ((prev ? prev.id : null) !== prepared.previousId) throw new StandingRefused('approvals-changed-while-open');
     const id = randomBytes(12).toString('hex');

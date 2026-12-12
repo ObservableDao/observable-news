@@ -39,9 +39,9 @@ import { validatePlan, planHash, describePlan, recordApproval, checkApproval, AP
 import { checkProjectPolicy } from './project-policy.mjs';
 import { holdsFor } from './fetch-state.mjs';
 import { startRealSession } from './real-session.mjs';
-import { prepareGrant, confirmGrant, withdrawStanding, listStanding, evaluateStanding, readLedger, approvalStatus, currentScopes } from './standing-ledger.mjs';
+import { prepareGrant, confirmGrant, withdrawStanding, listStanding, commitHomeChange, readLedger, approvalStatus, currentScopes } from './standing-ledger.mjs';
 import { scopeCode } from './standing-scope.mjs';
-import { findTrialEvidence, verifyEligibility, recordEligibility, readEligibility, keepPlanCopy } from './trial-eligibility.mjs';
+import { findTrialEvidence, verifyEligibility, recordEligibility, readEligibility, keepPlanCopy, preserveCurrentPlan } from './trial-eligibility.mjs';
 
 export const PLAN_FILE = 'state/trial-plan.json';   // the prepared plan and, once approved, its nonce (the approval itself is in the approval ledger)
 const programVersion = () => JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
@@ -84,10 +84,9 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const c = { ...JSON.parse(JSON.stringify(cfg)), homeId: ctx.homeId, fictional: false };
       validatePersonalConfig(c, { today: new Date(now()).toISOString().slice(0, 10) });
       for (const s of c.sources) if (!identificationOf(s)) throw new Error(`${s.id}: its identification requirement is unresolved; a source must have a reviewed requirement before it is configured for real use.`);
-      // Standing approvals see every configuration change before it is written: first the current record (a lapse by date since the last look), then
-      // the new one. A narrowing lowers the ceiling; a widening or restoration moves the approval to needs review. No ledger: nothing is done.
-      await evaluateStanding(ctx, { now: now() }); await evaluateStanding(ctx, { now: now(), cfg: c });
-      atomicWrite(ctx, rel.config, c);
+      // Committed with the standing approvals under their lock (standing-ledger.mjs commitHomeChange): the home as it is now is evaluated and recorded,
+      // then the configuration is written, then evaluated again. A narrowing lowers the ceiling; a widening or restoration needs review. No ledger: only the write.
+      await commitHomeChange(ctx, { now: now(), write: () => atomicWrite(ctx, rel.config, c) });
       const u = readJson(ctx, rel.user, defaultUser()); u.subscriptions = Object.fromEntries(c.sources.map(s => [s.id, true])); atomicWrite(ctx, rel.user, u);
       out(`Configuration recorded for this home (${c.sources.length} source(s), subscribed): ${c.sources.map(s => s.id).join(', ')}.\nNothing has been requested.`);
       return { sources: c.sources.map(s => s.id) };
@@ -99,8 +98,7 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const st = identifierStatus(rec); if (!st.active) throw new Error(`The identifier record is not valid: ${st.reason}`);
       const cfg = readJson(ctx, rel.config, null), lines = [];
       for (const s of (cfg && cfg.sources) || []) { let ua; try { ua = userAgentFor(rec, programVersion(), identificationOf(s)); } catch (e) { ua = `not usable (${e.code})`; } lines.push(`  ${s.id} (${identificationOf(s) || 'unresolved'}): ${ua}`); }
-      await evaluateStanding(ctx, { now: now() }); await evaluateStanding(ctx, { now: now(), identifierRecord: rec });   // as for configure
-      atomicWrite(ctx, IDENTIFIER_RECORD, rec);
+      await commitHomeChange(ctx, { now: now(), write: () => atomicWrite(ctx, IDENTIFIER_RECORD, rec) });   // as for configure
       out(`Operator identifier recorded. Contact route monitored: ${m}.${url ? ` Contact URL: ${url}.` : ' No contact URL.'}\nEach configured source would be sent:\n${lines.join('\n') || '  (no source configured yet)'}`);
       return rec;
     }
@@ -112,8 +110,11 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       validatePlan(plan); checkProjectPolicy(plan);
       const cfg = readJson(ctx, rel.config, null); if (!cfg) throw new Error('Record the configuration first (configure).');
       for (const p of plan.sources) { const s = cfg.sources.find(x => x.id === p.sourceId); if (!s || !(s.scope.feedUrls || []).includes(p.feedUrl)) throw new Error(`${p.sourceId}: the plan's feed address is not the configured one`); }
+      // The plan being replaced is kept under its own hash FIRST (it may be the only copy of a successful trial's plan), then the new one, and only then is
+      // trial-plan.json replaced: a copy that cannot be kept stops the command before anything is replaced.
+      preserveCurrentPlan(ctx);
+      try { keepPlanCopy(ctx, plan); } catch (e) { throw new Error(`The new plan could not be kept under state/trial-plans/ (${e.code || e.message}); nothing was replaced.`); }
       atomicWrite(ctx, PLAN_FILE, { plan, nonce: null });
-      keepPlanCopy(ctx, plan);   // also kept under its own hash (state/trial-plans/), so a later plan never replaces the evidence of this one
       out(`${describePlan(plan)}\n\nPlan hash:\n${planHash(plan)}\n\nNothing is approved. To approve this exact plan, type its hash:  npm run personal:real -- approve --hash <the hash above>`);
       return { plan, hash: planHash(plan) };
     }

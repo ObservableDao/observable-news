@@ -147,6 +147,18 @@ export function keepPlanCopy(ctx, plan) {
   return hash;
 }
 
+// Before trial-plan.json is replaced, keep the plan it holds under its own hash. A successful trial from before PR 1 (such as the RUSI trial of
+// 11 December 2026) may have no other copy of its plan, and its eligibility cannot be verified without one. Refuses, so the caller writes nothing,
+// when the current file cannot be read or is not a valid plan (it is left for the owner to look at, never silently replaced), or when its copy
+// cannot be kept (a conflicting copy, or a failed write). Returns the kept hash, or null when there is no current plan.
+export function preserveCurrentPlan(ctx) {
+  const r = readStrict(ctx, TRIAL_PLAN_FILE);
+  if (r.absent) return null;
+  if (r.unreadable || !isObj(r.value) || !isObj(r.value.plan)) throw new EligibilityRefused('current-trial-plan-unreadable', `${TRIAL_PLAN_FILE} cannot be read as a plan; move it aside after checking it, then prepare the new plan`);
+  try { validatePlan(r.value.plan); } catch (e) { throw new EligibilityRefused('current-trial-plan-invalid', `${TRIAL_PLAN_FILE}: ${e.code || e.message}; move it aside after checking it, then prepare the new plan`); }
+  try { return keepPlanCopy(ctx, r.value.plan); } catch (e) { if (e instanceof EligibilityRefused) throw e; throw new EligibilityRefused('plan-copy-not-kept', `the current plan could not be kept under ${PLAN_HISTORY_DIR}/ (${e.code || e.message}); nothing was replaced`); }
+}
+
 // Record eligibility for `sourceId` at its current feed address, from the most recent verified successful trial. Under the home's 'standing' lock.
 // Idempotent: an entry already recorded for the same source and address is returned unchanged.
 export function recordEligibility(ctx, sourceId, feedUrl, { now = Date.now() } = {}) {

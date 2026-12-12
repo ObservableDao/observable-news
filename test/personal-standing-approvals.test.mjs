@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { main, PLAN_FILE } from '../src/personal/app/cli-real.mjs';
-import { openHome, readJson, atomicWrite, rel, initPreviewHome } from '../src/personal/app/home.mjs';
+import { openHome, readJson, atomicWrite, rel, initPreviewHome, withLock } from '../src/personal/app/home.mjs';
 import { IDENTIFIER_RECORD, buildProductAgent, buildUserAgent, PRODUCT_TOKEN } from '../src/personal/app/operator-id.mjs';
 import { APPROVALS_FILE, planHash } from '../src/personal/app/run-plan.mjs';
 import { __executeWithTransportFactory } from '../src/personal/app/real-run.mjs';
@@ -19,8 +19,8 @@ import { FETCH_STATE_FILE } from '../src/personal/app/fetch-state.mjs';
 import { rssOf } from '../src/personal/app/feeds.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
 import { PROJECT_POLICY } from '../src/personal/app/project-policy.mjs';
-import { scopeSnapshot, scopeDigest, compareScopes, evidenceAge, addMonths, COLLECTION_PROTOCOL, IDENTIFIER_FORMAT, STANDING_LIMITS } from '../src/personal/app/standing-scope.mjs';
-import { STANDING_FILE, STANDING_MARKER, readLedger, prepareGrant, confirmGrant, withdrawStanding, withItemPolicy, StandingRefused } from '../src/personal/app/standing-ledger.mjs';
+import { scopeSnapshot, scopeDigest, compareScopes, evidenceAge, addMonths, describeScope, COLLECTION_PROTOCOL, IDENTIFIER_FORMAT, STANDING_LIMITS } from '../src/personal/app/standing-scope.mjs';
+import { STANDING_FILE, STANDING_MARKER, readLedger, prepareGrant, confirmGrant, withdrawStanding, withItemPolicy, StandingRefused, evaluateStanding, commitHomeChange } from '../src/personal/app/standing-ledger.mjs';
 import { ELIGIBILITY_FILE, PLAN_HISTORY_DIR, findTrialEvidence, verifyEligibility } from '../src/personal/app/trial-eligibility.mjs';
 
 installNetworkGuard();
@@ -600,3 +600,193 @@ test('SL-3 the ledger and the eligibility record are content-free and bound to t
   const ro = await cli(['eligibility', '--home', other.home]);
   assert.deepEqual(ro.r.eligibilityRecord, { error: 'eligibility-record-is-for-another-home' });
 });
+
+// ===================================================================================================================================
+// Review of #64 at 5645530 (12 December 2026): A. complete scope disclosure; B. configuration and ledger consistency; C. legacy trial plans.
+// Every value the scope binds, as text: each string and number must appear in what the person reads before confirming.
+const leaves = (v, out = []) => { if (v === null || v === undefined || typeof v === 'boolean') return out; if (Array.isArray(v)) { v.forEach(x => leaves(x, out)); return out; } if (typeof v === 'object') { for (const x of Object.values(v)) leaves(x, out); return out; } if (String(v) !== '') out.push(String(v)); return out; };
+const missingFrom = (scope, text) => [...new Set(leaves(scope))].filter(x => !text.includes(x));
+
+test('SA-1c the confirmation discloses every bound value in readable words: reading-only terms, limits, evidence and clauses', async () => {
+  // A RUSI-shaped reading-only source: read-display and fetch only.
+  const A = source('alpha'); A.permissions.fetch.clause = 'RSS terms: any individual user may subscribe to the feeds in a reader.';
+  const h = await grantedHome([A], { grant: [] });
+  const p = prepareGrant(h.ctx, 'alpha', { now: NOW });
+  assert.deepEqual(missingFrom(p.scope, p.text), [], 'every bound value is shown');
+  for (const want of [/Not kept: reading only\. Stories are held in memory while the session is open and discarded when it closes\./, /Excerpts: none shown\./, /Analysis: none \(no categorisation, grouping or other analysis/,
+    /Terms evidence: archived copy of https:\/\/alpha\.example\/terms, SHA-256 a{64}, retrieved and reviewed 2026-10-01/, /fetch \(retrieve the feed automatically\): confirmed; basis published-guidelines; reviewed 2026-10-01/,
+    /clause: "RSS terms: any individual user may subscribe to the feeds in a reader\."/, /store \(keep stories on this computer\): pending/, /excerpt \(show excerpts\): pending/,
+    /Item-level restrictions: none-declared \(basis: fictional review note: no item-level carve-out\)/, /Written permission: not-requested/, /sourceType: institution/]) assert.match(p.text, want);
+  // keeping and excerpts, when they are permitted, show their limits
+  editConfig(h.ctx, c => { const s = c.sources[0]; s.permissions.store = conf(); s.permissions.transient = conf(); s.permissions.excerpt = conf(); s.permissions.categorise = conf(); s.scope.maxRetentionDays = 7; s.scope.maxExcerptChars = 120; s.scope.analysisText = 'headline-summary'; });
+  const q = prepareGrant(h.ctx, 'alpha', { now: NOW });
+  assert.deepEqual(missingFrom(q.scope, q.text), []);
+  assert.match(q.text, /Kept on this computer for at most 7 days, then removed\./); assert.match(q.text, /Excerpts: at most 120 characters\./); assert.match(q.text, /Analysis: categorise, reading the headline and summary/);
+  // the grant still binds exactly the displayed snapshot
+  const g = await cli(['grant', '--home', h.home, '--source', 'alpha'], { ask: async () => 'alpha' });
+  assert.ok(g.text.includes(q.text.split('\n').slice(2).join('\n').split('\nTrial eligibility')[0]), 'the grant printed this description');
+  assert.equal(current(h.ctx, 'alpha').granted.digest, q.digest);
+});
+
+test('SA-1d a policy-required source shows each organisation, its profile, its rights and expiry, and each exclusion, without raw JSON', async () => {
+  const A = source('alpha'); A.scope.itemRestrictions = { mode: 'policy-required', basis: 'fictional: the feed carries several organisations' };
+  const h = await realHome([A]);
+  atomicWrite(h.ctx, rel.itemPolicy, { version: 1, sources: { alpha: { requires: 'profile', organisation: { from: 'author', status: 'resolved', evidence: 'fictional: observed in the author field on 1 Dec 2026' }, profiles: [
+    { id: 'dept-a', match: ['Department A'], action: 'allow', evidence: { ref: 'fictional-ref-a', reviewedAt: '2026-10-01' }, expires: '2027-06-30', rights: { fetch: 'confirmed', headline: 'confirmed', excerpt: 'confirmed' } },
+    { id: 'dept-b', match: ['Department B', 'Dept B'], action: 'allow', evidence: { ref: 'fictional-ref-b', reviewedAt: '2026-10-02' }, rights: { fetch: 'confirmed', headline: 'confirmed', excerpt: 'pending' } },
+    { id: 'dept-x', match: ['Department X'], action: 'exclude', reason: 'third-party material' }] } } });
+  await trial(h, [A]); await cli(['eligibility', '--home', h.home, '--record', '--source', 'alpha']);
+  const p = prepareGrant(h.ctx, 'alpha', { now: NOW });
+  assert.deepEqual(missingFrom(p.scope, p.text), []);
+  assert.match(p.text, /Item-level restrictions: policy-required \(basis: fictional: the feed carries several organisations\)/);
+  assert.match(p.text, /Each item's organisation is read from the author field \(resolved; fictional: observed in the author field on 1 Dec 2026\)/);
+  assert.match(p.text, /- "department a": allowed under profile dept-a; rights: retrieve \(fetch\) confirmed, headline \(headline\) confirmed, excerpt \(excerpt\) confirmed; until 2027-06-30; evidence fictional-ref-a, reviewed 2026-10-01/);
+  assert.match(p.text, /- "department b", "dept b": allowed under profile dept-b; rights: retrieve \(fetch\) confirmed, headline \(headline\) confirmed, excerpt \(excerpt\) pending; no expiry; evidence fictional-ref-b, reviewed 2026-10-02/);
+  assert.match(p.text, /- "department x": excluded under profile dept-x \(third-party material\)/);
+  assert.match(p.text, /Any other organisation, or an item whose organisation is missing or unknown, is excluded/);
+  assert.ok(!/[{}]/.test(p.text), 'no raw JSON');
+  const g = await cli(['grant', '--home', h.home, '--source', 'alpha'], { ask: async () => 'alpha' });
+  assert.ok(g.text.includes('- "department b", "dept b": allowed under profile dept-b; rights: retrieve (fetch) confirmed, headline (headline) confirmed, excerpt (excerpt) pending'));
+  assert.equal(current(h.ctx, 'alpha').granted.digest, p.digest);
+});
+
+// ---- B: one lock and one commit order for the configuration, the identifier record and the ledger ----
+// Hold the home's 'standing' lock until release(), as a grant confirmation, an evaluation or a configure in progress would.
+function hold(ctx) { let release; const gate = new Promise(r => { release = r; }); let inside; const entered = new Promise(r => { inside = r; }); const during = []; const done = withLock(ctx, 'standing', async () => { inside(); await gate; for (const f of during) f(); }); return { entered, release, done, during }; }
+const settle = () => new Promise(r => setImmediate(r));   // every pending promise step has run (no timer, no race)
+const narrowRead = c => { c.sources[0].permissions['read-display'] = { ...c.sources[0].permissions['read-display'], withdrawnAt: '2026-12-11' }; };
+function lowerByHand(ctx, id) { const { ledger } = readLedger(ctx); const r = ledger.approvals.find(x => x.sourceId === id && x.supersededBy === null); const sc = scopeNow(ctx, id); r.narrowings.push({ at: new Date(NOW).toISOString(), fromDigest: r.ceiling.digest, toDigest: scopeDigest(sc), changes: [] }); r.ceiling = { digest: scopeDigest(sc), scope: sc, loweredAt: new Date(NOW).toISOString() }; ledger.revision++; atomicWrite(ctx, STANDING_FILE, ledger); }
+
+test('SB-1 an evaluation uses the files as they are once it holds the lock, never scopes read before (reproduced at 5645530: a spurious needs review)', async () => {
+  const h = await grantedHome([source('alpha')]);
+  const H = hold(h.ctx); await H.entered;
+  const E = evaluateStanding(h.ctx, { now: NOW });               // asked for while another holder works
+  editConfig(h.ctx, narrowRead); lowerByHand(h.ctx, 'alpha');      // the holder narrows the record and lowers the ceiling to match
+  H.release(); await H.done; await E;
+  const r = current(h.ctx, 'alpha');
+  assert.equal(r.state, 'active', 'the configuration equals the ceiling'); assert.deepEqual(r.stateReasons, []);
+});
+
+test('SB-2 configure and identify write only while holding the standing lock (reproduced at 5645530: both wrote while another holder had it)', async () => {
+  for (const kind of ['configure', 'identify']) {
+    const h = await grantedHome([source('alpha')], { grant: [] });
+    const file = kind === 'configure' ? rel.config : IDENTIFIER_RECORD, before = bytes(h.ctx, file);
+    const c = readJson(h.ctx, rel.config, null); narrowRead(c);
+    const argv = kind === 'configure' ? ['configure', '--home', h.home, '--file', proposalFile(h.dir, c.sources, 'n.json'), '--replace'] : ['identify', '--home', h.home, '--contact-route-monitored', 'no', '--contact-url', 'https://project-info.example.org/about'];
+    // another process holds the lock: refused, nothing written
+    writeFileSync(join(h.home, rel.lock + '.standing'), '');
+    await assert.rejects(cli(argv), e => e.code === 'locked', kind);
+    assert.deepEqual(bytes(h.ctx, file), before, `${kind}: nothing written`);
+    rmSync(join(h.home, rel.lock + '.standing'));
+    // an operation in this process holds it: the write waits until it is released
+    const H = hold(h.ctx); await H.entered;
+    const p = cli(argv); await settle();
+    assert.deepEqual(bytes(h.ctx, file), before, `${kind}: not written while the lock is held`);
+    H.release(); await H.done; await p;
+    assert.notDeepEqual(bytes(h.ctx, file), before, `${kind}: written after`);
+  }
+});
+
+test('SB-3 configure while a renewal confirmation is open: the renewal records nothing stale and asks again with the configured scope', async () => {
+  const h = await grantedHome([source('alpha')]);
+  let asks = 0, shown = [];
+  const c = readJson(h.ctx, rel.config, null); c.sources[0].scope.minRefreshMinutes = 180;   // a narrowing that leaves the source grantable
+  const r = await cli(['renew', '--home', h.home, '--source', 'alpha'], { ask: async q => { asks++; shown.push(q); if (asks === 1) await cli(['configure', '--home', h.home, '--file', proposalFile(h.dir, c.sources, 'n.json'), '--replace']); return 'alpha'; } });
+  assert.equal(asks, 2); assert.equal(r.r.recorded, true);
+  assert.match(r.text, /changed while this was open\. Nothing was recorded/);
+  const rec = current(h.ctx, 'alpha');
+  assert.equal(rec.granted.scope.limits.minIntervalMinutes, 180, 'the renewal recorded the configured (narrowed) scope');
+  assert.equal(rec.granted.digest, scopeDigest(scopeNow(h.ctx, 'alpha')));
+  const before = bytes(h.ctx, STANDING_FILE); await cli(['approvals', '--home', h.home]); assert.deepEqual(bytes(h.ctx, STANDING_FILE), before, 'ledger and configuration agree');
+});
+
+test('SB-4 two configures and an evaluation started together are committed one after another; the ledger ends consistent with the last configuration', async () => {
+  const h = await grantedHome([source('alpha')]);
+  const base = readJson(h.ctx, rel.config, null), narrow = JSON.parse(JSON.stringify(base)); narrowRead(narrow);
+  const fa = proposalFile(h.dir, narrow.sources, 'a.json'), fb = proposalFile(h.dir, base.sources, 'b.json');
+  const H = hold(h.ctx); await H.entered;
+  const a = cli(['configure', '--home', h.home, '--file', fa, '--replace']), e = evaluateStanding(h.ctx, { now: NOW }), b = cli(['configure', '--home', h.home, '--file', fb, '--replace']);
+  H.release(); await H.done; await Promise.all([a, e, b]);
+  const rec = current(h.ctx, 'alpha');
+  // a narrowed (ceiling lowered), then b restored the original: above the lowered ceiling, so it needs review; nothing was lost or skipped
+  assert.equal(rec.state, 'needs-review'); assert.equal(rec.narrowings.length, 1); assert.ok(rec.stateReasons.some(x => x.path === 'purposes.read-display'));
+  assert.deepEqual(readJson(h.ctx, rel.config, null).sources[0].permissions['read-display'].withdrawnAt, undefined, 'the configuration written last is b');
+  const before = bytes(h.ctx, STANDING_FILE); await evaluateStanding(h.ctx, { now: NOW }); assert.deepEqual(bytes(h.ctx, STANDING_FILE), before);
+});
+
+test('SB-5 identify while a grant confirmation is open, for a source whose requirement uses the contact URL: asked again with the new contact', async () => {
+  const A = source('alpha', { requirement: 'contact-url' });
+  const h = await realHome([A], { identify: ['--contact-route-monitored', 'no', '--contact-url', 'https://project-info.example.org/about'] });
+  await trial(h, [A]); await cli(['eligibility', '--home', h.home, '--record', '--source', 'alpha']);
+  let asks = 0;
+  const g = await cli(['grant', '--home', h.home, '--source', 'alpha'], { ask: async () => { asks++; if (asks === 1) await cli(['identify', '--home', h.home, '--contact-route-monitored', 'no', '--contact-url', 'https://other-info.example.org/about']); return 'alpha'; } });
+  assert.equal(asks, 2); assert.match(g.text, /contact https:\/\/other-info\.example\.org\/about/);
+  assert.equal(current(h.ctx, 'alpha').granted.scope.identification.contactUrl, 'https://other-info.example.org/about');
+});
+
+test('SB-6 an interrupted change: before the write nothing changes but the state before it is recorded; after the write the next evaluation classifies it, and no narrowing is lost', async () => {
+  // 1. interrupted before the write: a lapse by date already on disk is recorded; the configuration is untouched
+  const A = source('alpha'); A.permissions.fetch.expiresAt = '2026-12-31';
+  const h = await grantedHome([A]);
+  const cfgBefore = bytes(h.ctx, rel.config), later = Date.UTC(2027, 0, 2);
+  await assert.rejects(commitHomeChange(h.ctx, { now: later, write: () => { throw new Error('interrupted before the write'); } }), /interrupted before the write/);
+  assert.deepEqual(bytes(h.ctx, rel.config), cfgBefore);
+  assert.equal(current(h.ctx, 'alpha').ceiling.scope.purposes.fetch.effective, false, 'the lapse was recorded first'); assert.equal(current(h.ctx, 'alpha').state, 'active');
+  // 2. interrupted after the write of a narrowing (reproduced at 5645530 as the reverse order: a spurious needs review)
+  const g = await grantedHome([source('beta')]);
+  const n = readJson(g.ctx, rel.config, null); narrowRead(n);
+  await assert.rejects(commitHomeChange(g.ctx, { now: NOW, write: () => { atomicWrite(g.ctx, rel.config, n); throw new Error('interrupted after the write'); } }), /after the write/);
+  assert.equal(current(g.ctx, 'beta').ceiling.scope.purposes['read-display'].effective, true, 'the ledger still reflects the state before the change');
+  await cli(['approvals', '--home', g.home]);
+  assert.equal(current(g.ctx, 'beta').state, 'active'); assert.equal(current(g.ctx, 'beta').ceiling.scope.purposes['read-display'].effective, false, 'the next evaluation lowered the ceiling');
+  // 3. the same interruption, then a restoration through configure: the narrowing on disk is recorded before the restoring write, so it needs review
+  const k = await grantedHome([source('gamma')]);
+  const kn = readJson(k.ctx, rel.config, null), kr = JSON.parse(JSON.stringify(kn)); narrowRead(kn);
+  await assert.rejects(commitHomeChange(k.ctx, { now: NOW, write: () => { atomicWrite(k.ctx, rel.config, kn); throw new Error('interrupted after the write'); } }));
+  await cli(['configure', '--home', k.home, '--file', proposalFile(k.dir, kr.sources, 'restore.json'), '--replace']);
+  assert.equal(current(k.ctx, 'gamma').state, 'needs-review', 'the withdrawal was not lost'); assert.equal(current(k.ctx, 'gamma').narrowings.length, 1);
+  // a ledger that cannot be read refuses the change before anything is written
+  writeFileSync(join(k.home, STANDING_FILE), '{');
+  let wrote = false;
+  await assert.rejects(commitHomeChange(k.ctx, { now: NOW, write: () => { wrote = true; } }), refusal('ledger-unreadable'));
+  assert.equal(wrote, false);
+});
+
+// ---- C: a legacy trial plan is kept under its hash before it is replaced ----
+test('SC-1 upgraded home: a legacy successful trial with no kept copy and no recorded eligibility stays verifiable after a different plan is prepared (reproduced at 5645530: lost)', async () => {
+  const A = source('alpha'), h = await realHome([A]); const t = await trial(h, [A]);
+  rmSync(join(h.home, PLAN_HISTORY_DIR), { recursive: true });   // the state of a home whose trial ran before PR 1
+  const ledgerBytes = bytes(h.ctx, APPROVALS_FILE), runName = readdirSync(join(h.home, 'state/runs'))[0], runBytes = bytes(h.ctx, `state/runs/${runName}`);
+  editConfig(h.ctx, c => { c.sources.push(source('beta')); });
+  const p = await cli(['plan', '--home', h.home, '--file', proposalFile(h.dir, [source('beta')], 'b.json')], { now: NOW + DAY });
+  assert.notEqual(p.r.hash, t.hash);
+  assert.ok(existsSync(join(h.home, PLAN_HISTORY_DIR, `${t.hash}.json`)), 'the legacy plan was kept under its hash first');
+  const ev = findTrialEvidence(h.ctx, 'alpha', A.scope.feedUrls[0]);
+  assert.equal(ev.found.length, 1); assert.equal(ev.found[0].planHash, t.hash);
+  assert.deepEqual(bytes(h.ctx, APPROVALS_FILE).length, readFileSync(join(h.home, APPROVALS_FILE)).length);
+  assert.deepEqual(bytes(h.ctx, `state/runs/${runName}`), runBytes, 'the run record is unchanged');
+  const L0 = JSON.parse(ledgerBytes), L1 = readJson(h.ctx, APPROVALS_FILE, null); assert.deepEqual(L1.used, L0.used, 'the trial approval stays consumed, and nothing else was used'); assert.ok(Object.keys(L0.approvals).every(k => JSON.stringify(L1.approvals[k]) === JSON.stringify(L0.approvals[k])), 'earlier approvals unchanged');
+  assert.ok(!existsSync(join(h.home, STANDING_FILE)) && !existsSync(join(h.home, ELIGIBILITY_FILE)), 'no standing approval or eligibility was created');
+  // it can still be recorded afterwards, from the kept copy alone
+  assert.equal((await cli(['eligibility', '--home', h.home, '--record', '--source', 'alpha'])).r.entry.planHash, t.hash);
+});
+
+test('SC-2 a conflicting or failed copy, or an unreadable current plan, stops the plan command before trial-plan.json is replaced', async () => {
+  const setup = async () => { const A = source('alpha'), h = await realHome([A]); const t = await trial(h, [A]); rmSync(join(h.home, PLAN_HISTORY_DIR), { recursive: true }); editConfig(h.ctx, c => { c.sources.push(source('beta')); }); return { h, t, file: proposalFile(h.dir, [source('beta')], 'b.json') }; };
+  const attempt = (x) => cli(['plan', '--home', x.h.home, '--file', x.file], { now: NOW + DAY });
+  // a conflicting copy already at the legacy plan's hash
+  const a = await setup(), aPlan = bytes(a.h.ctx, PLAN_FILE);
+  mkdirSync(join(a.h.home, PLAN_HISTORY_DIR)); writeFileSync(join(a.h.home, PLAN_HISTORY_DIR, `${a.t.hash}.json`), JSON.stringify({ plan: { tampered: true } }));
+  await assert.rejects(attempt(a), e => e.code === 'plan-copy-conflict');
+  assert.deepEqual(bytes(a.h.ctx, PLAN_FILE), aPlan);
+  // a copy that cannot be written (the folder's name is taken by a file)
+  const b = await setup(), bPlan = bytes(b.h.ctx, PLAN_FILE);
+  writeFileSync(join(b.h.home, PLAN_HISTORY_DIR), 'not a folder');
+  await assert.rejects(attempt(b), e => e.code === 'plan-copy-not-kept');
+  assert.deepEqual(bytes(b.h.ctx, PLAN_FILE), bPlan);
+  // a current plan file that cannot be read as a plan is left for the owner, never replaced
+  const c = await setup(); writeFileSync(join(c.h.home, PLAN_FILE), '{"plan": ');
+  await assert.rejects(attempt(c), e => e.code === 'current-trial-plan-unreadable');
+  assert.equal(readFileSync(join(c.h.home, PLAN_FILE), 'utf8'), '{"plan": ');
+});
+

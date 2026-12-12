@@ -246,22 +246,80 @@ export function evidenceAge(scope, today) {
   return { state: today >= lapsesOn ? 'lapsed' : today >= reminderFrom ? 'reminder' : 'current', retrievedAt: at, reminderFrom, lapsesOn };
 }
 
-// What the person reads before granting: every element, in plain words. `changes` (from compareScopes against the ceiling) is shown for a re-grant.
+// What the person reads before granting: EVERY element of the scope, in plain words, so that nothing the digest binds is hidden. The digest the person
+// confirms is the digest of exactly this scope (standing-ledger.mjs confirmGrant). A test (SA-1c) checks that every value in the scope appears here.
+const PURPOSE_WORDS = { 'read-display': 'show the headline and link', fetch: 'retrieve the feed automatically', transient: 'process items in memory', store: 'keep stories on this computer',
+  excerpt: 'show excerpts', categorise: 'categorise stories', group: 'group related stories', analyse: 'other analysis', images: 'images' };
+const RIGHT_WORDS = { fetch: 'retrieve', headline: 'headline', excerpt: 'excerpt', analyse: 'analyse', group: 'group', images: 'images', embed: 'embed', 'headline-history': 'keep previous headlines' };
+// Any value the comparison binds but has no wording of its own (unrecognised fields), shown as path: value so it is never hidden.
+function flatten(v, path, out) {
+  if (v === null || v === undefined) return out;
+  if (Array.isArray(v)) { if (!v.length) return out; if (v.every(x => typeof x !== 'object' || x === null)) out.push(`${path}: ${v.join(' | ')}`); else v.forEach((x, i) => flatten(x, `${path}[${i}]`, out)); return out; }
+  if (typeof v === 'object') { for (const k of Object.keys(v).sort()) flatten(v[k], path ? `${path}.${k}` : k, out); return out; }
+  out.push(`${path}: ${v}`); return out;
+}
+function purposeLine(k, p) {
+  const bits = [`${k} (${PURPOSE_WORDS[k] || k}): ${p.status}`];
+  if (p.basis && p.basis !== 'none') bits.push(`basis ${p.basis}`);
+  if (p.reviewedAt) bits.push(`reviewed ${p.reviewedAt}`);
+  if (p.via && p.effective) bits.push(`resting on ${p.via === 'personal' ? 'this source\'s own reviewed record' : p.via} (via ${p.via})`);
+  if (p.expiresAt) bits.push(`expires ${p.expiresAt}`);
+  if (p.withdrawnAt) bits.push(`withdrawn from ${p.withdrawnAt}`);
+  return `  ${bits.join('; ')}${p.clause ? `\n      clause: "${p.clause}"` : ''}`;
+}
+function itemPolicyLines(ip) {
+  const L = [`Item-level restrictions: ${ip.mode || 'undeclared'}${ip.basis ? ` (basis: ${ip.basis})` : ''}`];
+  if (ip.mode !== 'policy-required') { L.push('  The reviewed permission applies to every item the feed carries; no item policy is used.'); if (ip.policyVersion !== null) L.push(`  (the home's item-policy file, version ${ip.policyVersion}, has no entry for this source)`); return L; }
+  if (ip.policyVersion !== null) L.push(`  Item policy version ${ip.policyVersion}.`);
+  const e = ip.entry;
+  if (!e) { L.push('  No item-policy entry for this source: every item is excluded, so nothing would be collected.'); return L; }
+  if (e.malformed !== undefined) { L.push(`  The item-policy entry is not understood: ${JSON.stringify(e.malformed)}`); return L; }
+  const o = e.organisation;
+  L.push(`  Each item's organisation is read from the ${o.from === 'category' ? `category field, from categories starting "${o.categoryPrefix}"` : `${o.from} field`} (${o.status}${o.evidence ? `; ${o.evidence}` : ''}); every item must match ${e.requires === 'profile' ? 'a profile' : e.requires}.`);
+  // One line per profile, naming every organisation value it matches (the comparison itself is per value).
+  const groups = new Map();
+  for (const [k, p] of Object.entries(e.orgs || {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) { const g = canon(p); if (!groups.has(g)) groups.set(g, { p, keys: [] }); groups.get(g).keys.push(k); }
+  for (const { p, keys } of groups.values()) {
+    const who = keys.map(k => `"${k}"`).join(', ');
+    if (p.action === 'allow') {
+      const order = Object.keys(RIGHT_WORDS), rights = Object.entries(p.rights || {}).sort(([a], [b]) => ((order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)) || (a < b ? -1 : 1)).map(([r, st]) => `${RIGHT_WORDS[r] || r} (${r}) ${st}`).join(', ') || 'none';
+      L.push(`  - ${who}: allowed under profile ${p.profileId}; rights: ${rights}${p.expires ? `; until ${p.expires}` : '; no expiry'}${p.evidence ? `; evidence ${p.evidence.ref}, reviewed ${p.evidence.reviewedAt}` : ''}`);
+    } else L.push(`  - ${who}: ${p.action === 'exclude' ? 'excluded' : p.action} under profile ${p.profileId}${p.reason ? ` (${p.reason})` : ''}`);
+    for (const x of flatten(p.extra, `profile ${p.profileId}`, [])) L.push(`    also recorded: ${x}`);
+  }
+  for (const x of flatten({ unmatched: e.unmatched, entry: e.extra, organisation: o.extra }, '', [])) L.push(`  also recorded: ${x}`);
+  L.push('  Any other organisation, or an item whose organisation is missing or unknown, is excluded before anything is shown or kept.');
+  return L;
+}
 export function describeScope(scope, { digest, today, eligibility = null, exampleUserAgent = null, changes = null } = {}) {
-  const P = scope.purposes, eff = Object.keys(P).filter(k => P[k].effective), not = Object.keys(P).filter(k => !P[k].effective), age = evidenceAge(scope, today), id = scope.identification;
+  const P = scope.purposes, eff = k => !!(P[k] && P[k].effective), H = scope.handling, id = scope.identification, ev = scope.evidence, age = evidenceAge(scope, today), Lm = scope.limits;
+  const effective = Object.keys(P).filter(eff), not = Object.keys(P).filter(k => !eff(k));
+  const analysed = ['categorise', 'group', 'analyse'].filter(eff);
   const L = [`Standing approval for ${scope.source.id} (${scope.source.name})${scope.source.ownerGroup ? `, owner group ${scope.source.ownerGroup}` : ''}`,
-    `Scope code ${scopeCode(digest)}  (scope digest ${digest})`,
+    `Scope code ${scopeCode(digest)}  (scope digest ${digest}; collection protocol ${scope.protocol})`,
+    '',
     'Requests it allows, and no others:', ...scope.endpoints.feeds.map(u => `  feed       ${u}`), ...scope.endpoints.robots.map(u => `  robots.txt ${u}`),
+    `  at most once every ${Lm.minIntervalMinutes} minutes; at most ${Lm.maxBytes} bytes per response; ${Lm.timeoutMs} ms time limit; at least ${Lm.globalMinSpacingMs} ms between requests; one origin batch per ${Lm.originBatchMinutes} minutes; ${Lm.defaultBackoffMinutes} minutes back-off when the publisher gives no Retry-After; ${Lm.maxRedirects} redirects followed`,
     `Links may point to: ${scope.linkHosts.join(', ') || '(none)'}`,
-    'Permitted purposes (effective today):', ...eff.map(k => `  ${k}: ${P[k].basis}, reviewed ${P[k].reviewedAt}${P[k].via && P[k].via !== 'personal' ? ` (via ${P[k].via})` : ''}${P[k].expiresAt ? `, expires ${P[k].expiresAt}` : ''}`),
-    `Not permitted or not effective: ${not.join(', ') || '(none)'}`,
-    `Item-level restrictions: ${scope.itemPolicy.mode || 'undeclared'}${scope.itemPolicy.entry ? `; item policy covers ${Object.keys(scope.itemPolicy.entry.orgs || {}).length} organisation value(s)` : ''}`,
+    '',
+    'What may be done with its stories (effective today):', ...(effective.length ? effective.map(k => purposeLine(k, P[k])) : ['  nothing']),
+    'Not permitted, or not effective today:', ...(not.length ? not.map(k => purposeLine(k, P[k])) : ['  (none)']),
+    '',
+    'Handling:',
+    eff('store') ? `  Kept on this computer for at most ${H.retentionDays} days, then removed.` : `  Not kept: reading only. Stories are held in memory while the session is open and discarded when it closes${H.retentionDays !== null ? ` (a retention limit of ${H.retentionDays} days is recorded, but keeping is not permitted)` : ''}.`,
+    eff('excerpt') && H.excerptChars !== null ? `  Excerpts: at most ${H.excerptChars} characters.` : `  Excerpts: none shown${H.excerptChars !== null ? ` (a limit of ${H.excerptChars} characters is recorded, but excerpts are not permitted)` : ''}.`,
+    analysed.length ? `  Analysis: ${analysed.join(', ')}, reading the ${H.analysisText === 'headline-summary' ? 'headline and summary (headline-summary)' : 'headline only (headline)'}.` : `  Analysis: none (no categorisation, grouping or other analysis; the recorded analysis text scope is ${H.analysisText}).`,
+    '  Images: never fetched (not supported).',
+    ...itemPolicyLines(scope.itemPolicy),
+    '',
     `Conditions: ${scope.conditions.join(' | ') || '(none)'}`, `Attribution: ${scope.attribution.join(' | ') || '(none)'}`,
-    `Identification: ${id.requirement || 'unresolved'} (${id.productToken}, identifier format ${id.format})${id.contactUrl ? `; contact ${id.contactUrl}` : ''}${id.contactRouteMonitored !== null ? `; route monitored: ${id.contactRouteMonitored ? 'yes' : 'no'}` : ''}${exampleUserAgent ? `; today it sends "${exampleUserAgent}" (the version number may change with releases)` : ''}`,
-    `Limits: at most once every ${scope.limits.minIntervalMinutes} min; ${scope.limits.maxBytes} bytes; ${scope.limits.timeoutMs} ms; ${scope.limits.globalMinSpacingMs} ms between requests; origin batch ${scope.limits.originBatchMinutes} min; ${scope.limits.defaultBackoffMinutes} min back-off; ${scope.limits.maxRedirects} redirects`,
-    `Collection protocol ${scope.protocol}`,
-    age.state === 'none' ? 'Terms evidence: no reviewed terms archive date (a grant is refused)' : `Terms evidence: archived copy reviewed ${age.retrievedAt}; project policy reminder from ${age.reminderFrom}, backstop ${age.lapsesOn} (${age.state}). Not a publisher requirement. A grant never resets this date.`];
-  if (eligibility) L.push(`Trial eligibility: run ${eligibility.runRecord}, plan ${eligibility.planHash}, single-use approval ${eligibility.approval} (consumed)`);
+    `Identification: requirement ${id.requirement || 'unresolved'}${id.basis ? ` (basis: ${id.basis}${id.reviewedAt ? `; reviewed ${id.reviewedAt}` : ''})` : ''}; product ${id.productToken}, identifier format ${id.format}; operator identifier ${id.identifierActive ? 'active' : 'inactive'}${id.contactUrl ? `; contact ${id.contactUrl}` : ''}${id.contactRouteMonitored !== null ? `; contact route monitored: ${id.contactRouteMonitored ? 'yes' : 'no'}` : ''}${exampleUserAgent ? `; today it sends "${exampleUserAgent}" (the version number may change with releases)` : ''}`,
+    ev.termsArchive ? `Terms evidence: ${ev.termsArchive.status} copy of ${ev.termsArchive.url || '(no address)'}, SHA-256 ${ev.termsArchive.sha256 || '(none)'}, retrieved and reviewed ${ev.termsArchive.retrievedAt || '(no date)'}${ev.termsArchive.note ? `; note: ${ev.termsArchive.note}` : ''}` : 'Terms evidence: no archived terms copy',
+    `Written permission: ${ev.writtenPermission ? `${ev.writtenPermission.status}${ev.writtenPermission.ref ? ` (${ev.writtenPermission.ref})` : ''}` : 'none recorded'}`,
+    age.state === 'none' ? 'Terms evidence age: no reviewed terms archive date (a grant is refused)' : `Terms evidence age (project policy, not a publisher requirement): reminder from ${age.reminderFrom}, backstop ${age.lapsesOn} (${age.state}). A grant never resets it.`];
+  const other = [...flatten(ev.extra, 'evidence', []), ...flatten(scope.other, '', [])];
+  if (other.length) L.push('Other recorded fields this approval binds (any change to one needs review):', ...other.map(x => `  ${x}`));
+  if (eligibility) L.push(`Trial eligibility: run ${eligibility.runRecord}, plan ${eligibility.planHash}, single-use approval ${eligibility.approval} (consumed), at ${eligibility.feedUrl}`);
   if (changes && changes.length) L.push('Changed since the current ceiling:', ...changes.map(c => `  [${c.direction}] ${c.path}: ${c.detail}`));
   return L.join('\n');
 }

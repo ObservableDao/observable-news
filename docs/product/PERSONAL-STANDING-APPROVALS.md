@@ -23,7 +23,17 @@ npm run personal:real -- withdraw --source ID
 npm run personal:real -- approvals
 ```
 
-`grant` prints every element of the scope and a scope code (the first 8 characters of its digest). It then asks Dream to type the source id. Anything else cancels and records nothing. Under the `standing` lock, the ledger must still be at the revision that was read, every precondition is checked again, and the scope is computed afresh. If its digest differs from the one shown, nothing is recorded, the new scope is shown and the question is asked again. A grant therefore records exactly what was displayed and confirmed (SA-3).
+`grant` prints every element of the scope in plain words (review finding A):
+* each address and limit;
+* every purpose with its status, basis, review date, clause and any dates;
+* how stories are handled: kept for how long, or "Not kept: reading only"; excerpts, and their length; analysis, and its text scope;
+* for a policy-required source, one line per item-policy profile, naming the organisations it matches, its rights, its expiry and its evidence, plus each exclusion with its reason;
+* the conditions and attribution;
+* the identification;
+* the terms evidence (address, SHA-256, review date) and its age;
+* any other recorded field the approval binds.
+
+A test checks that every value in the scope appears in the text (SA-1c, SA-1d). The display also prints a scope code (the first 8 characters of its digest). It then asks Dream to type the source id. Anything else cancels and records nothing. Under the `standing` lock, the ledger must still be at the revision that was read, every precondition is checked again, and the scope is computed afresh. If its digest differs from the one shown, nothing is recorded, the new scope is shown and the question is asked again. A grant therefore records exactly what was displayed and confirmed (SA-3).
 
 **Grant preconditions** (SA-1). All of these must hold:
 * a real home;
@@ -75,7 +85,24 @@ Each evaluation compares the current scope with the **ceiling**, never with the 
   * any field the comparison does not recognise.
 * **Operational restrictions** (unsubscribing, holds, intervals) are not part of the scope: they leave the grant and the ceiling alone (SA-5).
 
-Evaluation runs in `configure` (against the current record, then the new one, before writing), in `identify` (the same), in `approvals`, and within every grant and withdrawal. It never creates a ledger. `status` evaluates in memory only and writes nothing.
+Evaluation runs in `configure`, in `identify`, in `approvals`, and within every grant. It always computes the scopes from the files as they are **once it holds the `standing` lock**, never from a copy read before it. It never creates a ledger. `status` evaluates in memory only and writes nothing.
+
+**One lock, one commit order for configuration and identifier changes** (`commitHomeChange`, review finding B). `configure` and `identify` change the files a standing approval is evaluated against. Each does so as one operation under the `standing` lock, which every grant, renewal, withdrawal and evaluation also takes:
+
+1. Evaluate the home as it is now, and record the result. A narrowing already on disk, such as a permission that lapsed by date, is recorded first.
+2. Write the change: one atomic file replacement.
+3. Evaluate again, now including the change, and record the result.
+
+If the operation is interrupted after step 1, the change was not written and the ledger matches the files. If it is interrupted after step 2, the change is on disk and the ledger reflects the state before it. The next evaluation (any command, and in PR 2 every collection) then classifies the change against the ceiling: a narrowing lowers it, and a widening or restoration needs review. No narrowing can be lost, because the state before a change is recorded before it is replaced.
+
+A ledger that cannot be read refuses the whole change, and nothing is written. With no ledger, only the write happens. A lock held by another process refuses at once; in the same process, operations wait their turn.
+
+Reproduced at `5645530` before this was corrected (deterministic tests, no timing races):
+* An evaluation used scopes read before it held the lock. After another holder had narrowed both the record and the ceiling, this moved a consistent approval to needs review (SB-1).
+* `configure` and `identify` wrote while another standing operation held the lock (SB-2).
+* A narrowing `configure` interrupted between its ledger update and its configuration write left the approval needing review (SB-6).
+
+Two further interleavings are covered by tests, both with a confirmation open: `configure` during a renewal (SB-3) and `identify` during a grant (SB-5). In each case the confirmation records nothing stale and asks again with the current scope. SB-4 shows that two configures and an evaluation started together leave the ledger consistent with the configuration written last.
 
 **Stated limit.** A hand edit of the files that withdraws and then restores a right, with no evaluation in between, leaves no trace. Collection evaluates first (PR 2), so nothing can have been collected under the withdrawn state.
 
@@ -104,6 +131,8 @@ SA-11 pins the identifier's output, the transport's `Accept` header, the standin
 1. `eligibility` (read only) looks for a content-free run record under `state/runs/` in which the source's outcome is `ok`. It then checks:
    * a trial plan whose recomputed SHA-256 equals the record's plan hash, is bound to this home and names the source's **current** feed address. The plan is looked for under `state/trial-plans/<hash>.json` first, then in `state/trial-plan.json`.
    * the approval in the trial ledger, recorded for that plan hash and consumed for it.
+Before `plan` replaces `state/trial-plan.json`, it first keeps the plan already there under its hash (review finding C). A successful trial from before PR 1, Dream's RUSI trial included, may have no other copy of its plan. Then it keeps the new plan, and only then replaces the file. If either copy cannot be kept, or the current file cannot be read as a plan, the command stops and nothing is replaced. The trial ledger and run records are not touched. SC-1 and SC-2 test this, including an upgraded home whose legacy trial stays verifiable after a different plan is prepared, with no standing approval or eligibility created.
+
 2. `eligibility --record --source ID` writes one entry to `state/trial-eligibility.json`. The entry holds only:
    * the source id, feed address and robots.txt address;
    * the run record's name, time and SHA-256;
@@ -159,6 +188,13 @@ To be performed by Dream on his laptop, in his verification checkout (`C:\Users\
 If the expected evidence is not found, nothing is guessed. The output names the reason (for example `trial-plan-not-available` if the plan file was replaced), and a repeat trial would be considered only for a demonstrated reason.
 
 ## Requirements recorded for PR 2 (not implemented in PR 1)
+
+All five stay open for PR 2:
+1. Collection-lock ownership and reliable abandonment detection.
+2. A bounded refresh design, with the 60-second target unchanged.
+3. Compatibility of mixed identification requirements and limits (batching; PR 1 already refuses a same-origin mismatch at grant).
+4. Standing authorisation checked throughout request, processing, commit and adoption.
+5. Re-verification of durable eligibility wherever the runtime design needs it (PR 1 re-verifies it at every grant).
 
 **Collection exclusivity (requirement 3).** The shared `collection` lock must identify its owner reliably, accounting for process-id reuse and for long-running operations. It needs at least a random owner token and the process id, with a start-time or session-instance check, rather than the process id alone. A live holder must never lose exclusivity merely because time has passed. Today's `withLock` (stale after 10 minutes by modification time, never renewed) is unchanged in PR 1 and is not used for collection exclusivity by anything new here.
 
