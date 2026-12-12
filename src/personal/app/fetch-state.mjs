@@ -14,7 +14,7 @@
 //     nothing else is taken while it is held, and it is held for one read and one write only (no network, no wait). The lock file is created
 //     exclusively; a lock file older than ten minutes can only be left by a crash during that single write and is removed.
 import { openSync, closeSync, statSync, rmSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, basename, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { atomicWrite, pathIn, rel } from './home.mjs';
 
@@ -34,7 +34,10 @@ export function readFetchState(ctx) {
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // `fn(state)` changes the state in place; returning false means "nothing to write". Returns what fn returned. Synchronous: one read, one write.
 export function updateFetchState(ctx, fn) {
-  const lock = ctx.resolveWrite(pathIn(ctx, `${rel.lock}.fetch-state`)); mkdirSync(dirname(lock), { recursive: true });
+  // The lock's FOLDER is resolved (and checked to be inside the home), then the name joined: resolving the path of a lock file that another process
+  // is deleting can fail on Windows (found by the Windows CI run of RV-D4).
+  const folder = ctx.resolveWrite(pathIn(ctx, dirname(rel.lock))); mkdirSync(folder, { recursive: true });
+  const lock = join(folder, `${basename(rel.lock)}.fetch-state`);
   const t0 = performance.now(); let fd;
   for (;;) {
     try { fd = openSync(lock, 'wx'); break; }
