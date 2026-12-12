@@ -12,8 +12,8 @@ import { derivedRegister, derivedSource, opts } from './register.mjs';
 import { needsItemPolicy } from '../item-restrictions.mjs';
 import { decideStored, decideTransient, hasProvenance, narrowStored } from '../item-level.mjs';
 import { decisionDigest } from './decision.mjs';
-import { atomicWrite, loadConfig, loadStore, loadUser, loadHealth, readJson, rel, withLock } from './home.mjs';
-import { FETCH_STATE_FILE, emptyFetchState } from './fetch-state.mjs';
+import { atomicWrite, loadConfig, loadStore, loadUser, loadHealth, rel, withLock, withLockWaiting } from './home.mjs';
+import { FETCH_STATE_FILE, updateFetchState } from './fetch-state.mjs';
 
 export const NO_SIGNALS = loadSignals({ version: 1, sources: {} });
 export const isoDate = ms => new Date(ms).toISOString().slice(0, 10);
@@ -78,19 +78,19 @@ export function sweepItemLevel(store, cfg, O, now = Date.now()) {
 // state lock, so a deletion cannot interleave. Returns true if the file changed.
 export function syncValidators(ctx, { store, cfg, O, result = {}, pend = {} }) {
   const S = byId(cfg), keeps = id => !!S[id] && featureStatus(S[id], 'local-retention', O).available && store.items.some(i => i.source === id);
-  const st = readJson(ctx, FETCH_STATE_FILE, null) || emptyFetchState(); st.sources ||= {};
-  let changed = false;
-  for (const [id, v] of Object.entries(st.sources)) if (v && (v.etag !== undefined || v.lastModified !== undefined) && !keeps(id)) { delete v.etag; delete v.lastModified; changed = true; }
-  for (const [id, v] of Object.entries(pend)) {
-    const r = result.sources && result.sources[id];
-    if (!(r && r.status === 'ok' && r.fetched > 0 && keeps(id))) continue;
-    const cur = st.sources[id] || (st.sources[id] = {});
-    if (v.etag) cur.etag = v.etag; else delete cur.etag;
-    if (v.lastModified) cur.lastModified = v.lastModified; else delete cur.lastModified;
-    changed = true;
-  }
-  if (changed) atomicWrite(ctx, FETCH_STATE_FILE, st);
-  return changed;
+  return updateFetchState(ctx, st => {   // the CURRENT file, under the retrieval-state lock (fetch-state.mjs): a reservation made meanwhile is never lost
+    let changed = false;
+    for (const [id, v] of Object.entries(st.sources)) if (v && (v.etag !== undefined || v.lastModified !== undefined) && !keeps(id)) { delete v.etag; delete v.lastModified; changed = true; }
+    for (const [id, v] of Object.entries(pend)) {
+      const r = result.sources && result.sources[id];
+      if (!(r && r.status === 'ok' && r.fetched > 0 && keeps(id))) continue;
+      const cur = st.sources[id] || (st.sources[id] = {});
+      if (v.etag) cur.etag = v.etag; else delete cur.etag;
+      if (v.lastModified) cur.lastModified = v.lastModified; else delete cur.lastModified;
+      changed = true;
+    }
+    return changed;
+  });
 }
 
 // Apply the permissions as they stand on `now` to everything retained, and persist. Returns the sweep report.
@@ -102,22 +102,20 @@ export function reconcileStore(ctx, now = Date.now()) {
   return rep;
 }
 
-// A lock taken by another process is refused at once by withLock; the standing commit waits briefly for it instead (local contention only, never a
-// network retry): a withdrawal or a configuration change in another window takes milliseconds.
-async function withLockWaiting(ctx, name, fn, ms = 3000) {
-  const t0 = Date.now();
-  for (;;) { try { return await withLock(ctx, name, fn); } catch (e) { if (e.code !== 'locked' || Date.now() - t0 > ms) throw e; await new Promise(r => setTimeout(r, 50)); } }
-}
 
 // `force` asks for an update now; it can never override a source's minimum retrieval interval (a mandatory publisher condition).
 // Standing collection (PR 2) adds two gates and keeps the trial path exactly as it was when they are absent:
-//   - `contentGate(sourceId)`: asked when a feed body has arrived, BEFORE it is parsed (gate 2); anything but true drops the body unparsed;
+//   - `contentGate(sourceId)`: asked by the shared collector IMMEDIATELY before it parses a source's response (gate 2; review of PR #65, finding C: it
+//     was asked when the response arrived, and the collector parses only after every response of the batch is in, so a withdrawal in between was
+//     missed); anything but true leaves that response unparsed, and nothing of it is kept or shown;
 //   - `commitGate.decide(commitAt)`: asked at commit (gate 3) under the 'standing' lock and then the 'state' lock, in that order (nothing takes them
 //     the other way round, so no deadlock), so no withdrawal or configuration change can land between the decision and the write. It returns
 //     a Map of sourceId -> reason for every source whose material may not be committed; their items are neither kept nor handed over.
+// `transport.attempted(sourceId)`, when the transport has it: whether a request for that source actually left. A source that never reached the network
+// (deferred by the start cut-off, refused locally) gets no attempt time, so no interval is started for it (finding E).
 // `refreshStartedAt`: the start of the whole Refresh, recorded as the last successful refresh when this batch read a source (one definition for
 // every batch of a Refresh).
-export async function refresh(ctx, { transport, now = Date.now(), only = null, clock = null, contentGate = null, commitGate = null, refreshStartedAt = null } = {}) {   // `only`: a Set of source ids, so a run can be limited to the sources of an approved plan
+export async function refresh(ctx, { transport, now = Date.now(), only = null, clock = null, contentGate = null, commitGate = null, refreshStartedAt = null, mono = undefined } = {}) {   // `only`: a Set of source ids, so a run can be limited to the sources of an approved plan
   if (!transport || typeof transport.get !== 'function') throw new Error('refresh needs an injected transport (P3 allows only fictional fixtures)');
   return withLock(ctx, 'refresh', async () => {
     // Phase 1: decide from the current configuration, fetch and collect. Nothing is written. The decisions used are remembered as a digest.
@@ -136,18 +134,19 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
       canFetch.add(s.id);
     }
     const register = derivedRegister(cfg, asOf, canFetch);
+    // Requests go out in the order of `only` when it is given (a standing batch lists its feeds least recently attempted first), not the configuration's.
+    if (only) { const order = [...only]; register.sources = [...register.sources].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); }
     const scratch = emptyState(ctx.stamp());   // never persisted: the store is the only retained record
-    const fetchSource = async src => {
-      const got = await transport.get(src.feeds[0].url);
-      if (contentGate && got && (got.status === 200 || got.status === 304)) { const g = contentGate(src.id); if (g !== true) return { status: 'error', code: (g && g.code) || 'not-authorised' }; }
-      return got;
-    };
-    const r = await collect({ register, state: scratch, fetchSource, now, itemPolicy: cfg.itemPolicy || NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp() });
+    const fetchSource = src => transport.get(src.feeds[0].url);
+    const refusedBeforeParsing = new Map();
+    const admitResponse = contentGate ? async src => { const g = await contentGate(src.id); if (g === true) return true; refusedBeforeParsing.set(src.id, (g && g.code) || 'not-authorised'); return false; } : undefined;
+    const r = await collect({ register, state: scratch, fetchSource, now, itemPolicy: cfg.itemPolicy || NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp(), admitResponse });
     // Phase 2: commit, under the state lock, only if the decisions are still the ones the content was produced under. Otherwise nothing is
     // written and the person's later change (a withdrawal, a deletion, a subscription change) stands.
-    const stateLock = fn => (commitGate ? withLockWaiting(ctx, 'state', fn) : withLock(ctx, 'state', fn));
+    const stateLock = fn => (commitGate ? withLockWaiting(ctx, 'state', fn, 3000, mono) : withLock(ctx, 'state', fn));
     const commit = () => stateLock(async () => {
-      const denied = commitGate ? commitGate.decide(Math.max(now, typeof clock === 'function' ? Number(clock()) || now : now)) : new Map();
+      const denied = commitGate ? await commitGate.decide(Math.max(now, typeof clock === 'function' ? Number(clock()) || now : now)) : new Map();
+      for (const [id, why] of refusedBeforeParsing) if (!denied.has(id)) denied.set(id, why);
       const cfg2 = loadConfig(ctx), user2 = loadUser(ctx);
       // Collection can take time, and permission or retention dates end at midnight: the commit is decided as of the time it happens, not of the run's start.
       // If the date has moved on and anything that decides what may be kept differs, nothing is written; otherwise it is committed under the later date.
@@ -175,25 +174,33 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
           if (ok) { c.transient++; result.transient.push(ok); }
         }
       }
+      const tried = id => typeof transport.attempted !== 'function' || transport.attempted(id) === true;
       for (const id of canFetch) {
         const meta = r.state.sources[id] || {};
         const prev = health.sources[id] || {};
+        // A source whose request never left keeps its previous attempt time: no interval starts for a request that was not made.
+        const attempt = tried(id) ? { lastAttemptMs: now, lastAttempt: result.at } : { lastAttemptMs: prev.lastAttemptMs || null, lastAttempt: prev.lastAttempt || null };
         if (denied.has(id)) {   // retrieved (or attempted) under an approval that no longer stands: nothing from it is kept or shown
-          health.sources[id] = { lastAttemptMs: now, lastAttempt: result.at, lastOk: prev.lastOk || null, error: denied.get(id), failStreak: prev.failStreak || 0 };
+          health.sources[id] = { ...attempt, lastOk: prev.lastOk || null, error: denied.get(id), failStreak: prev.failStreak || 0 };
           result.sources[id] = { status: 'cancelled', reason: denied.get(id) }; continue;
         }
         const ok = meta.health === 'ok';
-        health.sources[id] = { lastAttemptMs: now, lastAttempt: result.at, lastOk: ok ? result.at : prev.lastOk || null, error: ok ? null : (meta.lastError || 'no response'), failStreak: meta.failStreak || 0 };
+        health.sources[id] = { ...attempt, lastOk: ok ? result.at : prev.lastOk || null, error: ok ? null : (meta.lastError || 'no response'), failStreak: meta.failStreak || 0 };
         result.sources[id] = ok ? { status: 'ok', ...(perSource[id] || { fetched: 0, stored: 0, transient: 0 }) } : { status: 'error', reason: meta.lastError || 'no response' };
       }
       persistStore(ctx, store, cfg2, O);
-      syncValidators(ctx, { store, cfg: cfg2, O, result, pend: typeof transport.takeValidators === 'function' ? transport.takeValidators() : {} });
-      if ([...canFetch].some(id => result.sources[id].status === 'ok')) health.lastSuccessfulRefresh = refreshStartedAt ? new Date(refreshStartedAt).toISOString() : result.at;
-      atomicWrite(ctx, rel.health, health);
+      // Committed. What follows is bookkeeping: if it fails, the commit stands and the failure is reported with the result, never in place of it
+      // (finding D: a later failure must not hide committed material from the final build).
+      result.committed = true;
+      try {
+        syncValidators(ctx, { store, cfg: cfg2, O, result, pend: typeof transport.takeValidators === 'function' ? transport.takeValidators() : {} });
+        if ([...canFetch].some(id => result.sources[id].status === 'ok')) health.lastSuccessfulRefresh = refreshStartedAt ? new Date(refreshStartedAt).toISOString() : result.at;
+        atomicWrite(ctx, rel.health, health);
+      } catch (e) { if (!commitGate) throw e; result.bookkeepingError = e.code || e.message || 'error'; }
       result.quarantine = r.state.quarantine;
       result.digest = D0;
       return result;
     });
-    return commitGate ? withLockWaiting(ctx, 'standing', commit) : commit();
+    return commitGate ? withLockWaiting(ctx, 'standing', commit, 3000, mono) : commit();
   });
 }

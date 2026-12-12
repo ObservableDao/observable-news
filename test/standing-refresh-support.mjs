@@ -2,13 +2,14 @@
 // approvals granted on genuine-format trial evidence, and an in-process fictional network whose latency, stalls and answers run on SIMULATED time
 // (node:test mock timers drive setTimeout and Date, so the shared fetcher's own 20 s time limit, the transport's spacing waits and the Refresh
 // deadline all run on the same simulated clock). Nothing here opens a socket.
+import { mock } from 'node:test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { main, PLAN_FILE } from '../src/personal/app/cli-real.mjs';
 import { openHome, readJson } from '../src/personal/app/home.mjs';
 import { createTransportCore } from '../src/personal/app/real-transport.mjs';
-import { __executeWithTransportFactory } from '../src/personal/app/real-run.mjs';
+import { __executeWithTransportFactory, __runStandingForTests } from '../src/personal/app/real-run.mjs';
 
 const conf = (o = {}) => ({ status: 'confirmed', basis: 'published-guidelines', clause: 'Fictional clause.', reviewedAt: '2026-10-01', ...o }), pend = () => ({ status: 'pending', basis: 'none', clause: '' });
 export function source(id, { host = `${id}.example`, path = 'feed.xml', requirement = 'product-only', retained = false } = {}) {
@@ -35,7 +36,7 @@ export function fictionalNetwork(routes = () => ({})) {
   const rss = host => `<?xml version="1.0"?><rss version="2.0"><channel><title>F</title><item><title>Fictional story from ${host}</title><link>https://${host}/s1</link><pubDate>${new Date(Date.now() - 60_000).toUTCString()}</pubDate></item></channel></rss>`;
   const fetchImpl = (url, { headers = {}, signal } = {}) => new Promise((resolve, reject) => {
     const u = new URL(url), r = { status: u.pathname === '/robots.txt' ? 404 : 200, latencyMs: 100, ...(routes(url) || {}) };
-    const entry = { url, host: u.host, path: u.pathname, at: Date.now(), ua: headers['User-Agent'] || headers['user-agent'] || null, answeredAt: null, aborted: false };
+    const entry = { url, host: u.host, path: u.pathname, at: Date.now(), mono: typeof net.mono === 'function' ? net.mono() : null, ua: headers['User-Agent'] || headers['user-agent'] || null, answeredAt: null, aborted: false };
     log.push(entry);
     const abortErr = () => Object.assign(new Error('The operation was aborted'), { name: 'AbortError', code: 'ABORT_ERR' });
     if (signal && signal.aborted) { entry.aborted = true; return reject(abortErr()); }
@@ -50,7 +51,35 @@ export function fictionalNetwork(routes = () => ({})) {
       resolve({ status: r.status, headers: { get: k => (h[k.toLowerCase()] === undefined ? null : String(h[k.toLowerCase()])) }, body });
     }, r.latencyMs);
   });
-  return { log, fetchImpl, factory: a => createTransportCore({ ...a, fetchImpl }) };
+  const net = { log, fetchImpl, mono: null, factory: a => createTransportCore({ ...a, fetchImpl }) };
+  return net;
+}
+
+// Run one standing Refresh on SIMULATED time: mock timers drive setTimeout and Date; the loop advances them in 5 ms steps while real promise steps run
+// between. `elapsed` (the steps taken) is the simulated MONOTONIC clock: it is what the seam's `mono` reads. `wallOffset()` moves the wall clock the
+// run reads on its own, as setting the computer's clock would (timers, like real ones, are not affected). Simulated time only moves forward across the Refreshes of one process.
+let simulatedUntil = 0;
+export async function simulateStanding(ctx, net, { budget, onBatch, registerAbort, signal, during, after = 60_000, pressedBeforeMs = 0, transportFactory, wallOffset = () => 0 } = {}) {
+  const T0 = Math.max(Date.now(), simulatedUntil + after);
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
+  const marks = { batches: [] };
+  let elapsed = 0; net.mono = () => elapsed;
+  try {
+    let done = false, out, err;
+    const p = __runStandingForTests(ctx, { now: () => Date.now() + wallOffset(), mono: () => elapsed, pressedAtMono: -pressedBeforeMs, transportFactory: transportFactory || net.factory, budget, signal, registerAbort,
+      onBatch: async res => { marks.batches.push({ at: elapsed, origin: res.standing.origin, sources: res.sources, transient: res.takeTransient().length, stored: res.retainedCount, res }); if (onBatch) await onBatch(res); } })
+      .then(r => { out = r; }, e => { err = e; }).finally(() => { done = true; });
+    while (!done) {
+      await new Promise(r => setImmediate(r));
+      if (during) await during(elapsed);
+      mock.timers.tick(5); elapsed += 5;
+      if (elapsed > 600_000) throw new Error('simulated Refresh did not end within 10 simulated minutes');
+    }
+    await p;
+    simulatedUntil = Math.max(Date.now(), T0 + elapsed);
+    if (err) throw err;
+    return { out, marks, T0, log: net.log.map(e => ({ ...e, t: e.mono !== null ? e.mono : e.at - T0, end: e.answeredAt === null ? null : e.answeredAt - T0 })) };
+  } finally { mock.timers.reset(); net.mono = null; }
 }
 
 // ---- a harness home with standing approvals ----
@@ -80,9 +109,11 @@ export async function standingHome(sources, { trialAt = Date.now() - 3 * 3600_00
 
 // A stand-in site builder for session tests (as in the real-session tests): no npm, no network.
 import { mkdirSync, readFileSync as readF } from 'node:fs';
-export function fakeRunner() {
+// `beforeAstro`: an optional async hook awaited before the (fake) Astro step, so a test can hold a build while it runs.
+export function fakeRunner({ beforeAstro = null } = {}) {
   return async (step, cwd) => {
     if (step === 'install') { mkdirSync(join(cwd, 'node_modules'), { recursive: true }); return; }
+    if (step === 'astro' && beforeAstro) await beforeAstro();
     const snap = JSON.parse(readF(join(cwd, 'src/data/snapshot.json'), 'utf8'));
     if (step === 'astro') {
       const dist = join(cwd, 'dist'); mkdirSync(join(dist, 'latest'), { recursive: true }); mkdirSync(join(dist, '_astro'), { recursive: true });

@@ -120,3 +120,87 @@ test('RB-2 the command line\'s start, with production defaults and the actual bu
   } finally { if (down) await down(); }
   await assert.rejects(new Promise((ok, bad) => http.get({ host: '127.0.0.1', port: session.port, path: '/' }, ok).on('error', bad)), 'closed');
 });
+
+// Review of PR #65 (12 December 2026), finding F: the everyday (standing) Refresh with the ACTUAL Astro and Pagefind build and a real browser.
+// Fictional sources only, on an in-process fictional network in real time (standing-refresh-support.mjs): nothing is requested from anyone. The kept
+// source uses the IANA-reserved documentation domain example.org, because a real snapshot refuses .example links by design.
+test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading now updates in the browser origin by origin; the kept story is committed, then readable through the final build (which a build already running does not replace) in the pages and the search index; reading-only and withdrawn material is never kept', { skip: !ON, timeout: 900_000 }, async () => {
+  installNetworkGuard();
+  const { standingHome, source, fictionalNetwork } = await import('./standing-refresh-support.mjs');
+  const { __runStandingForTests } = await import('../src/personal/app/real-run.mjs');
+  const { updateFetchState } = await import('../src/personal/app/fetch-state.mjs');
+  const { performance } = await import('node:perf_hooks');
+  const KEPT = 'Fictional story from news.example.org', READ = 'Fictional story from wire.example', GONE = 'Fictional story from gone.example';
+  const h = await standingHome([source('reader', { host: 'wire.example' }), source('keeper', { host: 'news.example.org', retained: true }), source('dropped', { host: 'gone.example' })]);
+  const ctx = h.ctx;
+  // Collection order (least recently attempted origin first): reader, then keeper, then dropped.
+  updateFetchState(ctx, st => { st.sources.reader.lastRequestAt -= 2 * 3600_000; st.sources.keeper.lastRequestAt -= 3600_000; });
+  const net = fictionalNetwork(url => (url === 'https://news.example.org/feed.xml' ? { latencyMs: 6000 } : url === 'https://gone.example/feed.xml' ? { stall: true } : {}));
+  const logs = [];
+  const s = await __startRealSessionForTests(ctx, { standingEntry: (x, { pressedAt, ...o }) => __runStandingForTests(x, { ...o, mono: () => performance.now(), pressedAtMono: pressedAt, transportFactory: net.factory }), log: l => logs.push(String(l)) });
+  const get = (path, headers = NAV) => new Promise((ok, bad) => http.get({ host: '127.0.0.1', port: s.port, path, headers: { host: `127.0.0.1:${s.port}`, ...headers } }, m => { let b = ''; m.on('data', d => b += d); m.on('end', () => ok({ status: m.statusCode, text: b })); }).on('error', bad));
+  const post = (path, body) => new Promise((ok, bad) => { const data = JSON.stringify(body); const q = http.request({ host: '127.0.0.1', port: s.port, method: 'POST', path, headers: { host: `127.0.0.1:${s.port}`, origin: `http://127.0.0.1:${s.port}`, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', 'x-obs-token': s.token } }, m => { let b = ''; m.on('data', d => b += d); m.on('end', () => ok(JSON.parse(b))); }); q.on('error', bad); q.write(data); q.end(); });
+  const state = async () => JSON.parse((await get('/api/state', {})).text);
+  let browser = null;
+  try {
+    const t0 = Date.now(); while (!currentGeneration(ctx) && Date.now() - t0 < 600_000) await new Promise(r => setTimeout(r, 500));
+    await s.idle(); assert.ok(currentGeneration(ctx), 'the actual build produced the first generation'); assert.equal(net.log.length, 0, 'no request on opening');
+
+    const pw = createRequire(join(ctx.home, 'build/site/package.json'))('playwright-core');
+    const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
+    browser = await pw.chromium.launch({ executablePath, channel: executablePath ? undefined : 'chrome', args: ['--no-sandbox'] });
+    const bc = await browser.newContext(); const external = [];
+    await bc.route(u => new URL(u).hostname !== '127.0.0.1', rt => { external.push(rt.request().url()); rt.abort(); });
+    const page = await bc.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(s.url + '/live/', { waitUntil: 'load' });
+    assert.ok(!(await page.evaluate(() => document.body.innerText)).includes(READ));
+
+    // Press Refresh in the page itself.
+    const clicked = Date.now();
+    await page.click('[data-personal-refresh]');
+    // Reading now updates in the browser while the Refresh is still collecting.
+    let readSeenMs = null, collectingThen = null;
+    while (Date.now() - clicked < 30_000) {
+      const text = await page.evaluate(() => document.body.innerText).catch(() => '');
+      if (text.includes(READ)) { readSeenMs = Date.now() - clicked; collectingThen = (await state()).refreshing; break; }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    console.log(`RB-3 reading-only story visible in the browser after ${readSeenMs} ms (still collecting: ${collectingThen})`);
+    assert.ok(readSeenMs !== null, 'the reading-only story appeared in the browser'); assert.equal(collectingThen, true, 'while the Refresh was still collecting (progressive)');
+
+    // A build starts while the kept origin is still answering: it took its snapshot before the commit, so it cannot stand in for the final build.
+    const earlier = s.rebuild();
+    // Withdraw the third source while its body is stalled on the wire.
+    while (!net.log.some(e => e.url === 'https://gone.example/feed.xml' && e.answeredAt !== null)) await new Promise(r => setTimeout(r, 50));
+    assert.equal((await post('/api/standing/withdraw', { sourceId: 'dropped' })).ok, true);
+    while ((await state()).refreshing) await new Promise(r => setTimeout(r, 200));
+    await earlier; await s.idle();
+    const la = (await state()).lastAttempt;
+    console.log(`TIMING ${JSON.stringify({ case: 'RB-3 standing Refresh, actual build (fictional, CI)', requests: la.requests, ...la.timings, browserReadingOnlyVisibleMs: readSeenMs })}`);
+    assert.equal(la.timings.buildOutcome, 'ok', JSON.stringify(la)); assert.ok(la.timings.retainedCommitMs < la.timings.retainedReadableMs, 'committed first, readable after the build');
+    assert.equal(la.counts.read, 2); assert.equal(la.counts.cancelled, 1);
+    assert.ok(net.log.find(e => e.url === 'https://gone.example/feed.xml').aborted, 'the withdrawn request was aborted');
+
+    // The kept story is in the live generation's pages and its search index.
+    const g = currentGeneration(ctx), files = []; (function walk(d) { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) { if (n !== 'node_modules') walk(p); } else files.push(p); } })(ctx.home);
+    const text = p => { let b = readFileSync(p); try { if (/pf_fragment|pf_index|pf_meta/.test(p)) b = Buffer.concat([b, gunzipSync(b)]); } catch { /* not compressed */ } return b.toString('utf8'); };
+    const genFiles = files.filter(p => p.includes(g.id));
+    assert.ok(genFiles.some(p => p.endsWith('.html') && text(p).includes(KEPT)), 'a generated page holds the kept story');
+    assert.ok(genFiles.some(p => /pf_fragment/.test(p) && text(p).includes('news.example.org')), 'the search index holds it');
+    const pg = await bc.newPage(); await pg.goto(s.url + '/latest/', { waitUntil: 'load' }); const latest = await pg.evaluate(() => document.body.innerText); await pg.close();
+    assert.ok(latest.includes(KEPT), 'the browser shows the kept story on the generated pages');
+    // Reading-only and withdrawn wording is in no file at all.
+    const holding = files.filter(p => { const t = text(p); return t.includes(READ) || t.includes(GONE); });
+    assert.deepEqual(holding, [], 'no file holds reading-only or withdrawn wording');
+    await page.goto(s.url + '/live/', { waitUntil: 'load' }); const live = await page.evaluate(() => document.body.innerText);
+    assert.ok(live.includes(READ) && !live.includes(GONE), 'Reading now: the reading-only story, nothing of the withdrawn source');
+    const storage = await page.evaluate(async () => JSON.stringify({ local: Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)])), session: sessionStorage.length, cookies: document.cookie }));
+    assert.ok(![KEPT, READ, GONE].some(w => storage.includes(w)), 'no publisher wording in browser storage');
+    assert.deepEqual(errors, []); assert.deepEqual(external, [], 'the page asked for nothing outside this computer');
+    assert.ok(!logs.join('\n').includes(READ), 'no log line holds reading-only wording');
+    await bc.close();
+  } finally {
+    if (browser) await browser.close();
+    await s.close();
+  }
+});

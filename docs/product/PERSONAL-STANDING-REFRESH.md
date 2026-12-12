@@ -2,6 +2,8 @@
 
 Design: "Observable Personal: standing approvals PR 2, everyday Refresh design", accepted by Dream on 12 December 2026 with decisions 1 to 7 approved and requirements A to F. PR 1 (the ledger, eligibility and commands) is [PERSONAL-STANDING-APPROVALS.md](PERSONAL-STANDING-APPROVALS.md).
 
+> **Corrected after the targeted review of PR #65 (12 December 2026).** Findings A to F were reproduced against head `7acf4c8` and corrected in the same PR. The sections below describe the corrected behaviour; "Superseded statements" at the end lists what earlier text said that is no longer true.
+
 This PR adds the everyday Refresh: pressing Refresh in a standing session collects the sources that have an active standing approval, within a fixed budget, and shows each origin's stories as soon as that origin is finished. There is still no background collection, no automatic retry and no scheduler. Nothing runs unless Refresh is pressed.
 
 ## Two sessions
@@ -19,8 +21,9 @@ Dream's RUSI approvals, configuration, health state and saved link are not touch
 
 ## Budget (decisions 1, 2, 5)
 
-* **45 seconds** hard collection deadline from the press. At 45 s every request still open is cancelled, including a body still arriving and its decompression.
-* **No new request after 40 seconds.** The cut-off is checked at the actual request boundary, after the spacing wait, so a request that would start at 40.5 s because of spacing is not started.
+* **45 seconds** hard collection deadline from the press, collection-lock acquisition included. At 45 s every request still open is cancelled, including a body still arriving and its decompression.
+* **No new request after 40 seconds.** The cut-off is checked at the actual request boundary: after the spacing wait and the permission check, immediately before the reservation is written. A request that would start at 40.5 s because of spacing is not started.
+* Both are measured on the **monotonic clock** from the moment Refresh was pressed (the session passes that moment in; `performance.now()`), so setting the computer's clock forward or back neither ends a Refresh early nor extends it. The spacing between requests within a Refresh, and each batch's 60-second internal plan, are kept on the monotonic clock too. The wall clock is used only for dates: evidence age, dated permissions and the persisted retrieval record.
 * **At most 20 requests** per Refresh, robots.txt included, so at most 19 feeds at one origin.
 * **Sequential**: one request at a time, with the existing spacing between requests.
 * The 60-second figure remains the target for the stories being readable, not a limit.
@@ -31,60 +34,114 @@ Origins are taken in order of the least recently attempted. One origin is one ba
 
 The collection lock makes sure only one collection runs against a home at a time, across windows and processes.
 
-**Records.** The lock is a folder of numbered records, `state/collection-lock/000000000001.json`, `…002.json` and so on. Each record says either `held` (by an owner: random owner id, session instance, home id, process id, host name, boot time, session port) or `released`. The newest number is the lock's state.
+**Records, never deleted.** The lock is a folder of numbered records, `state/collection-lock/000000000001.json`, `…002.json` and so on. Each record says either `held` (by an owner: random owner id, session instance, home id, process id, host name, boot evidence, session port) or `released`. The newest number is the lock's state.
 
-**One atomic step.** Every change creates the next number by writing a temporary file completely and then hard-linking it to the next number. A hard link to a name that exists fails (EEXIST), so of two contenders that both decide to take number n+1, exactly one succeeds; the other learns it lost and judges the new record. Nobody ever deletes or renames the newest record. Tidying removes only numbers below one's own newest, and never another process's temporary file. This is why two contenders recovering the same abandoned lock cannot remove each other's new lock: nothing is removed by reading and then unlinking.
+**One atomic step.** Every change creates the next number by writing a temporary file completely and then hard-linking it to the next number. A hard link to a name that exists fails (EEXIST), so of two contenders that both decide to take number n+1, exactly one succeeds; the other learns it lost and judges the new record. **No record is ever removed** (the review showed that tidying old numbers let a contender that had decided long ago re-create a removed number and take the lock while another session held it). Because every number stays taken, a delayed contender can only ever try a number that already exists, however many owners have come and gone since.
+
+*Storage.* About 0.5 KB per record and two records per Refresh: twenty Refreshes a day for a year is about 15,000 records, about 7 MB of content (on NTFS, files this small live in the file table, roughly 1 KB each). Listing them takes milliseconds. No compaction is done.
 
 **No fallback.** If the volume cannot make hard links (EPERM, ENOTSUP, EOPNOTSUPP, ENOSYS, EXDEV or EMLINK), Refresh is refused with `unsupported-filesystem`. There is no exclusive-create fallback.
+
+**Records that cannot be trusted fail closed.** A record that is not exactly what this program writes is refused as ambiguous, `released` records included. That covers another home's id, a missing or malformed field, an unknown state, or unreadable JSON.
 
 **Judging a held record**, in this order:
 
 1. held by this process (in-process registry): busy;
 2. released by this process: free;
-3. a different home id, or a different computer: cannot be judged, so busy;
-4. the owner challenge: a GET to `http://127.0.0.1:<port>/api/collection-owner?ownerId=…` (loopback only, no token sent or needed, changes nothing). It is believed only if the answer names the recorded session instance and home id. "Holding" means busy; "not holding" means free;
-5. no answer, and the computer has restarted since the record was written (boot time differs by more than 10 minutes): free;
-6. no answer, and no process with that id exists: free;
+3. a different computer: cannot be judged, so busy;
+4. the owner challenge: a GET to `http://127.0.0.1:<port>/api/collection-owner?ownerId=…`. It is loopback only, needs no token and changes nothing. Each attempt is ended after 2 seconds whatever happens (connection, headers or body), a body over 4 KB is abandoned, and there are two attempts at most. The answer counts only if it is a JSON object naming the record's session instance, home id and owner id, with `holding` exactly `true` or `false`. `true` means busy; `false` means free. Anything else, such as a missing field or `"holding": "no"`, proves nothing;
+5. no usable answer, and **boot-session evidence** shows the computer restarted since the record was made: free. The evidence is the identifier the operating system gives each boot (Linux `/proc/sys/kernel/random/boot_id`; Windows `BootId`, which counts up at every start; macOS `kern.bootsessionuuid`). Where there is none, the time since boot (a count that starts again at every boot and is not affected by setting the clock) must have fallen well below what the record saw. The wall clock is never used: an earlier version estimated the boot time as "now minus uptime", which moves when the clock is set;
+6. no usable answer, and no process with that id exists: free;
 7. otherwise (no answer, the process may still be alive): cannot be judged, so busy.
 
-An unresponsive server is not taken as proof that its holder stopped. An unreadable record cannot be judged either. Time alone never frees the lock: a holder keeps exclusivity however long it runs.
+If the current record changes while it is being judged (its owner released it meanwhile), it is judged again from the new record rather than refused on the stale one.
 
-**When exclusivity ends.** The lock is taken when Refresh is pressed and released when collection, commit and adoption are finished and before the final retained-content build (the build has its own lock). It is also released when the Refresh ends early, whether it fails or the session closes (each open request is cancelled first). Release writes a `released` record as the next number; if that number already exists, the lock was overridden, which is reported.
+**The owner's answer.** A session answers the challenge from its process's own registry. That registry is filled before a lock record is created and emptied only after the release record exists, so there is no moment at which a lock being taken or held is called "not held". (The first version answered from a field set only once acquisition had returned, which left such a moment.)
 
-**Recovery.** There is no `--clear`. `npm run personal:real -- collection-lock` reports the state read-only, with the holder's details and what to do. If it says another collection may be running: close every Observable window and command, and if it still says so, restart the computer. After a restart the old holder is judged free by its boot time, and the next Refresh takes over the lock.
+**When exclusivity ends.** The lock is taken when Refresh is pressed. It is released once collection, commit and adoption are finished and before the final retained-content build (the build has its own lock). It is also released when the Refresh ends early, whether it fails or the session closes (each open request is cancelled first). Release writes a `released` record as the next number; if that number already exists, the lock was taken over, and nothing is written. Time alone never frees the lock.
 
-A stale `state/.refresh.lock.refresh` (left by a killed run) is removed when the collection lock is acquired, because the collection lock proves that no refresh is running.
+**Recovery.** There is no `--clear`. `npm run personal:real -- collection-lock` reports the state read-only, with the holder's details and what to do. If it says another collection may be running, close every Observable window and command. If it still says so, restart the computer: the next Refresh then judges the old holder free by its boot evidence.
 
-## Crash-safe retrieval state (requirement B)
+A stale `state/.refresh.lock.refresh` (left by a killed run) is removed when the collection lock is acquired. Only the holder of the current record ever does this.
 
-Before every request (robots.txt or feed) the transport persists a reservation, after the permission, cut-off, deadline and budget checks and after spacing:
+## Retrieval-state integrity (requirements B and D)
+
+Before every request (robots.txt or feed), the transport persists a reservation. This happens after the permission, cut-off, deadline and budget checks and after spacing. It records:
 
 * `lastRequestAt` and `reservedAt` on the feed's retrieval state;
 * the global `lastWireAt`;
 * the origin's batch start.
 
-After the response the reservation is reconciled: `reservedAt` is removed and `lastRequestAt` and `lastWireAt` take the later of the reserved and actual times. Retry-After, cessation and the byte and request accounting are unchanged. No response is ever invented for a request that was interrupted: an interrupted feed simply has its attempt recorded, so its interval and the origin window apply.
+If the reservation cannot be written, nothing is sent. After the response, the reservation is reconciled: `reservedAt` is removed, and `lastRequestAt` and `lastWireAt` take the later of the reserved and actual times. No response is ever invented for an interrupted request.
 
-CI-1 (trial) and CI-2 (standing) kill the process during a feed body, recover the lock (`owner-process-gone`), and press Refresh again: the interrupted feed is not requested again, and other sources are. Before this PR the same experiment on main left the retrieval state empty, left the refresh lock behind, and re-requested the feed. The shared guardedFetch correction is a separate later PR.
+**Restrictions at header time.** A restriction in the publisher's answer is written as soon as the response headers arrive, before the body is read or the fetch completes. This covers a 429 or 503 Retry-After (long values included), a cessation answer (401, 403, 410 or 451), a redirect, and a refusing robots.txt. A crash, a stalled body or a cancellation therefore cannot lose it. The end of the request applies it again; this is idempotent (back-off only moves later, and an existing hold is kept).
+
+**Unreadable state is never empty.** `state/fetch-state.json` that exists but cannot be read, or has the wrong shape, is refused (`retrieval-state-unreadable`), never treated as empty:
+* the everyday Refresh is refused before anything is requested;
+* the trial refuses before its approval is spent;
+* holds read it as "every source held";
+* nothing writes over it.
+
+**One writer at a time.** Every change is a read-modify-write of the current file under the home's `fetch-state` lock. This applies to reservations, reconciliation, header-time restrictions, validator removal (after a commit, a build or a deletion) and hold clearance. It is the innermost lock: nothing else is taken while it is held, and it covers one read and one write only, with no network and no waiting on anything else. Before this, two processes could each read, change and write the file, and one would lose the other's change.
+
+CI-1 (trial) and CI-2 (standing) kill the process during a feed body, recover the lock (`owner-process-gone`) and press Refresh again: the interrupted feed is not requested again. CI-3 kills the process after a 429 answer's headers arrived with its body still open: the Retry-After is on disk and the next Refresh respects it. The shared guardedFetch correction is a separate later PR.
 
 ## Authorisation through to adoption (requirement C)
 
 Four gates:
 
-1. **Network eligibility**, before each batch and before each request: the recorded product identifier, the plan not expired, an active standing approval for this source and this ceiling, subscribed, automatic refresh on, the same endpoint and identification, and limits not stricter than the plan's. If stricter limits appear in the middle of a batch, the batch stops for that source (`limits-narrowed`) rather than continue on the wider plan.
-2. **Content handling**, when a feed's response is processed.
-3. **Commit**, under the lock order `standing` then `state` (the only order anything takes these two in; each waits at most 3 seconds locally). It re-evaluates the ledger under the held lock, persisting any narrowing it finds, and checks each source again. A source withdrawn after its final response and before commit is dropped; the other sources in the batch survive. A change to the whole-batch decision digest still supersedes the whole batch.
-4. **Adoption** in the session, before stories are shown: a source withdrawn after commit is not shown.
+1. **Network eligibility**, before every request. It checks:
+   * the recorded product identifier;
+   * the batch's internal plan, which lasts 60 s on the monotonic clock;
+   * an active standing approval for this source and ceiling;
+   * subscribed, automatic refresh on, the same endpoint and identification;
+   * limits not stricter than the plan's.
 
-No approval lock is held across a network request. Intervals and the deadline decide only whether a request may start; they never invalidate material already retrieved. The approval tag is part of the display cache signature, so a withdrawal from another window or the command line removes a source's stories at the next page load.
+   A narrowing it notices that the ledger has not recorded yet is recorded immediately under the `standing` lock, held only for that write. The ceiling is therefore lowered at once, and restoring the wider scope later needs review instead of being silently allowed again. If stricter limits appear in the middle of a batch, the batch stops for that source (`limits-narrowed`).
+2. **Processing**, immediately before the shared collector parses a source's response. The collector gathers a batch's responses before parsing them; this gate used to be asked when each response arrived, so a withdrawal in between was missed. A refused response is never parsed. The collector's new `admitResponse` option is optional and only narrows: Public passes none, and every Public response is parsed exactly as before.
+3. **Commit**, under the lock order `standing` then `state`. This is the only order either is taken in; each is waited for at most 3 s, on the monotonic clock. The ledger is re-evaluated under the held lock, and any narrowing found is persisted. Each source is then checked on its own: a source withdrawn after its final response is dropped while the others survive, and a change to the whole-batch decision digest still supersedes the whole batch. A session that closed during the batch commits nothing.
+4. **Adoption** in the session, before stories are shown.
+
+Gates 2 to 4 check the approval and any publisher hold or review on the source or its origin (`standingContentAuthorised`). Intervals, the request budget and the deadline are network matters: they never invalidate material already retrieved.
+
+**Durable eligibility, every origin batch.** Before each origin's batch starts, each feed is checked again as things stand now: its approval (same id, still usable), its permissions, its trial evidence (eligibility re-verified) and its holds. Evidence that becomes invalid while an earlier origin is collecting stops the later origin before any request.
+
+**Each restriction at its boundary:**
+
+| Change during a Refresh | Network (gate 1) | Processing and commit (gates 2, 3) | Display (gate 4) |
+|---|---|---|---|
+| Approval withdrawn or replaced | next request refused | that source dropped; others kept | gone at the next page load |
+| Approval needs review or lapsed | refused | dropped | gone |
+| Permission withdrawn or expired by date | refused | the whole batch superseded (decision digest) | decided by the permissions |
+| Identifier deactivated or changed | refused | not affected, unless the change puts the approval into review | as the approval |
+| Narrowing (stricter limits, narrower rights) | recorded, then refused if the limits are stricter than the plan | recorded; items decided by the narrower rights | decided by the narrower rights |
+| Publisher hold or review (cessation, redirect, Retry-After beyond the bound) | refused | that source dropped (a 403 on one feed of an origin holds the origin's other feeds too) | hidden |
+| Interval, budget, cut-off, deadline | not started | not affected | not affected |
+
+**Display cache.** The session's cached view is recomputed when any file that decides an approval changes: the configuration, user choices, item policy, retrieval state, the ledger and its marker, the operator-identifier record and the trial-eligibility record. They are compared by content.
 
 ## Refresh behaviour (requirement D)
 
-* **Reasons.** `refresh-start-cutoff` (not started, 40 s), `refresh-deadline` (cancelled at 45 s), `approval-withdrawn`, `session-closed`, `request-budget` (deferred), `limits-narrowed`.
+* **Reasons.** These are kept distinct:
+  * the per-request time limit (`timeout`, 20 s);
+  * the overall deadline (`refresh-deadline`, 45 s);
+  * the start cut-off (`refresh-start-cutoff`, 40 s, nothing sent);
+  * session closure (`session-closed`);
+  * one source's withdrawal (`approval-withdrawn`);
+  * work deferred before a request (`request-budget`, `more-than-19-feeds-at-this-origin`);
+  * `limits-narrowed`.
 * **Outcomes per source.** read, not-due, deferred, blocked, held, cancelled, failed, superseded.
 * **Progressive.** After each origin's batch is committed its stories are handed to the session in memory (no extra disk or browser storage), through the existing one-shot hand-over and provenance; an open page reloads Reading now when more stories arrive, unless a confirmation is open. A later batch's failure never removes earlier results.
-* **One build.** No per-origin builds. If any source keeps stories (or there is no site yet), one build runs after the lock is released. Its time and result are reported separately: a failed build does not turn a successful collection into a failure, and its message is shown.
-* **Timings.** Each Refresh records `firstReadableMs`, `finalReadingOnlyMs`, `collectionMs`, `buildMs`, `buildOk` and `totalMs`, with counts and requests.
+* **One build, started after the commits.** No per-origin builds. If any source keeps stories (or there is no site yet), one build runs after the lock is released. It is a build that starts after the request: if another build is already running (its snapshot taken earlier), one follow-up build runs after it, and later requests share that follow-up. Its time and outcome (`ok`, `failed`, `superseded`) are reported separately. A failed or superseded build is never reported as a current generation, and does not turn a successful collection into a failure; its message is shown.
+* **Timings**, monotonic, from the press:
+  * `firstReadableMs`: the first stories a reader can actually open, either reading-only stories handed over to Reading now or kept stories once a generation containing them is live. A committed store write alone is not readable;
+  * `finalReadingOnlyMs`: the last hand-over of reading-only stories;
+  * `retainedCommitMs`: the first commit of kept stories;
+  * `retainedReadableMs`: when the build including them succeeded;
+  * `collectionMs`, `buildMs`, `buildOutcome`, `totalMs`, plus counts and requests.
+* **Accounting.** Every attempted request counts against the Refresh budget and is recorded in the batch's run record (attempted, answered, refused locally, no answer), whatever became of the batch. A batch that fails before its commit commits nothing and says why. A failure after the commit, such as writing the run record, writing health or revoking the connector, is reported as `bookkeepingError` and never hides what was committed: the outcome stays read, and the kept stories still reach the final build.
+* **Session close against deadline.** Closing the session stops the current unfinished batch from committing, including feeds already retrieved in it. The collection deadline keeps what was retrieved and is still authorised.
+* **Deferred honestly.** A source deferred before any request (start cut-off, request budget) gets no attempt time and no reservation, so no interval starts for it. It is reported as deferred and goes first at its origin's next opportunity. Within a batch, feeds are requested least recently attempted first.
 * **Last successful refresh / last attempt.** Every press is one attempt. A source's last successful refresh is set once per press, to the time Refresh was pressed, whatever batch it was in.
 * **Withdraw.** The Sources page has a withdraw control for each standing approval (with a confirmation). It withdraws the approval and cancels that source's open request.
 
@@ -114,13 +171,31 @@ The design's matrix assumed the slow publisher delayed only the feed, and gave t
 | File | What it covers |
 |---|---|
 | `test/personal-collection-lock.test.mjs` | CL-1 to CL-8: records and tidying; one collection at a time with no lock lost to time; what proves an owner gone (and what never does); two contenders recovering the same abandoned lock, in one process (CL-4) and in two processes paused at the same decision (CL-5), exactly one winning and neither removing the other's record; a replaced lock found at release; no hard links refused; a crashed refresh lock cleared |
-| `test/personal-collection-interruption.test.mjs` | CI-1 and CI-2: kill during a body, lock recovery, another Refresh, no repeat request |
+| `test/personal-collection-interruption.test.mjs` | CI-1 and CI-2: kill during a body, lock recovery, another Refresh, no repeat request; CI-3: kill after a 429's headers |
 | `test/personal-standing-refresh.test.mjs` | SR-1 to SR-19: budget, cut-off, deadline, fairness, gates, narrowing, outcomes, timing matrix |
 | `test/personal-standing-session.test.mjs` | SS-1 to SS-6: the session around it (no request on opening, progressive hand-over, gate 4, withdraw control, two sessions, the trial ledger untouched, build reported apart) |
+| `test/personal-standing-review.test.mjs` | RV-C1 to RV-E4 (review findings C, D and E): parsing gate, per-batch eligibility, holds during a batch, narrowing recorded at detection, each restriction at its boundary, header-time restrictions, unreadable state, accounting after failures, two-process writers, monotonic time, press-based deadline, session close against deadline, honest deferral |
+| `test/personal-collection-lock.test.mjs` CL-9 to CL-14 | finding A: a delayed contender past several owners (real processes), delayed release and rapid turnover, untrusted records; finding B: wall-clock change, incomplete answers, a challenge that trickles for ever |
+| `test/personal-standing-session.test.mjs` SS-7 to SS-10 | finding F: a kept story through a successful build, a build already running, the identifier record, withdrawal never restoring material |
+| `test/personal-real-build.test.mjs` RB-3 (CI) | finding F with the ACTUAL Astro and Pagefind build and a real Chrome: Reading now updating in the browser origin by origin, the kept story in the pages and the search index, a running build not replacing the final one, nothing reading-only or withdrawn kept |
 | `test/personal-real-network.test.mjs` | RN-S1 to RN-S3 in real time: the actual `start` command, Refresh through the session's API, the standing entry, the production transport and the approved connector over validated TLS to fictional hosts |
 
-The production entry (`runStandingRefresh`) accepts only a stop signal and the session's hand-over callbacks: no clock, no transport, no plan and no permission bypass. Simulated time and the fictional network reach it only through `__runStandingForTests`.
+The production entry (`runStandingRefresh`) accepts only a stop signal, the session's hand-over callbacks and the press time (which can only shorten the Refresh: a time in the future or more than a minute old is ignored). It accepts no clock, no transport, no plan and no permission bypass. Simulated time and the fictional network reach it only through `__runStandingForTests`.
+
+## Superseded statements
+
+What earlier versions of this document and of the PR 2 design said that is no longer true:
+* "Tidying removes only numbers below one's own newest": no record is ever removed.
+* Restart judged by "boot time differs by more than 10 minutes": boot-session evidence only, never the wall clock.
+* The owner challenge used a 2-second socket idle timeout, and an answer naming the instance and home counted as "not holding" unless `holding` was true. Now each attempt is bounded by a timer, body included, and only an explicit, matching answer counts.
+* "Content handling: when a feed's response is processed" (gate 2 at response arrival): gate 2 is asked immediately before parsing.
+* Eligibility "re-verified at every Refresh": now at every origin batch.
+* The 40/45 s limits "from the press" used the wall clock and started after lock acquisition: now monotonic, from the press, acquisition included.
+* `firstReadableMs` counted a store write as readable, and `buildOk` was derived from "a generation exists". Both were replaced as described above.
+* "A deadline mid-origin … the remaining feeds wait": unchanged. A session close, by contrast, now commits nothing of the unfinished batch.
 
 ## Not in this PR
 
-The wider Personal interface refinement, the shared guardedFetch correction, and BBC, EASA and broader source preparation are separate later work. P3-23 (Windows preview clean after stop, EPERM) and P3-B3 remain watch items.
+The wider Personal interface refinement, the shared guardedFetch correction, and BBC, EASA and broader source preparation are separate later work. P3-23 (Windows preview clean after stop, EPERM) and P3-B3 remain watch items. The performance of a populated Windows home is a later manual acceptance measurement; no publisher is contacted for it.
+
+Known limitation: the home's other short locks (`refresh`, `state`, `build`, `standing`, `fetch-state`) still treat a lock file older than ten minutes as left by a crash. They are held for milliseconds to seconds, so this matters only if the wall clock jumps forward by more than ten minutes while one is held. The collection lock never uses time.

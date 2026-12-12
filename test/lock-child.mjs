@@ -10,7 +10,7 @@ import { __acquireCollectionLockForTests, challengeOwner, holdsCollection } from
 const [home, name, dir] = process.argv.slice(2), ctx = openHome(home), instance = `${name}-${process.pid}`;
 const waitFor = async f => { while (!existsSync(join(dir, f))) await new Promise(r => setTimeout(r, 20)); };
 let mine = null;
-const server = http.createServer((req, res) => { const u = new URL(req.url, 'http://x'); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ instance, homeId: ctx.homeId, holding: !!mine && u.searchParams.get('ownerId') === mine && holdsCollection(mine, ctx.homeId) })); });
+const server = http.createServer((req, res) => { const u = new URL(req.url, 'http://x'); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ instance, homeId: ctx.homeId, ownerId: u.searchParams.get('ownerId'), holding: holdsCollection(String(u.searchParams.get('ownerId')), ctx.homeId) })); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const hold = process.argv.includes('--decide-and-wait');
 try {

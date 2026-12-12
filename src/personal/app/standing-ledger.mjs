@@ -149,7 +149,7 @@ export function approvalStatus(record, scope, today) {
   const cmp = compareScopes(record.ceiling.scope, scope === undefined ? null : scope);
   if (cmp.wider) return { usable: false, state: 'needs-review', reasons: cmp.changes.filter(c => c.direction === 'wider').map(c => ({ path: c.path, detail: c.detail })), evidence: age, pending: true };
   if (age.state === 'lapsed' || age.state === 'none') return { usable: false, state: 'lapsed', reasons: [{ path: 'evidence.termsArchive.retrievedAt', detail: 'terms evidence is over 24 months old (project policy)' }], evidence: age, pending: true };
-  return { usable: true, state: 'active', reasons: [], narrowed: record.narrowings.length > 0 || !cmp.equal, evidence: age };
+  return { usable: true, state: 'active', reasons: [], narrowed: record.narrowings.length > 0 || !cmp.equal, unrecorded: !cmp.equal, evidence: age };
 }
 
 // Bring every current ACTIVE record up to date with the current scopes, in place: a narrowing lowers the ceiling at once; a widening, a restoration,
@@ -332,7 +332,18 @@ export function standingAuthorises(ctx, sourceId, approvalId, now = Date.now()) 
   if (cur.unusable) return { ok: false, code: 'configuration-unusable' };
   const scope = cur.scopes.get(sourceId), st = approvalStatus(r, scope, today);
   if (!st.usable) return { ok: false, code: st.state === 'needs-review' ? 'approval-needs-review' : st.state === 'lapsed' ? 'approval-lapsed' : `approval-${st.state}` };
-  return { ok: true, record: r, scope: scope || null, cfg: cur.cfg };
+  return { ok: true, record: r, scope: scope || null, cfg: cur.cfg, unrecordedNarrowing: st.unrecorded === true };
+}
+// May material ALREADY retrieved for a source under `approvalId` still be processed, committed or shown (gates 2, 3 and 4)? The approval as above, and
+// no publisher hold or review on the source or its origin (a cessation answer, a redirect, a back-off beyond the supported bound, or an unreadable
+// retrieval state). Intervals, budgets and the deadline are network matters and never decide this. The identifier is a network matter too: material
+// retrieved under a valid identifier is not invalidated by a later identifier change, unless that change makes the approval need review.
+export function standingContentAuthorised(ctx, sourceId, approvalId, now = Date.now()) {
+  const a = standingAuthorises(ctx, sourceId, approvalId, now);
+  if (!a.ok) return a;
+  const s = a.cfg.sources.find(x => x.id === sourceId), h = s ? holdsFor(ctx, [s])[sourceId] : null;
+  if (h) return { ok: false, code: /^suspended/.test(h.code) ? 'suspended-by-publisher-answer' : 'manual-review-required', hold: h };
+  return a;
 }
 // Evaluate and persist the ledger while the CALLER already holds the 'standing' lock (the commit of a standing batch takes it, then 'state').
 // A narrowing lowers the ceiling and a widening moves to needs review, so a detected narrowing or expiry can never be reversed silently. No ledger: nothing.

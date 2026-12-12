@@ -11,7 +11,7 @@ import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
 import { adoptTransient, adoptRun } from './transient-handoff.mjs';
 import { acquireCollectionLock, holdsCollection } from './collection-lock.mjs';
-import { STANDING_FILE, standingAuthorises, withdrawStanding, readLedger, currentRecord, approvalStatus, currentScopes } from './standing-ledger.mjs';
+import { STANDING_FILE, STANDING_MARKER, standingContentAuthorised, withdrawStanding, readLedger, currentRecord, approvalStatus, currentScopes } from './standing-ledger.mjs';
 import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, readTaxonomy, realRunner } from './build.mjs';
 import { categoryFor, kickerHtml, sectionIndex } from './category.mjs';
 import { decisionDigest } from './decision.mjs';
@@ -25,6 +25,9 @@ import { bookmark, deleteSource, hostOk } from '../retention.mjs';
 import { topicsOf, cleanPreferences, setLevel, emptyPreferences, levelOf, LEVELS } from '../preferences.mjs';
 import { refuseUnsafeForm, canonicalPath, isInside, hasLinkBelow } from '../../product/paths.mjs';
 import { clearValidators, holdsFor, FETCH_STATE_FILE } from './fetch-state.mjs';
+import { IDENTIFIER_RECORD } from './operator-id.mjs';
+import { ELIGIBILITY_FILE } from './trial-eligibility.mjs';
+import { performance } from 'node:perf_hooks';
 
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const SECURITY = {
@@ -89,7 +92,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
     const held = holdsFor(ctx, cfg.sources);   // a source suspended by the publisher's answer, or whose origin is under review, shows nothing it was given earlier
     // A story collected under a standing approval is shown only while that approval still authorises it (withdrawal, needs review, lapse, a new grant:
     // gone at once; a new grant does not bring it back). Decided once per approval per recompute.
-    const approvalOk = new Map(), standingOk = x => { if (!x.approval) return session.mode !== 'standing'; if (!approvalOk.has(x.approval)) approvalOk.set(x.approval, standingAuthorises(ctx, x.source, x.approval, t).ok); return approvalOk.get(x.approval); };
+    const approvalOk = new Map(), standingOk = x => { if (!x.approval) return session.mode !== 'standing'; if (!approvalOk.has(x.approval)) approvalOk.set(x.approval, standingContentAuthorised(ctx, x.source, x.approval, t).ok); return approvalOk.get(x.approval); };
     session.transient = session.transient.flatMap(x => {
       const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true || held[x.source] || !standingOk(x)) return [];
       const v = viewItem({ id: x.id, title: x.title, summary: x.excerpt || '', url: x.url, publishedAt: x.publishedAt }, s, O);
@@ -105,7 +108,9 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
   const sig = () => {
     const f = n => { try { const st = statSync(pathIn(ctx, n)); return `${st.mtimeMs}:${st.size}`; } catch { return 'x'; } };
     const h = n => { try { return createHash('sha256').update(readFileSync(pathIn(ctx, n))).digest('hex').slice(0, 16); } catch { return 'x'; } };
-    return `${h(rel.config)}|${h(rel.user)}|${f(rel.current)}|${f(rel.store)}|${h(rel.itemPolicy)}|${h(FETCH_STATE_FILE)}|${h(STANDING_FILE)}|${isoDate(now())}`;   // the standing ledger too: a withdrawal in another window applies at once
+    // Every file that decides a standing approval's effect too (review of PR #65, finding C): the ledger and its marker, the operator-identifier record
+    // (part of every approval's scope) and the trial-eligibility record.
+    return `${h(rel.config)}|${h(rel.user)}|${f(rel.current)}|${f(rel.store)}|${h(rel.itemPolicy)}|${h(FETCH_STATE_FILE)}|${h(STANDING_FILE)}|${h(STANDING_MARKER)}|${h(IDENTIFIER_RECORD)}|${h(ELIGIBILITY_FILE)}|${isoDate(now())}`;   // the standing ledger too: a withdrawal in another window applies at once
   };
   function reconcile() {
     const t = now(), asOf = isoDate(t), key = sig();
@@ -132,18 +137,33 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
   const invalidate = () => { cache = null; };
   // `currentGeneration` is null before a first successful build; a failed first build must leave a recoverable page, not an unhandled rejection.
   const liveGenerationId = () => { try { const g = currentGeneration(ctx); return (g && g.id) || null; } catch { return null; } };
-  let buildPromise = null;
+  // One build at a time. A request made while a build runs is answered by ONE follow-up build that starts after it (review of PR #65, finding F): the
+  // running build took its snapshot before the request, so returning it would leave whatever was committed since (a Refresh's retained stories) out of
+  // every generation. Further requests while the follow-up waits share it. Each promise resolves to what that build did: { ok, superseded, error }.
+  let buildPromise = null, followUp = null;
   function scheduleBuild({ force = false } = {}) {
-    if (buildPromise) return buildPromise;
+    if (buildPromise) {
+      if (!followUp) { const next = () => { followUp = null; return runBuild(); }; followUp = buildPromise.then(next, next); }
+      return followUp;
+    }
     if (!force && Date.now() - session.buildFailedAt < 5000) return null;
+    return runBuild();
+  }
+  function runBuild() {
     session.building = true;
     buildPromise = (async () => {
       try {
-        for (let i = 0; i < 3; i++) { const r = await builder(ctx, { now: now(), clock: now, runner }); if (!r || !r.superseded) break; }
+        let r = null;
+        for (let i = 0; i < 3; i++) { r = await builder(ctx, { now: now(), clock: now, runner }); if (!r || !r.superseded) break; }
+        if (r && r.superseded) {   // the permissions kept changing while it built: nothing new is shown, and that is said
+          session.lastError = 'The pages could not be updated because what may be shown kept changing; they will be rebuilt at the next change.'; session.buildFailedAt = Date.now();
+          return { ok: false, superseded: true, error: 'superseded' };
+        }
         session.lastError = null; session.buildFailedAt = 0;
-      } catch (e) { session.lastError = `The site could not be rebuilt (${e.code || 'error'}). ${liveGenerationId() ? 'The pages shown are from before your last change; they are still permitted.' : 'Nothing was shown from before the change.'}`; session.buildFailedAt = Date.now(); logSafe(`build failed: ${e.code || 'error'}`); }
-      finally { session.building = false; buildPromise = null; invalidate(); }
-    })();
+        return { ok: true, superseded: false, id: r && r.id };
+      } catch (e) { session.lastError = `The site could not be rebuilt (${e.code || 'error'}). ${liveGenerationId() ? 'The pages shown are from before your last change; they are still permitted.' : 'Nothing was shown from before the change.'}`; session.buildFailedAt = Date.now(); logSafe(`build failed: ${e.code || 'error'}`); return { ok: false, superseded: false, error: e.code || 'error' }; }
+      finally { session.building = false; invalidate(); }
+    })().finally(() => { buildPromise = null; });
     return buildPromise;
   }
   // Real session: Refresh runs the approved run entry once (the controlled trial). Its reading-only stories are adopted through the one-shot hand-over,
@@ -200,48 +220,64 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
     const items = take();
     if (res.superseded) return 0;
     const read = Object.entries(res.sources || {}).filter(([, v]) => v && v.status === 'ok').map(([k]) => k), t = now();
-    const allowed = new Set(read.filter(id => res.approvals && res.approvals[id] && standingAuthorises(ctx, id, res.approvals[id].approvalId, t).ok));   // gate 4
+    const allowed = new Set(read.filter(id => res.approvals && res.approvals[id] && standingContentAuthorised(ctx, id, res.approvals[id].approvalId, t).ok));   // gate 4 (the approval, and no publisher hold on the source or its origin)
     adoptTransient(session, new Set(read), items.filter(x => x && allowed.has(x.source) && x.approval === res.approvals[x.source].approvalId));
     return items.filter(x => x && allowed.has(x.source)).length;
   }
   const OUTCOME_WORDS = { read: 'read', 'not-due': 'not due yet', deferred: 'deferred to the next refresh', blocked: 'blocked', held: 'held by the publisher\'s answer or for review', cancelled: 'cancelled', failed: 'failed', superseded: 'superseded by a change during the refresh' };
+  // Timings are on the monotonic clock from the press (review of PR #65, findings E and F):
+  //   firstReadableMs      the first stories a reader can actually open: reading-only stories once handed over to Reading now, or kept stories once a
+  //                        generation containing them is live (a committed store write alone is not readable);
+  //   finalReadingOnlyMs   the last hand-over of reading-only stories;
+  //   retainedCommitMs     the first commit of kept stories (written, not yet readable);
+  //   retainedReadableMs   the moment the build that includes them succeeded;
+  //   collectionMs, buildMs, buildOutcome ('ok', 'failed', 'superseded' or 'not-needed'), totalMs.
   async function doStandingRefresh() {
-    session.refreshing = true; const pressedAt = now();
+    session.refreshing = true; const pressedMono = performance.now(), since = () => Math.round(performance.now() - pressedMono);
     const taken = await takeCollection();
     if (taken.refused) { session.refreshing = false; return { status: taken.refused }; }
     let lockHeld = taken.lock;
-    const marks = { first: null, last: null }; let stored = 0, adopted = 0;
+    const marks = { readingFirst: null, readingLast: null, retainedCommit: null, retainedReadable: null }; let stored = 0, adopted = 0;
     session.progress = { read: 0, batches: 0 }; invalidate();
     try {
-      const sum = await runStanding({ signal: stop.signal, registerAbort: f => { session.abortSource = f; }, onBatch: async b => {
+      const sum = await runStanding({ signal: stop.signal, pressedAt: pressedMono, registerAbort: f => { session.abortSource = f; }, onBatch: async b => {
         ownRuns.add(b);
         let n = 0; try { n = adoptStandingBatch(b); } catch (e) { logSafe(`hand-over refused: ${e.code || 'error'}`); }
         const read = Object.values(b.sources || {}).filter(v => v && v.status === 'ok').length;
         stored += b.retainedCount || 0; adopted += n; session.adopted += n;
-        if (n > 0 || (b.retainedCount || 0) > 0) { const t = now() - pressedAt; if (marks.first === null) marks.first = t; if (n > 0) marks.last = t; }
+        if (n > 0) { const t = since(); if (marks.readingFirst === null) marks.readingFirst = t; marks.readingLast = t; }
+        if ((b.retainedCount || 0) > 0 && marks.retainedCommit === null) marks.retainedCommit = since();
+        if (b.bookkeepingError) logSafe(`batch bookkeeping: ${String(b.bookkeepingError).slice(0, 60)}`);
         session.progress = { read: session.progress.read + read, batches: session.progress.batches + 1 };
         invalidate();
       } });
       session.abortSource = null;
       await giveBackCollection(lockHeld); lockHeld = null;
-      const collectionMs = now() - pressedAt, counts = {};
+      const collectionMs = since(), counts = {};
       for (const v of Object.values(sum.outcomes)) counts[v.outcome] = (counts[v.outcome] || 0) + 1;
       session.refreshInfo = Object.fromEntries(Object.entries(sum.outcomes).map(([id, v]) => [id, { status: v.outcome, ...(v.reason ? { reason: String(v.reason).slice(0, 80) } : {}), ...(v.until ? { nextAllowedAt: v.until } : {}) }]));
       const ok = counts.read || 0, total = Object.keys(sum.outcomes).length;
       const summary = Object.entries(counts).map(([k, n]) => `${n} ${OUTCOME_WORDS[k] || k}`).join(', ') || 'no source has a usable standing approval';
-      let buildMs = null, buildOk = null;
-      let buildError = null;
-      if (stored > 0 || !liveGenerationId()) { const b0 = now(); await scheduleBuild({ force: true }); buildMs = now() - b0; buildOk = !!liveGenerationId() && !session.buildFailedAt; if (!buildOk) buildError = session.lastError; }
+      // One build, after the collection lock is released, if anything was kept (or no site exists yet). It is a build that STARTS now, so it contains
+      // every commit of this Refresh even if another build was already running (scheduleBuild).
+      let buildMs = null, buildOutcome = 'not-needed', buildError = null;
+      if (stored > 0 || !liveGenerationId()) {
+        const b0 = since(), r = await scheduleBuild({ force: true });
+        buildMs = since() - b0; buildOutcome = r && r.ok ? 'ok' : r && r.superseded ? 'superseded' : 'failed';
+        if (buildOutcome === 'ok') { if (stored > 0) marks.retainedReadable = since(); } else buildError = session.lastError;
+      }
+      const firstReadableMs = [marks.readingFirst, marks.retainedReadable].filter(x => x !== null).reduce((m, x) => (m === null || x < m ? x : m), null);
       const kind = total && ok === total ? 'ok' : ok > 0 ? 'partial' : 'failed';
-      session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: new Date(pressedAt).toISOString(), kind, ok, total, counts, summary, requests: sum.requests, refreshId: sum.refreshId,
-        timings: { firstReadableMs: marks.first, finalReadingOnlyMs: marks.last, collectionMs, buildMs, buildOk, totalMs: now() - pressedAt }, readableAfterMs: marks.last ?? marks.first };
+      session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: sum.startedAt, kind, ok, total, counts, summary, requests: sum.requests, refreshId: sum.refreshId,
+        timings: { firstReadableMs, finalReadingOnlyMs: marks.readingLast, retainedCommitMs: marks.retainedCommit, retainedReadableMs: marks.retainedReadable, collectionMs, buildMs, buildOutcome, buildOk: buildMs === null ? null : buildOutcome === 'ok', totalMs: since() },
+        readableAfterMs: firstReadableMs };
       if (ok > 0) session.lastRefresh = session.lastAttempt.at;
       // A build that failed is reported apart from the collection, which succeeded or not on its own.
       session.lastError = ok === 0 && total > 0 && !counts['not-due'] ? `No source could be read in this refresh: ${summary}.` : buildError;
       invalidate();
       return { status: kind, ...session.lastAttempt, outcomes: sum.outcomes, transient: adopted };
     } catch (e) {
-      session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: new Date(pressedAt).toISOString(), kind: 'failed', ok: 0, summary: `the refresh did not start or did not finish (${e.code || 'error'})` };
+      session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: new Date(now()).toISOString(), kind: 'failed', ok: 0, summary: `the refresh did not start or did not finish (${e.code || 'error'})` };
       session.lastError = `The refresh did not start or did not finish (${e.code || 'error'}).`; logSafe(`standing refresh refused: ${e.code || 'error'}`); invalidate();
       return { status: 'failed', error: session.lastError };
     } finally { session.abortSource = null; await giveBackCollection(lockHeld); session.progress = null; session.refreshing = false; invalidate(); }
@@ -529,7 +565,11 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
       if (!['GET', 'HEAD', 'POST'].includes(req.method)) return deny(res, 405, 'method');
       const u = new URL(req.url, `http://${host}`); const path = u.pathname;
       // The collection lock's live challenge (collection-lock.mjs): read-only, no token, nothing changed. It says whether THIS session holds the named lock.
-      if (path === '/api/collection-owner' && req.method === 'GET') { const id = String(u.searchParams.get('ownerId') || ''); return json(res, 200, { instance, homeId: ctx.homeId, holding: !!id && session.lockOwnerId === id && holdsCollection(id, ctx.homeId) }); }
+      // The owner challenge (collection-lock.mjs): read-only, no token. It answers from this process's own registry, which is filled BEFORE a lock record
+      // exists and emptied only after its release record exists, so there is no moment at which a lock this process is taking or holding is called "not
+      // held" (review of PR #65: answering from session.lockOwnerId, set only once acquisition returned, left such a moment). It names the owner id it
+      // was asked about, so the answer cannot be mistaken for one about another lock.
+      if (path === '/api/collection-owner' && req.method === 'GET') { const id = String(u.searchParams.get('ownerId') || ''); return json(res, 200, { instance, homeId: ctx.homeId, ownerId: /^[0-9a-f]{32}$/.test(id) ? id : null, holding: /^[0-9a-f]{32}$/.test(id) && holdsCollection(id, ctx.homeId) }); }
       const st = reconcile();
       if (!st.ok && path.startsWith('/api/')) return deny(res, 503, 'configuration-unusable');
       if (!st.ok) return send(res, 503, shell(null, 'Configuration problem', `<p class="body-s">The permission configuration cannot be used (${esc(st.error)}). Nothing is shown until it is fixed; nothing from before is shown once it is.</p>`));
@@ -598,7 +638,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
     // An approved run's result (P5C, not started): the one-shot hand-over, adopted once, re-decided whenever the state is recomputed, never written. Returns a count.
     adoptRun: result => { const n = real ? adoptOwnRun(result) : adoptRun(session, result); invalidate(); return n; },
     refresh: doRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
-    idle: async () => { while (session.refreshing || buildPromise) await (buildPromise || new Promise(r => setTimeout(r, 10))); },
+    idle: async () => { while (session.refreshing || buildPromise || followUp) await (buildPromise || followUp || new Promise(r => setTimeout(r, 10))); },
     close: shutdown,   // closing stops a run in flight and ends every reading-only story
   };
 }

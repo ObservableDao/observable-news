@@ -8,6 +8,7 @@
 //   build/shell               the content-free application shell (layout, styles, scripts, fonts); kept apart from every generation
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, rmSync, openSync, closeSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import { initPersonalHome, createProductContext } from '../../product/context.mjs';
 import { loadPersonalPermissions, validatePersonalConfig } from '../config.mjs';
@@ -53,6 +54,14 @@ export function withLock(ctx, name, fn) {
   const next = prev.catch(() => {}).then(run);
   chains.set(key, next.catch(() => {}));
   return next;
+}
+
+// A lock taken by another process is refused at once by withLock; this waits briefly for it instead (local contention only, never a network retry):
+// a withdrawal or a configuration change in another window takes milliseconds. Waits on the monotonic clock.
+// `mono` is the monotonic clock (the offline seam passes its simulated one).
+export async function withLockWaiting(ctx, name, fn, ms = 3000, mono = () => performance.now()) {
+  const t0 = mono();
+  for (;;) { try { return await withLock(ctx, name, fn); } catch (e) { if (e.code !== 'locked' || mono() - t0 > ms) throw e; await new Promise(r => setTimeout(r, 50)); } }
 }
 
 export function loadConfig(ctx) {

@@ -46,7 +46,11 @@ async function pool(list, n, fn) {
 // fetchSource(source, { etag, lastModified }) → { status: 200|304|error code, body?, etag?, lastModified? }
 // itemPolicy: per-item permissions (item-policy.mjs). The default is the PRODUCTION policy (config/item-policy.json), so a
 // caller that says nothing is protected; only an explicit NO_ITEM_POLICY (tests) applies source-level rights alone.
-export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy(), signals = productionSignals(), stateTarget = STATE_TARGET_BYTES, holds = productionHolds(), stamp = { product: 'public' } }) {
+// admitResponse(source): OPTIONAL, and only ever narrowing. Asked immediately before a successful response is parsed; anything but true leaves that
+// response unparsed (counted as `refused`, the source's previous health is kept), so nothing of it can reach the state. Public passes none and is
+// unchanged: every response is parsed exactly as before (Personal PR 2, review of PR #65, finding C).
+export async function collect({ register, state, fetchSource, now = Date.now(), concurrency = 8, retentionDays = RETENTION_DAYS, itemPolicy = productionItemPolicy(), signals = productionSignals(), stateTarget = STATE_TARGET_BYTES, holds = productionHolds(), stamp = { product: 'public' }, admitResponse = undefined }) {
+  if (admitResponse !== undefined && typeof admitResponse !== 'function') throw new Error('admitResponse must be a function');
   // The state must carry exactly the stamp of the product this run is for (defence in depth; see src/product/stamp.mjs). A Public run
   // given Personal state, or the reverse, stops here rather than mixing the two. State written before P1 has no stamp and stays
   // readable by Public only, and only when it came through a trusted route (a fresh emptyState(), a previous trusted run, or the intake).
@@ -99,6 +103,7 @@ export async function collect({ register, state, fetchSource, now = Date.now(), 
     if (r.status === 'blocked') { stats.blocked++; meta.health = 'blocked'; meta.lastError = String(r.code || 'robots'); state.sources[s.id] = meta; continue; }
     if (r.status === 304) { stats.notModified++; meta.failStreak = 0; meta.health = 'ok'; state.sources[s.id] = meta; continue; }
     if (r.status !== 200) { stats.failed++; meta.failStreak = (meta.failStreak || 0) + 1; meta.health = meta.failStreak >= 3 ? 'failing' : 'degraded'; meta.lastError = String(r.code || r.status); state.sources[s.id] = meta; continue; }
+    if (admitResponse && (await admitResponse(s)) !== true) { stats.refused = (stats.refused || 0) + 1; continue; }   // not parsed, nothing kept
     let feed;
     try { feed = parseFeed(r.body); } catch (e) { stats.failed++; state.quarantine['parse-error'] = (state.quarantine['parse-error'] || 0) + 1; meta.failStreak = (meta.failStreak || 0) + 1; state.sources[s.id] = meta; continue; }
     stats.ok++; meta.failStreak = 0; meta.health = 'ok'; meta.etag = r.etag; meta.lastModified = r.lastModified; state.sources[s.id] = meta;

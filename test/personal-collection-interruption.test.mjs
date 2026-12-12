@@ -28,12 +28,14 @@ const cli = (argv, now = Date.now()) => main(argv, { env: {}, out: () => {}, now
 const servers = [];
 after(() => { for (const s of servers) { s.closeAllConnections?.(); s.close(); } });
 // A loopback publisher: robots.txt 404; a feed answers normally, or (stall) sends nothing and keeps the connection open.
-export async function publisher({ stall = () => false } = {}) {
+// `headersOnly(req)` -> { status, headers }: send those headers, then hold the body open for ever (the headers are known; the fetch never finishes).
+export async function publisher({ stall = () => false, headersOnly = () => null } = {}) {
   const hits = [];
   const server = http.createServer((req, res) => {
     hits.push({ host: req.headers.host, path: req.url, at: Date.now() });
     if (req.url === '/robots.txt') { res.writeHead(404); return res.end(); }
     if (stall(req)) return;   // the response never starts
+    const h = headersOnly(req); if (h) { res.writeHead(h.status, h.headers || {}); res.write(' '); hits.push({ host: req.headers.host, path: req.url, headersSent: true, at: Date.now() }); return; }
     res.writeHead(200, { 'content-type': 'application/rss+xml' });
     res.end(`<?xml version="1.0"?><rss version="2.0"><channel><title>F</title><item><title>Fictional story</title><link>https://${String(req.headers.host).split(':')[0]}/s1</link><pubDate>${new Date(Date.now() - 60_000).toUTCString()}</pubDate></item></channel></rss>`);
   });
@@ -101,4 +103,21 @@ test('CI-2 standing Refresh: a session process killed during a feed request leav
   assert.equal(pub.hits.filter(x => x.host === 'alpha.example' && x.path === '/feed.xml').length, before, 'alpha was not requested again within its interval');
   assert.equal(out.outcomes.alpha.outcome, 'not-due');
   assert.ok(['read', 'not-due'].includes(out.outcomes.beta.outcome), JSON.stringify(out.outcomes));
+});
+
+test('CI-3 (review of PR #65, finding D) a process killed after a 429 answer\'s headers arrived, its body still open: the Retry-After is already on disk, so the next Refresh respects it', { timeout: 120_000 }, async () => {
+  const { standingHome, source: src } = await import('./standing-refresh-support.mjs');
+  const { __runStandingForTests } = await import('../src/personal/app/real-run.mjs');
+  const h = await standingHome([src('alpha', { host: 'alpha.example' })]);
+  const pub = await publisher({ headersOnly: req => (req.url === '/feed.xml' ? { status: 429, headers: { 'retry-after': '7200', 'content-type': 'text/plain' } } : null) });
+  const killed = await killDuring(['standing', h.home, String(pub.port), 'hold-lock'], () => pub.hits.some(x => x.headersSent));
+  assert.notEqual(killed.code, 0, 'killed, not finished');
+  const st = readJson(h.ctx, FETCH_STATE_FILE, null), until = st.origins['https://alpha.example'].blockedUntil;
+  assert.ok(until >= Date.now() + 7000_000, `the publisher's Retry-After survived the crash: ${JSON.stringify(st.origins)}`);
+  const lock = await acquireCollectionLock(h.ctx, { instance: 'f'.repeat(16), port: 1, mode: 'standing' });
+  const before = pub.hits.filter(x => x.path === '/feed.xml' && !x.headersSent).length;
+  const out = await __runStandingForTests(h.ctx, { transportFactory: a => createTransportCore({ ...a, fetchImpl: pub.connect }) });
+  await lock.release();
+  assert.equal(out.outcomes.alpha.outcome, 'not-due'); assert.match(out.outcomes.alpha.reason, /retry-after|interval/);
+  assert.equal(pub.hits.filter(x => x.path === '/feed.xml' && !x.headersSent).length, before, 'not requested again');
 });

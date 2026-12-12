@@ -1,12 +1,12 @@
 // PR 2: the everyday Refresh through standing approvals, on the offline seam with SIMULATED time (the timing matrix, the budget, fairness, the four
 // gates, shutdown, repeated Refresh). The actual command line, production transport, approved connector and offline TLS cases are in
 // personal-standing-network.test.mjs. No real network: the fictional network here is in-process.
-import test, { mock } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { source, standingHome, fictionalNetwork, cli } from './standing-refresh-support.mjs';
+import { source, standingHome, fictionalNetwork, cli, simulateStanding } from './standing-refresh-support.mjs';
 import { __runStandingForTests, runStandingRefresh, STANDING_BUDGET, RUNS_DIR } from '../src/personal/app/real-run.mjs';
 import { readJson, atomicWrite, rel } from '../src/personal/app/home.mjs';
 import { withdrawStanding, readLedger } from '../src/personal/app/standing-ledger.mjs';
@@ -15,31 +15,7 @@ import { findTrialEvidence } from '../src/personal/app/trial-eligibility.mjs';
 import { FETCH_STATE_FILE } from '../src/personal/app/fetch-state.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-// Run one standing Refresh on simulated time: mock timers drive setTimeout and Date; the loop advances them while real promise steps run between.
-// Simulated time only moves forward across the Refreshes of one test file: each starts a minute after the previous one ended (or later, by `after`).
-let simulatedUntil = 0;
-async function simulate(ctx, net, { budget, onBatch, registerAbort, signal, during, after = 60_000 } = {}) {
-  const T0 = Math.max(Date.now(), simulatedUntil + after);
-  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
-  const marks = { batches: [] };
-  try {
-    let done = false, out, err;
-    const p = __runStandingForTests(ctx, { now: () => Date.now(), transportFactory: net.factory, budget, signal, registerAbort,
-      onBatch: async res => { marks.batches.push({ at: Date.now() - T0, origin: res.standing.origin, sources: res.sources, transient: res.takeTransient().length, stored: res.retainedCount }); if (onBatch) await onBatch(res); } })
-      .then(r => { out = r; }, e => { err = e; }).finally(() => { done = true; });
-    let elapsed = 0;
-    while (!done) {
-      await new Promise(r => setImmediate(r));
-      if (during) await during(elapsed);
-      mock.timers.tick(5); elapsed += 5;
-      if (elapsed > 600_000) throw new Error('simulated Refresh did not end within 10 simulated minutes');
-    }
-    await p;
-    simulatedUntil = T0 + elapsed;
-    if (err) throw err;
-    return { out, marks, T0, log: net.log.map(e => ({ ...e, t: e.at - T0, end: e.answeredAt === null ? null : e.answeredAt - T0 })) };
-  } finally { mock.timers.reset(); }
-}
+const simulate = simulateStanding;
 const feedsOf = (log, host) => log.filter(e => e.host === host && e.path !== '/robots.txt');
 const near = (actual, expected, what, tol = 300) => assert.ok(Math.abs(actual - expected) <= tol, `${what}: ${actual} ms, expected about ${expected} ms`);
 const report = (name, r) => {
