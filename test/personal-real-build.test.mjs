@@ -154,11 +154,16 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     const page = await bc.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
     const trail = []; page.on('console', m => trail.push(`console ${m.type()}: ${m.text().slice(0, 160)}`)); page.on('framenavigated', f => { if (f === page.mainFrame()) trail.push(`navigated ${f.url()}`); });
     page.on('request', q => { if (/\/api\//.test(q.url())) trail.push(`${q.method()} ${new URL(q.url()).pathname} at ${Date.now() - (globalThis.__rb3clicked || Date.now())}`); });
+    page.on('requestfinished', q => { if (/\/api\//.test(q.url())) trail.push(`done ${q.method()} ${new URL(q.url()).pathname} at ${Date.now() - (globalThis.__rb3clicked || Date.now())}`); });
     await page.goto(s.url + '/live/', { waitUntil: 'load' });
     assert.ok(!(await page.evaluate(() => document.body.innerText)).includes(READ));
 
     // Press Refresh in the page itself.
     const clicked = Date.now(); globalThis.__rb3clicked = clicked;
+    // Diagnostics: how long this process's event loop stalls, and how long the session takes to answer its state, while the Refresh runs.
+    const { monitorEventLoopDelay } = await import('node:perf_hooks'); const loop = monitorEventLoopDelay({ resolution: 20 }); loop.enable();
+    const answers = []; let polling = true;
+    (async () => { while (polling) { const a = Date.now(); try { await state(); answers.push(`${a - clicked}:${Date.now() - a}`); } catch { answers.push(`${a - clicked}:error`); } await new Promise(r => setTimeout(r, 1000)); } })();
     // As a person would: open the menu (a real home has no preview banner; Refresh is in the menu's "Observable Personal" section) and press it.
     await page.locator('[data-menu-open="panel"]:visible').first().click();
     await page.locator('#menu [data-personal-refresh]').click();
@@ -169,7 +174,8 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
       if (text.includes(READ)) { readSeenMs = Date.now() - clicked; collectingThen = (await state()).refreshing; break; }
       await new Promise(r => setTimeout(r, 100));
     }
-    console.log(`RB-3 reading-only story visible in the browser after ${readSeenMs} ms (still collecting: ${collectingThen})`);
+    polling = false; loop.disable();
+    console.log(`RB-3 reading-only story visible in the browser after ${readSeenMs} ms (still collecting: ${collectingThen}); event-loop delay max ${Math.round(loop.max / 1e6)} ms; state answers (ms after press: ms taken) ${answers.join(' ')}`);
     if (readSeenMs === null) {   // diagnostics only: what the session and the page say
       const st = await state().catch(e => ({ error: String(e) }));
       const html = await page.content().catch(() => '');
