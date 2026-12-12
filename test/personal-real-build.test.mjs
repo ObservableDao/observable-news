@@ -152,11 +152,13 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     const bc = await browser.newContext(); const external = [];
     await bc.route(u => new URL(u).hostname !== '127.0.0.1', rt => { external.push(rt.request().url()); rt.abort(); });
     const page = await bc.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    const trail = []; page.on('console', m => trail.push(`console ${m.type()}: ${m.text().slice(0, 160)}`)); page.on('framenavigated', f => { if (f === page.mainFrame()) trail.push(`navigated ${f.url()}`); });
+    page.on('request', q => { if (/\/api\//.test(q.url())) trail.push(`${q.method()} ${new URL(q.url()).pathname} at ${Date.now() - (globalThis.__rb3clicked || Date.now())}`); });
     await page.goto(s.url + '/live/', { waitUntil: 'load' });
     assert.ok(!(await page.evaluate(() => document.body.innerText)).includes(READ));
 
     // Press Refresh in the page itself.
-    const clicked = Date.now();
+    const clicked = Date.now(); globalThis.__rb3clicked = clicked;
     // As a person would: open the menu (a real home has no preview banner; Refresh is in the menu's "Observable Personal" section) and press it.
     await page.locator('[data-menu-open="panel"]:visible').first().click();
     await page.locator('#menu [data-personal-refresh]').click();
@@ -171,6 +173,8 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     if (readSeenMs === null) {   // diagnostics only: what the session and the page say
       const st = await state().catch(e => ({ error: String(e) }));
       const html = await page.content().catch(() => '');
+      const statusTexts = await page.evaluate(() => [].slice.call(document.querySelectorAll('[data-personal-status]')).map(n => n.textContent)).catch(e => String(e));
+      console.log(`RB-3 page status elements: ${JSON.stringify(statusTexts)}; trail:\n${trail.slice(0, 60).join('\n')}`);
       console.log(`RB-3 diagnostics: state ${JSON.stringify({ refreshing: st.refreshing, status: st.status, adopted: st.adopted, lastAttempt: st.lastAttempt, error: st.error })}; requests ${net.log.length}; page has a Refresh control: ${html.includes('data-personal-refresh')}; script handles it: ${/data-personal-refresh\]/.test(html)}; url ${page.url()}; errors ${JSON.stringify(errors)}`);
     }
     assert.ok(readSeenMs !== null, 'the reading-only story appeared in the browser'); assert.equal(collectingThen, true, 'while the Refresh was still collecting (progressive)');

@@ -110,7 +110,8 @@ test('CI-3 (review of PR #65, finding D) a process killed after a 429 answer\'s 
   const { __runStandingForTests } = await import('../src/personal/app/real-run.mjs');
   const h = await standingHome([src('alpha', { host: 'alpha.example' })]);
   const pub = await publisher({ headersOnly: req => (req.url === '/feed.xml' ? { status: 429, headers: { 'retry-after': '7200', 'content-type': 'text/plain' } } : null) });
-  const killed = await killDuring(['standing', h.home, String(pub.port), 'hold-lock'], () => pub.hits.some(x => x.headersSent));
+  // Killed half a second after the headers were sent (so the child has received them), while the body is still open (the fetch never completes).
+  const killed = await killDuring(['standing', h.home, String(pub.port), 'hold-lock'], () => pub.hits.some(x => x.headersSent && Date.now() - x.at > 500));
   assert.notEqual(killed.code, 0, 'killed, not finished');
   const st = readJson(h.ctx, FETCH_STATE_FILE, null), until = st.origins['https://alpha.example'].blockedUntil;
   assert.ok(until >= Date.now() + 7000_000, `the publisher's Retry-After survived the crash: ${JSON.stringify(st.origins)}`);
