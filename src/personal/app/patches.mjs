@@ -120,14 +120,22 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     // While a refresh runs (an everyday refresh hands stories over origin by origin), the status follows its progress, and Reading now reloads when new
     // stories have been handed over, unless a question is open. Nothing is stored in the browser.
     var following = false;
+    // The first answer can come before the server has registered the Refresh just pressed (found with a real browser, PR #65 review): "not refreshing"
+    // ends the following only once a refresh has been seen, or after a short grace. The count of stories handed over is taken from the first answer,
+    // whatever it says, so a hand-over between the press and the first "refreshing" answer still reloads Reading now.
     function follow() {
-      if (following) return; following = true; var seen = null;
+      if (following) return; following = true; var seen = null, sawRefreshing = false, t0 = Date.now();
       (function step() {
         if (!following) return;
         fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r2) { return r2.json(); }).then(function (s) {
-          if (!s.refreshing) { following = false; refreshStatus(); return; }
+          if (seen === null && typeof s.adopted === 'number') seen = s.adopted;
+          if (!s.refreshing) {
+            if (!sawRefreshing && Date.now() - t0 < 5000) { setTimeout(step, 250); return; }
+            following = false; refreshStatus(); return;
+          }
+          sawRefreshing = true;
           show(s.status);
-          if (location.pathname === '/live/' && typeof s.adopted === 'number') { if (seen === null) seen = s.adopted; else if (s.adopted > seen && !document.querySelector('[data-confirm]:not([hidden])')) { following = false; location.reload(); return; } }
+          if (location.pathname === '/live/' && typeof s.adopted === 'number' && s.adopted > seen && !document.querySelector('[data-confirm]:not([hidden])')) { following = false; location.reload(); return; }
           setTimeout(step, 1000);
         }).catch(function () { setTimeout(step, 2000); });
       })();
