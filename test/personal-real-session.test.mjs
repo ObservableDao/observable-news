@@ -78,7 +78,10 @@ const wordingIn = (home, w) => homeFiles(home).filter(p => { try { return readFi
 test('RS-1 the safe production boundary: a real session refuses a preview home and any transport or extra option; the preview refuses a real home', async () => {
   const preview = initPreviewHome(join(mkdtempSync(join(tmpdir(), 'obs-rs-prev-')), 'home'), { harness: true }), ctx = realHome();
   await assert.rejects(startRealSession(preview, {}), e => e instanceof SessionRefused && e.code === 'a-real-session-never-uses-a-fictional-preview-home');
-  for (const k of ['transport', 'runEntry', 'fetchImpl', 'mode', 'now', 'runner']) await assert.rejects(startRealSession(ctx, { [k]: () => {} }), e => e instanceof SessionRefused && /unknown-option/.test(e.code), k);
+  for (const k of ['transport', 'runEntry', 'standingEntry', 'runStanding', 'fetchImpl', 'now', 'runner', 'sessionMode']) await assert.rejects(startRealSession(ctx, { [k]: () => {} }), e => e instanceof SessionRefused && /unknown-option/.test(e.code), k);
+  // PR 2: the mode is required and is exactly 'standing' or 'trial'; a standing session takes no single-use approval
+  for (const mode of [undefined, 'preview', 'both', () => {}]) await assert.rejects(startRealSession(ctx, { mode }), e => e instanceof SessionRefused && e.code === 'a-real-session-needs-a-mode', String(mode));
+  await assert.rejects(startRealSession(ctx, { mode: 'standing', approved: { plan: {}, nonce: 'x' } }), e => e instanceof SessionRefused && e.code === 'a-standing-session-takes-no-single-use-approval');
   await assert.rejects(__serveRealSession(ctx, { runOnce: async () => null, transport: previewTransport(JSON.parse(readFileSync(PREVIEW_PACK)), JSON.parse(readFileSync(join(ROOT, 'fixtures/personal/preview-feeds.json'))), NOW) }), /takes no transport/);
   await assert.rejects(startServer(ctx, { transport: previewTransport(JSON.parse(readFileSync(PREVIEW_PACK)), JSON.parse(readFileSync(join(ROOT, 'fixtures/personal/preview-feeds.json'))), NOW) }), /only a fictional preview home/, 'the preview server still refuses a real home');
   const cli = readFileSync(join(ROOT, 'src/personal/app/cli.mjs'), 'utf8'); assert.ok(!/real-session|startRealSession|runApprovedRefresh/.test(cli), 'the command line cannot start a real session');

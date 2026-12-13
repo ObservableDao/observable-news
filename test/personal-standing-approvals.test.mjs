@@ -510,8 +510,9 @@ test('SA-22 no silent activation: an upgraded home with consumed trial approvals
   await cli(['eligibility', '--home', h.home]);
   assert.ok(!existsSync(join(h.home, STANDING_FILE)) && !existsSync(join(h.home, STANDING_MARKER)), 'no ledger was created');
   assert.deepEqual(bytes(h.ctx, APPROVALS_FILE), trialLedger); assert.deepEqual(bytes(h.ctx, PLAN_FILE), plan);
-  // PR 1 wires nothing into collection: no run, session, refresh or server module reads a standing approval
-  for (const f of ['real-run.mjs', 'real-session.mjs', 'refresh.mjs', 'server.mjs', 'real-transport.mjs', 'guard.mjs']) {
+  // PR 1 wired nothing into collection. From PR 2 only the run entry (real-run.mjs) and the session's server read standing approvals; the refresh
+  // core, the transport, the guard and the session starter still do not (the gates reach the refresh as callbacks).
+  for (const f of ['real-session.mjs', 'refresh.mjs', 'real-transport.mjs', 'guard.mjs']) {
     const src = readFileSync(join(ROOT, 'src/personal/app', f), 'utf8');
     assert.ok(!/standing-ledger|standing-scope|trial-eligibility|standing-approvals/.test(src), `${f} does not use standing approvals`);
   }

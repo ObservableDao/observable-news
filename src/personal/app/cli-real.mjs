@@ -11,7 +11,9 @@
 //   plan       --file FILE [--hours N]          prepare the exact single-use plan (from the file's `firstRunPlan`) for this home and a window of N hours
 //                                                (default 24, at most 168), check it, save it, and print it with its hash. Nothing is approved.
 //   approve    --hash HASH [--minutes N]        record the approval after the person has typed the hash shown by `plan` (default 60 min, at most 1440)
-//   start      [--port N]                       start the real session: no request is made until Refresh is pressed in the page
+//   start      [--port N]                       start an EVERYDAY session: Refresh collects through standing approvals only (PR 2); no request until Refresh
+//   start --trial [--port N]                    start the single-use TRIAL session: Refresh runs the prepared, approved plan once; no request until Refresh
+//   collection-lock                            READ-ONLY: what the home's collection lock says and what can be proved about it (it never breaks one)
 //   status                                     configuration, identifier, plan and approval state, suspensions, last refresh, standing approvals
 //                                                (content-free; writes nothing)
 //   stop                                       ask the running session to close (it stops any run in flight)
@@ -39,6 +41,7 @@ import { validatePlan, planHash, describePlan, recordApproval, checkApproval, AP
 import { checkProjectPolicy } from './project-policy.mjs';
 import { holdsFor } from './fetch-state.mjs';
 import { startRealSession } from './real-session.mjs';
+import { inspectCollectionLock } from './collection-lock.mjs';
 import { prepareGrant, confirmGrant, withdrawStanding, listStanding, commitHomeChange, readLedger, approvalStatus, currentScopes } from './standing-ledger.mjs';
 import { scopeCode } from './standing-scope.mjs';
 import { findTrialEvidence, verifyEligibility, recordEligibility, readEligibility, keepPlanCopy, preserveCurrentPlan } from './trial-eligibility.mjs';
@@ -136,14 +139,28 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       out(JSON.stringify(st, null, 2)); return st;
     }
     case 'start': {
-      const ctx = open(), saved = readJson(ctx, PLAN_FILE, null), port = Number(flag('port') || 4398);
+      // `start` opens an everyday (standing) session; `start --trial` the single-use trial session. Neither falls back to the other (decision 6).
+      const ctx = open(), port = Number(flag('port') || 4398), trial = has('trial');
+      if (!trial) {
+        let down;
+        const s = await startRealSession(ctx, { mode: 'standing', port, log: m => console.error(m), onStop: async () => { await down(); if (!onSession) process.exit(0); } });
+        mkdirSync(dirname(record), { recursive: true });
+        writeFileSync(record, JSON.stringify({ port: s.port, token: s.token, instance: s.instance, home: ctx.home, mode: 'standing', startedAt: new Date().toISOString() }), { mode: 0o600 });
+        let usable = 0; try { const { ledger } = readLedger(ctx); usable = ledger.approvals.filter(r => r.supersededBy === null && r.state === 'active').length; } catch { /* reported on the page */ }
+        out(`Observable Personal is running: ${s.url}/\nEveryday refresh session. No publisher has been contacted. ${usable ? `Refresh collects the ${usable} source${usable === 1 ? '' : 's'} with an active standing approval, within their limits.` : 'No source has a standing approval yet, so Refresh sends nothing.'}\nClose: Ctrl+C here, or  npm run personal:real -- stop`);
+        down = async () => { try { rmSync(record, { force: true }); } catch { /* ignore */ } await s.close(); };
+        if (onSession) return onSession(s, down);
+        process.on('SIGINT', async () => { await down(); process.exit(0); }); process.on('SIGTERM', async () => { await down(); process.exit(0); });
+        return s;
+      }
+      const saved = readJson(ctx, PLAN_FILE, null);
       let approved = null;
       if (saved && saved.nonce) { try { checkApproval(ctx, saved.plan, saved.nonce, now()); approved = { plan: saved.plan, nonce: saved.nonce }; } catch (e) { out(`The prepared approval is not usable (${e.code}); the session starts without one, so Refresh will say no approved run is available.`); } }
       let down;
-      const s = await startRealSession(ctx, { approved, port, log: m => console.error(m), onStop: async () => { await down(); if (!onSession) process.exit(0); } });
+      const s = await startRealSession(ctx, { mode: 'trial', approved, port, log: m => console.error(m), onStop: async () => { await down(); if (!onSession) process.exit(0); } });
       mkdirSync(dirname(record), { recursive: true });
-      writeFileSync(record, JSON.stringify({ port: s.port, token: s.token, instance: s.instance, home: ctx.home, startedAt: new Date().toISOString() }), { mode: 0o600 });
-      out(`Observable Personal is running: ${s.url}/\nNo publisher has been contacted. ${approved ? 'Press Refresh in the page to run the approved plan once.' : 'No approved run is available.'}\nClose: Ctrl+C here, or  npm run personal:real -- stop`);
+      writeFileSync(record, JSON.stringify({ port: s.port, token: s.token, instance: s.instance, home: ctx.home, mode: 'trial', startedAt: new Date().toISOString() }), { mode: 0o600 });
+      out(`Observable Personal is running: ${s.url}/\nSingle-use trial session. No publisher has been contacted. ${approved ? 'Press Refresh in the page to run the approved plan once.' : 'No approved run is available.'}\nClose: Ctrl+C here, or  npm run personal:real -- stop`);
       down = async () => { try { rmSync(record, { force: true }); } catch { /* ignore */ } await s.close(); };
       if (onSession) return onSession(s, down);
       process.on('SIGINT', async () => { await down(); process.exit(0); }); process.on('SIGTERM', async () => { await down(); process.exit(0); });
@@ -207,7 +224,13 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const lines = r.absent ? ['No standing approvals: this home has no standing-approval ledger yet. Nothing is collected through one.'] : r.rows.map(x => `${x.sourceId}: ${x.state}${x.usable ? '' : ' (not usable)'}, ${x.kind} ${x.since}, ceiling ${x.ceiling}${x.narrowings ? `, narrowed ${x.narrowings} time(s)` : ''}${x.evidence && x.evidence.retrievedAt ? `; terms reviewed ${x.evidence.retrievedAt}${x.evidence.state === 'reminder' ? ' (project policy: consider re-reading them)' : ''}` : ''}${x.reasons && x.reasons.length ? `; ${x.reasons.map(q => `${q.path}: ${q.detail}`).join('; ')}` : ''}`);
       out(lines.join('\n') || 'No current standing approvals.'); return r;
     }
-    default: out('Commands: init | configure | identify | plan | approve | start | status | stop | eligibility | grant | renew | withdraw | approvals   (see the top of src/personal/app/cli-real.mjs)'); return null;
+    case 'collection-lock': {   // read only: what the collection lock says now and what can be proved about it; it never breaks a lock
+      const ctx = open(), r = await inspectCollectionLock(ctx);
+      const words = { none: 'No collection lock has been taken in this home.', free: 'Free: the last collection released it.', held: 'Held: an Observable session is collecting now.', recoverable: 'Free to recover: its owner is provably gone; the next Refresh takes it over.', ambiguous: 'Not provably free: its owner process may still be running, so no Refresh will take it over.' };
+      out(`${words[r.state] || r.state}${r.reason ? ` (${r.reason})` : ''}\n${JSON.stringify(r, null, 2)}${r.state === 'ambiguous' ? '\nRecovery: close every Observable window, then restart the computer. The lock is then provably abandoned and the next Refresh recovers it. Nothing here removes it.' : ''}`);
+      return r;
+    }
+    default: out('Commands: init | configure | identify | plan | approve | start [--trial] | status | stop | eligibility | grant | renew | withdraw | approvals | collection-lock   (see the top of src/personal/app/cli-real.mjs)'); return null;
   }
 }
 

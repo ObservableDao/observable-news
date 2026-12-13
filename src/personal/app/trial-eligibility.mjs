@@ -66,6 +66,9 @@ export function findTrialEvidence(ctx, sourceId, feedUrl) {
     const rec = r.value, src = isObj(rec.sources) ? rec.sources[sourceId] : null;
     if (!src) continue;
     const fail = reason => problems.push({ runRecord: name, reason });
+    // Only a single-use trial's record counts (before PR 2 trial records carried no kind). A standing Refresh's record is never trial evidence:
+    // its file name differs, and its kind says so.
+    if (rec.kind !== undefined && rec.kind !== 'trial') { fail('not-a-single-use-trial-record'); continue; }
     if (src.status !== 'ok') { fail(`source-outcome-${String(src.status).slice(0, 20)}`); continue; }
     if (!HEX64.test(rec.planHash || '') || !NONCE.test(rec.approval || '') || !iso(rec.at)) { fail('run-record-incomplete'); continue; }
     if (typeof rec.userAgent !== 'string' || !rec.userAgent.startsWith(`${PRODUCT_TOKEN}/`)) { fail('run-record-has-no-observable-identifier'); continue; }

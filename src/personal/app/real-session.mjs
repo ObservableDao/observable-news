@@ -7,29 +7,39 @@
 //     when the session closes;
 //   - there is no second collection mechanism, no background retrieval and no timer.
 // Nothing in the repository starts it: the command line does not import this file, no approval exists and no identifier is active.
-import { runApprovedRefresh } from './real-run.mjs';
+import { runApprovedRefresh, runStandingRefresh } from './real-run.mjs';
 import { __serveRealSession } from './server.mjs';
 
+// Two separate modes, chosen when the session starts and fixed until it closes (PR 2, 12 December 2026; decision 6):
+//   'standing'  Refresh runs runStandingRefresh: active standing approvals only. It never reads the trial plan as authority and never consumes,
+//               resets or converts a trial approval (it reads the trial's historical evidence only to verify eligibility, read-only).
+//   'trial'     Refresh runs the single-use approved plan given at start, once (the controlled trial, unchanged).
+// Neither falls back to the other. Opening either makes no request. Both take the same collection lock (collection-lock.mjs) around a Refresh.
 export class SessionRefused extends Error { constructor(code) { super(code); this.code = code; } }
-const ALLOWED = ['approved', 'port', 'log', 'onStop'];   // onStop: what the command line does when the page asks to close (it closes the session first)
+const ALLOWED = ['mode', 'approved', 'port', 'log', 'onStop'];   // onStop: what the command line does when the page asks to close (it closes the session first)
 
-// `approved`: { plan, nonce } for the single-use controlled trial, or null (then Refresh says no approved run is available).
+// `mode`: 'standing' or 'trial'. `approved`: for a trial session, { plan, nonce } or null (then Refresh says no approved run is available); never
+// accepted in a standing session.
 export async function startRealSession(ctx, options = {}) {
   const bad = Object.keys(options).filter(k => !ALLOWED.includes(k)); if (bad.length) throw new SessionRefused(`unknown-option:${bad.join(',')}`);
-  return start(ctx, options, (c, a) => runApprovedRefresh(c, a));
+  return start(ctx, options, (c, a) => runApprovedRefresh(c, a), (c, o) => runStandingRefresh(c, o));
 }
 
-async function start(ctx, { approved = null, port = 0, log = () => {}, ...test } = {}, runEntry) {
+async function start(ctx, { mode, approved = null, port = 0, log = () => {}, ...test } = {}, runEntry, standingEntry) {
   if ('autoStart' in test) throw new SessionRefused('a-real-session-never-refreshes-on-opening');
   if (!ctx || ctx.fictionalPreview) throw new SessionRefused('a-real-session-never-uses-a-fictional-preview-home');
+  if (!['standing', 'trial'].includes(mode)) throw new SessionRefused('a-real-session-needs-a-mode');
+  if (mode === 'standing') {
+    if (approved !== null) throw new SessionRefused('a-standing-session-takes-no-single-use-approval');
+    return __serveRealSession(ctx, { port, log, sessionMode: 'standing', runStanding: o => standingEntry(ctx, o), ...test, autoStart: false });
+  }
   if (approved !== null && (typeof approved !== 'object' || !approved.plan || typeof approved.nonce !== 'string')) throw new SessionRefused('bad-approved-run');
   let pending = approved;   // one approval, one run: after it, Refresh needs a new approval
   // The session's stop signal goes with the run: closing the session refuses every later request of that run and aborts one in flight.
   const runOnce = async signal => { if (!pending) return null; const a = pending; pending = null; return runEntry(ctx, { plan: a.plan, nonce: a.nonce, signal }); };
-  return __serveRealSession(ctx, { port, log, runOnce, ...test, autoStart: false });
+  return __serveRealSession(ctx, { port, log, sessionMode: 'trial', runOnce, ...test, autoStart: false });
 }
 
-// For the offline tests only (not reachable from the command line, a file or the environment): the same session, with the run entry's own offline
-// seam (real-run.mjs, __executeWithTransportFactory: the same execute() as the real entry, with a transport over local fictional servers) and a fake
-// site builder and clock.
-export const __startRealSessionForTests = (ctx, { runEntry, ...options }) => start(ctx, options, runEntry);
+// For the offline tests only (not reachable from the command line, a file or the environment): the same session, with the run entries' own offline
+// seams (real-run.mjs: __executeWithTransportFactory for a trial, __runStandingForTests for a standing session) and a fake site builder and clock.
+export const __startRealSessionForTests = (ctx, { runEntry, standingEntry, mode, ...options }) => start(ctx, { mode: mode || (standingEntry ? 'standing' : 'trial'), ...options }, runEntry, standingEntry);

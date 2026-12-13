@@ -114,9 +114,33 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     }
     document.addEventListener('click', function (e) {
       var r = e.target.closest && e.target.closest('[data-personal-refresh]'); if (!r) return;
-      e.preventDefault(); if (r.disabled) return; r.disabled = true; show('Refreshing now'); say('Refreshing the sources…');
-      api('/api/refresh', {}).then(function (j) { r.disabled = false; if (j && j.status === 'ok') waitReady(true); else { say(''); refreshStatus(); } }).catch(function () { r.disabled = false; say('The refresh could not be started: Observable Personal is not answering.', true); refreshStatus(); });
+      e.preventDefault(); if (r.disabled) return; r.disabled = true; show('Refreshing now'); say('Refreshing the sources…'); follow();
+      api('/api/refresh', {}).then(function (j) { r.disabled = false; following = false; if (j && (j.status === 'ok' || j.status === 'partial')) waitReady(true); else { say(''); refreshStatus(); } }).catch(function () { r.disabled = false; say('The refresh could not be started: Observable Personal is not answering.', true); refreshStatus(); });
     });
+    // While a refresh runs (an everyday refresh hands stories over origin by origin), the status follows its progress, and Reading now reloads when new
+    // stories have been handed over, unless a question is open. Nothing is stored in the browser.
+    var following = false;
+    // The first answer can come before the server has registered the Refresh just pressed (found with a real browser, PR #65 review): "not refreshing"
+    // ends the following only once a refresh has been seen, or after a short grace. The count of stories handed over is taken from the first answer,
+    // whatever it says, so a hand-over between the press and the first "refreshing" answer still reloads Reading now.
+    function follow() {
+      if (following) return; following = true; var seen = null, sawRefreshing = false, t0 = Date.now();
+      (function step() {
+        if (!following) return;
+        fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r2) { return r2.json(); }).then(function (s) {
+          if (seen === null && typeof s.adopted === 'number') seen = s.adopted;
+          if (!s.refreshing) {
+            if (!sawRefreshing && Date.now() - t0 < 5000) { setTimeout(step, 250); return; }
+            following = false; refreshStatus(); return;
+          }
+          sawRefreshing = true;
+          show(s.status);
+          if (location.pathname === '/live/' && typeof s.adopted === 'number' && s.adopted > seen && !document.querySelector('[data-confirm]:not([hidden])')) { following = false; location.reload(); return; }
+          setTimeout(step, 1000);
+        }).catch(function () { setTimeout(step, 2000); });
+      })();
+    }
+    if (statuses.some(function (n) { return /^Refreshing/.test(n.textContent || ''); })) follow();
     // Confirmation for deleting kept stories: the opener only shows the region; the confirm button inside it carries the request; Cancel and Escape close it and change nothing.
     function closeConfirm(g, back) { if (!g) return; g.hidden = true; var o = document.querySelector('[data-confirm-open][aria-controls="' + g.id + '"]'); if (o) { o.setAttribute('aria-expanded', 'false'); if (back) o.focus(); } }
     document.addEventListener('click', function (e) {

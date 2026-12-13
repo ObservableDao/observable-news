@@ -27,6 +27,7 @@ const XML_TYPES = /^(application|text)\/(rss\+xml|atom\+xml|rdf\+xml|xml)\b/i;
 const MAX_RETRY_AFTER_MS = 7 * 86_400_000;
 export { FETCH_STATE_FILE, emptyFetchState } from './fetch-state.mjs';   // { sources: { [id]: { etag, lastModified, lastRequestAt } }, origins: { [origin]: { blockedUntil } }, requests: n }
 import { emptyFetchState } from './fetch-state.mjs';
+import { performance } from 'node:perf_hooks';
 
 // Retry-After is either whole seconds or an HTTP date (any of the three formats HTTP allows). A VALID value is never shortened: there is no cap, and
 // a value beyond the supported bound (seven days) is reported as such so the caller can fail closed and ask for a manual review instead of waiting
@@ -66,10 +67,40 @@ const ROBOTS_REFUSAL = new Set([401, 403, 451]);
 // A body whose consumer is followed to the end: `release` runs once it is read to the end, abandoned (return), or fails, whichever comes first.
 async function* heldUntilDone(body, release) { try { for await (const chunk of body) yield chunk; } finally { release(); } }
 
-export function createTransportCore({ plan, userAgent, fetchImpl, load, save, now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms)), isPermitted = () => true, mayUseValidators = () => false, signal = null }) {
+// Standing collection (PR 2, 12 December 2026; corrected after the review of PR #65) adds, for every request that would reach the wire:
+//   - `startCutoffAt`: no request starts at or after it, checked AFTER the spacing wait and the permission check, immediately before the
+//     reservation ('refresh-start-cutoff', nothing sent);
+//   - `deadlineAt`: a request still in flight then is aborted, body and decompression included ('refresh-deadline');
+//   - both on the MONOTONIC clock `mono` (finding E: the wall clock can be set back or forward during a Refresh; it is used only for the dates the
+//     publisher's rules are kept in), measured from the press by the caller;
+//   - `sourceSignal(sourceId)`: an AbortSignal for one source (an in-app withdrawal of its standing approval: 'approval-withdrawn');
+// each with its own reason code, apart from 'session-closed' (the session's stop signal). `setTimer` exists for the offline seam only.
+// It also RESERVES every attempt in the persisted fetch state before the connection is opened: the source's interval, the origin's batch and the
+// global spacing are written first, then the request is sent, then the record is reconciled with what happened. A process that ends while a request
+// is in flight therefore leaves the attempt recorded (with `reservedAt`), conservatively; a reservation does not mean the publisher received
+// anything, and nothing is invented about an answer that never arrived.
+// A restriction the publisher's answer sets (Retry-After on 429 or 503, a cessation answer, a redirect, a refusing robots.txt) is persisted the
+// moment the response HEADERS arrive, before the body is read or the fetch completes (finding D), so a crash, a stalled body or a cancellation
+// cannot lose it. The end of the request applies the same restriction again (idempotent: later times and existing holds are kept).
+// State access: `update(fn)` changes the CURRENT persisted state under the retrieval-state lock and `read()` reads it, refusing an unreadable file
+// (fetch-state.mjs). The older `load`/`save` pair is still accepted by the offline tests' own transports.
+// `attempted(sourceId)` says whether a request for that source actually left (for honest attempt times).
+// `wireMark` ({ mono }), shared by the transports of one Refresh, holds the monotonic time of the Refresh's last request: the spacing between requests
+// is kept on the monotonic clock as well as from the persisted wall-clock time, so setting the clock forward can never shorten it (finding E).
+export function createTransportCore({ plan, userAgent, fetchImpl, load, save, update = null, read = null, now = () => Date.now(), mono = null, wireMark = null, sleep = ms => new Promise(r => setTimeout(r, ms)), isPermitted = () => true, mayUseValidators = () => false, signal = null, startCutoffAt = null, deadlineAt = null, sourceSignal = null, setTimer = (f, ms) => { const t = setTimeout(f, ms); return () => clearTimeout(t); } }) {
   validatePlan(plan);
   if (typeof userAgent !== 'string' || !userAgent.startsWith(`${PRODUCT_TOKEN}/`)) throw new RealTransportRefused('no-identifier');
-  if (typeof fetchImpl !== 'function' || typeof load !== 'function' || typeof save !== 'function') throw new RealTransportRefused('incomplete-dependencies');
+  if (typeof fetchImpl !== 'function') throw new RealTransportRefused('incomplete-dependencies');
+  if (!(typeof update === 'function' && typeof read === 'function') && !(typeof load === 'function' && typeof save === 'function')) throw new RealTransportRefused('incomplete-dependencies');
+  const readState = typeof read === 'function' ? read : () => { const st = load() || emptyFetchState(); st.sources ||= {}; st.origins ||= {}; return st; };
+  const updateState = typeof update === 'function' ? update : fn => { const st = readState(); if (fn(st) !== false) save(st); };
+  const monoNow = typeof mono === 'function' ? mono : now;   // the offline seam's simulated clock serves both when no separate monotonic clock is given
+  const attemptedIds = new Set(), mark = wireMark && typeof wireMark === 'object' ? wireMark : { mono: null };
+  // A write to the retrieval state that failed (a full disk, a lock that could not be taken, an unreadable file): the program knows a restriction or a
+  // reservation may not be on disk, so it sends nothing more and says so.
+  const PERSIST_FAILED = 'retrieval-state-write-failed';
+  let persistFailure = null, persistDetail = null;
+  const persistenceFailed = e => { if (!persistFailure) { persistFailure = PERSIST_FAILED; persistDetail = (e && e.code) || 'error'; } };
   const L = plan.limits, byUrl = new Map(plan.sources.map(s => [s.feedUrl, s]));
   const runId = randomBytes(8).toString('hex');   // this transport's run: the reviewed feeds of one origin are one batch only within one run
   // What each attempted request became, for the content-free run record (11 December 2026): `answered` means an HTTP response arrived (evidence
@@ -83,39 +114,87 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
   const pendingValidators = new Map();   // sourceId -> { etag, lastModified }: handed to the refresh, which keeps them only after the body was kept
   let state = null;
   const coded = code => Object.assign(new Error(code), { code });
-  const verdict = (sourceId, req) => { const r = isPermitted(sourceId, req); return r === true || (r && r.ok === true) ? null : (r && typeof r === 'object' && r.code) || 'permission-withdrawn'; };
+  const verdict = async (sourceId, req) => { const r = await isPermitted(sourceId, req); return r === true || (r && r.ok === true) ? null : (r && typeof r === 'object' && r.code) || 'permission-withdrawn'; };
 
+  // The reservation: the attempt is written to the CURRENT persisted state before anything is sent (the source's interval runs from now, the origin's
+  // batch is this run's, the global spacing is from now) and marked `reservedAt` until doGet reconciles it. If writing fails, nothing is sent.
+  const reserve = (cur, at) => updateState(fresh => {
+    const fs = fresh.sources[cur.src.sourceId] || (fresh.sources[cur.src.sourceId] = {});
+    fs.lastRequestAt = Math.max(Number(fs.lastRequestAt) || 0, at); fs.reservedAt = at;
+    fresh.lastWireAt = Math.max(Number(fresh.lastWireAt) || 0, at);
+    const ob = fresh.origins[cur.origin] || (fresh.origins[cur.origin] = {}); if (ob.batchRun !== runId) { ob.batchAt = at; ob.batchRun = runId; }
+  });
+  // The publisher's restriction in an answer, known from its status and headers alone: { blockedUntil, review, hold } for this origin and source.
+  const restrictionOf = (cur, kind, status, retryAfter, at) => {
+    const out = {};
+    if (status === 429 || status === 503) { const ra = parseRetryAfter(retryAfter, at, L.defaultBackoffMinutes); out.blockedUntil = clampUntil(at, ra.ms); if (ra.beyondBound) out.review = { code: 'retry-after-beyond-supported-bound' }; }
+    if (kind === 'robots' && ROBOTS_REFUSAL.has(status)) out.review = { code: `suspended-robots-http-${status}`, httpStatus: status, at: new Date(at).toISOString() };
+    if (kind === 'feed' && SUSPEND.has(status)) { out.hold = { code: `suspended-http-${status}`, httpStatus: status, at: new Date(at).toISOString() }; if (status !== 410) out.review = { code: `suspended-http-${status}`, httpStatus: status }; }
+    if (kind === 'feed' && status >= 300 && status < 400 && status !== 304) out.hold = { code: 'redirect', httpStatus: status, at: new Date(at).toISOString() };   // 304 is "not modified", not a redirect
+    return out;
+  };
+  // Persist it now. Holds and reviews already recorded are kept (a refresh never clears one); a back-off only ever moves later.
+  const applyRestriction = (fresh, cur, x) => {
+    const o = fresh.origins[cur.origin] || (fresh.origins[cur.origin] = {});
+    if (x.blockedUntil) o.blockedUntil = Math.max(o.blockedUntil || 0, x.blockedUntil);
+    if (x.review && !o.review) o.review = { code: x.review.code, ...(x.review.httpStatus ? { httpStatus: x.review.httpStatus } : {}), at: x.review.at || new Date(now()).toISOString() };
+    if (x.hold) { const fs = fresh.sources[cur.src.sourceId] || (fresh.sources[cur.src.sourceId] = {}); if (!fs.hold) fs.hold = x.hold; }
+  };
   // Every request that reaches the wire goes through here, in this order: the exact endpoint, the global spacing wait, the permission check (so a
   // withdrawal during the wait, or during the previous request, stops this one), the budget, and only then the connection.
   const wire = async (url, o) => {
+    if (persistFailure) { refusal = PERSIST_FAILED; throw coded(PERSIST_FAILED); }   // after a known persistence failure nothing more is sent
     const cur = current;
     const kind = !cur ? null : url === cur.href ? 'feed' : url === `${cur.origin}/robots.txt` ? 'robots' : null;
     if (!kind) throw coded('not-approved');
-    const wait = Math.min(lastWire + L.globalMinSpacingMs - now(), L.globalMinSpacingMs);   // never longer than the spacing itself (a clock that went backwards cannot stall the run)
+    const wallWait = Math.min(lastWire + L.globalMinSpacingMs - now(), L.globalMinSpacingMs);   // never longer than the spacing itself (a clock that went backwards cannot stall the run)
+    const monoWait = mark.mono === null ? 0 : L.globalMinSpacingMs - (monoNow() - mark.mono);  // within this Refresh: the monotonic clock, which no clock setting moves
+    const wait = Math.max(wallWait, monoWait);
     if (wait > 0) await sleep(wait);
-    const why = verdict(cur.src.sourceId, { url, kind });
+    const why = await verdict(cur.src.sourceId, { url, kind });
     if (why) { refusal = why; throw coded(why); }
     if (requests >= L.maxRequests) throw coded('request-budget-exhausted');
     if (signal && signal.aborted) { refusal = 'session-closed'; throw coded('session-closed'); }
-    requests++; getRequests++; attempted = true; lastWire = now();
+    const ss = typeof sourceSignal === 'function' ? sourceSignal(cur.src.sourceId) : null;
+    if (ss && ss.aborted) { refusal = 'approval-withdrawn'; throw coded('approval-withdrawn'); }
+    // The time limits, last of all, at the request boundary itself (after the wait and the permission check, which can take time).
+    if (startCutoffAt !== null && monoNow() >= startCutoffAt) { refusal = 'refresh-start-cutoff'; throw coded('refresh-start-cutoff'); }
+    if (deadlineAt !== null && monoNow() >= deadlineAt) { refusal = 'refresh-deadline'; throw coded('refresh-deadline'); }
+    const sentAt = now();
+    // Persisted before the connection is opened. If it cannot be written, nothing is sent and the collection stops (a known persistence failure).
+    try { reserve(cur, sentAt); } catch (e) { persistenceFailed(e); refusal = PERSIST_FAILED; throw coded(PERSIST_FAILED); }
+    // The reservation can wait on the retrieval-state lock and write files: the stop conditions and the time limits are checked AGAIN now, immediately
+    // before the connection is initiated (final review of #65, A). A reservation not followed by a request keeps its interval (conservative), is
+    // marked `unsentAt`, and is never counted or reported as a request: the publisher received nothing.
+    const late = (signal && signal.aborted) ? 'session-closed' : (ss && ss.aborted) ? 'approval-withdrawn'
+      : (startCutoffAt !== null && monoNow() >= startCutoffAt) ? 'refresh-start-cutoff' : (deadlineAt !== null && monoNow() >= deadlineAt) ? 'refresh-deadline' : null;
+    if (late) {
+      outcome.reservedNotSent = (outcome.reservedNotSent || 0) + 1; refusal = late;   // reported only when it happened, so earlier records keep their shape
+      try { updateState(fresh => { const fs = fresh.sources[cur.src.sourceId] || (fresh.sources[cur.src.sourceId] = {}); fs.unsentAt = sentAt; }); } catch (e) { persistenceFailed(e); }
+      throw coded(late);
+    }
+    requests++; getRequests++; attempted = true; lastWire = sentAt; mark.mono = monoNow(); attemptedIds.add(cur.src.sourceId);
     // A stop signal (the session closing) also aborts a request already on the wire.
     // A stop signal (the session closing) also aborts a request already on the wire. The two signals (the fetcher's time limit and the stop) are
     // joined by hand, and the listeners removed when the request ends.
     // The joined signal (the fetcher's time limit, and the stop) must govern the WHOLE response, body and decompression included, so its listeners
     // stay attached until the body is finished (read to the end, abandoned, too large, failed or aborted), not only until the headers arrive
     // (corrected 11 December 2026, second review: a stalled body outlived both the time limit and the session's stop).
-    let res;
+    let res, abortResponse = () => {};
     try {
-      if (!signal) res = await fetchImpl(url, o);
-      else {
+      {
+        // The session's stop, the source's own withdrawal and the Refresh deadline are joined with the fetcher's time limit by hand; each keeps its
+        // own reason, and all of them govern the WHOLE response (body and decompression), with listeners removed when the body is finished.
         const ac = new AbortController(), inner = o && o.signal;
-        const onStop = () => { if (!refusal) refusal = 'session-closed'; ac.abort(); }, onAbort = () => ac.abort();
+        const onStop = () => { if (!refusal) refusal = 'session-closed'; ac.abort(); }, onWithdraw = () => { if (!refusal) refusal = 'approval-withdrawn'; ac.abort(); }, onAbort = () => ac.abort();
+        const clearDeadline = deadlineAt === null ? () => {} : setTimer(() => { if (!refusal) refusal = 'refresh-deadline'; ac.abort(); }, Math.max(deadlineAt - monoNow(), 0));
         let released = false;
-        const release = () => { if (released) return; released = true; signal.removeEventListener('abort', onStop); if (inner) inner.removeEventListener('abort', onAbort); };
-        if (signal.aborted || (inner && inner.aborted)) ac.abort();
-        signal.addEventListener('abort', onStop, { once: true }); if (inner) inner.addEventListener('abort', onAbort, { once: true });
+        const release = () => { if (released) return; released = true; clearDeadline(); if (signal) signal.removeEventListener('abort', onStop); if (ss) ss.removeEventListener('abort', onWithdraw); if (inner) inner.removeEventListener('abort', onAbort); };
+        if ((signal && signal.aborted) || (inner && inner.aborted)) ac.abort();
+        if (signal) signal.addEventListener('abort', onStop, { once: true }); if (ss) ss.addEventListener('abort', onWithdraw, { once: true }); if (inner) inner.addEventListener('abort', onAbort, { once: true });
         try { res = await fetchImpl(url, { ...o, signal: ac.signal }); } catch (e) { release(); throw e; }
         if (res && res.body) res = { ...res, body: heldUntilDone(res.body, release) }; else release();
+        abortResponse = () => ac.abort();
       }
     } catch (e) {
       if (e && (e.code === 'network-disabled' || e.code === 'EUNSAFEDEST')) outcome.refusedLocally++; else outcome.noAnswer++;
@@ -123,6 +202,14 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     }
     outcome.answered++;
     if (res.status === 429 || res.status === 503) pending429.push({ origin: cur.origin, header: res.headers.get('retry-after') });
+    // The headers are in: a restriction they carry is written now, before the body is read (finding D).
+    const known = restrictionOf(cur, kind, res.status, res.headers.get('retry-after'), now());
+    // If it cannot be written, the program knows it: the response is abandoned, the collection stops and the failure is reported (final review of
+    // #65, C). Only a crash between the headers and this write can lose it unnoticed, and the reservation already on disk keeps the interval then.
+    if (known.blockedUntil || known.review || known.hold) {
+      try { updateState(fresh => applyRestriction(fresh, cur, known)); }
+      catch (e) { persistenceFailed(e); refusal = PERSIST_FAILED; abortResponse(); throw coded(PERSIST_FAILED); }
+    }
     // The shared fetcher turns a refusing robots.txt into a plain "blocked" (no feed request is made, as before); the Personal transport keeps the
     // original status, because 401, 403 and 451 on robots.txt refuse this program at that origin. (404 and 410 mean "no robots.txt" under the
     // reviewed robots policy and are not refusals; 429 and 503 are back-off.)
@@ -137,10 +224,10 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
     let href; try { href = new URL(url).href; } catch { return { status: 'error', code: 'not-approved' }; }
     const src = byUrl.get(href);
     if (!src) return { status: 'error', code: 'not-approved' };                                   // 1. exact endpoints; nothing sent
-    state = load() || emptyFetchState(); state.sources ||= {}; state.origins ||= {};
+    try { state = readState(); } catch (e) { return { status: 'error', code: e.code || 'retrieval-state-unreadable' }; }   // never treated as empty
     if (!spacingLoaded) { spacingLoaded = true; lastWire = Math.max(lastWire, Number(state.lastWireAt) || 0); }   // the spacing between outbound requests also holds across runs
     const t = now(), st = state.sources[src.sourceId] || {}, origin = new URL(href).origin, ob = state.origins[origin];
-    const no = verdict(src.sourceId, { url: href, kind: 'feed' });
+    const no = await verdict(src.sourceId, { url: href, kind: 'feed' });
     if (no) return { status: 'error', code: no };                                                 // 7. (checked again before each request below)
     if (st.hold) return { status: 'error', code: 'manual-review-required', reason: st.hold.code };
     if (ob && ob.review) return { status: 'error', code: 'manual-review-required', reason: ob.review.code };
@@ -184,20 +271,23 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
       if (r.status !== 410) review = { origin, code: `suspended-http-${r.status}`, httpStatus: r.status };
     }
     else out = { status: 'error', code: `http-${r.status}` };
-    // Written onto the CURRENT state (not the copy read at the start), so a deletion made while the request was in flight is not undone.
-    const fresh = load() || emptyFetchState(); fresh.sources ||= {}; fresh.origins ||= {};
-    const fs = fresh.sources[src.sourceId] || (fresh.sources[src.sourceId] = {});
-    if (attempted) {
-      fs.lastRequestAt = after;                                                                    // a request left: the interval runs from now, answer or no answer
-      fresh.lastWireAt = lastWire;
-      const o = fresh.origins[origin] || (fresh.origins[origin] = {}); if (o.batchRun !== runId) { o.batchAt = t; o.batchRun = runId; }
-    }
-    if (!useValidators && (fs.etag !== undefined || fs.lastModified !== undefined) && mayUseValidators(src.sourceId) !== true) { delete fs.etag; delete fs.lastModified; }
-    if (hold) fs.hold = hold;
-    for (const p of pending429) { const o = fresh.origins[p.origin] || (fresh.origins[p.origin] = {}); o.blockedUntil = Math.max(o.blockedUntil || 0, p.until); }
-    if (review) (fresh.origins[review.origin] || (fresh.origins[review.origin] = {})).review = { code: review.code, ...(review.httpStatus ? { httpStatus: review.httpStatus } : {}), at: new Date(after).toISOString() };
-    fresh.requests = (fresh.requests || 0) + getRequests;
-    save(fresh);
+    // Written onto the CURRENT state under the retrieval-state lock (not the copy read at the start), so a deletion made while the request was in flight
+    // is not undone, and a change another process makes meanwhile is not lost. If it cannot be written, the reservation already on disk stays (the
+    // interval is kept), the response is not used, and the collection stops.
+    try { updateState(fresh => {
+      const fs = fresh.sources[src.sourceId] || (fresh.sources[src.sourceId] = {});
+      delete fs.reservedAt;                                                                          // reconciled: the attempt's outcome is known
+      if (attempted) {
+        fs.lastRequestAt = Math.max(Number(fs.lastRequestAt) || 0, after);                           // a request left: the interval runs from now, answer or no answer
+        fresh.lastWireAt = Math.max(Number(fresh.lastWireAt) || 0, lastWire);
+        const o = fresh.origins[origin] || (fresh.origins[origin] = {}); if (o.batchRun !== runId) { o.batchAt = t; o.batchRun = runId; }   // (set already by the reservation)
+      }
+      if (!useValidators && (fs.etag !== undefined || fs.lastModified !== undefined) && mayUseValidators(src.sourceId) !== true) { delete fs.etag; delete fs.lastModified; }
+      if (hold) fs.hold = hold;
+      for (const p of pending429) { const o = fresh.origins[p.origin] || (fresh.origins[p.origin] = {}); o.blockedUntil = Math.max(o.blockedUntil || 0, p.until); }
+      if (review) (fresh.origins[review.origin] || (fresh.origins[review.origin] = {})).review = { code: review.code, ...(review.httpStatus ? { httpStatus: review.httpStatus } : {}), at: new Date(after).toISOString() };
+      fresh.requests = (fresh.requests || 0) + getRequests;
+    }); } catch (e) { persistenceFailed(e); out = { status: 'error', code: PERSIST_FAILED }; }
     return out;
   }
 
@@ -205,7 +295,7 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
   let chain = Promise.resolve();
   const get = url => { const run = chain.then(() => doGet(url), () => doGet(url)); chain = run.catch(() => {}); return run; };
   const takeValidators = () => { const o = Object.fromEntries(pendingValidators); pendingValidators.clear(); return o; };
-  return { get, stats: () => ({ requests, userAgent, wire: { attempted: requests, ...outcome } }), fetcher, takeValidators, close: () => {} };
+  return { get, stats: () => ({ requests, userAgent, wire: { attempted: requests, ...outcome }, ...(persistFailure ? { persistenceFailure: persistFailure, persistenceDetail: persistDetail } : {}) }), attempted: id => attemptedIds.has(id), fetcher, takeValidators, close: () => {} };
 }
 
 // The binding a run uses. The connection is the network guard's APPROVED CONNECTOR (guard.mjs), issued here, and only here, for exactly this plan's
@@ -213,14 +303,17 @@ export function createTransportCore({ plan, userAgent, fetchImpl, load, save, no
 // certificate validation forced on and no connection reuse, and the guard refuses every other outbound connection of the process meanwhile.
 // close() revokes it; the run entry calls close() when the run ends, whatever happened. The one environment variable this module reads is the one
 // that would switch certificate validation off: if it does, nothing is built.
-export function createProductionTransport({ plan, userAgent, load, save, isPermitted, mayUseValidators, signal = null }) {
+// `startCutoffAt` and `deadlineAt` are on the monotonic clock (performance.now()), which is fixed here.
+// `wireMark` is the Refresh's shared monotonic spacing marker (created by the standing run once per Refresh and passed to every origin's transport, so
+// the spacing between the last request of one origin and the first of the next is kept on the monotonic clock too: final review of #65, A).
+export function createProductionTransport({ plan, userAgent, load, save, update, read, isPermitted, mayUseValidators, signal = null, startCutoffAt = null, deadlineAt = null, sourceSignal = null, wireMark = null }) {
   if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new RealTransportRefused('tls-verification-disabled');
   validatePlan(plan);
   const addresses = [...new Set(plan.sources.flatMap(s => [s.feedUrl, `${new URL(s.feedUrl).origin}/robots.txt`]))];
   const connector = issueApprovedConnector(addresses);
   // No clock or sleep is accepted here: a real run always uses the real clock (simulated time exists only in the offline test seam).
   let core;
-  try { core = createTransportCore({ plan, userAgent, fetchImpl: connector.request, load, save, isPermitted, mayUseValidators, signal }); }
+  try { core = createTransportCore({ plan, userAgent, fetchImpl: connector.request, load, save, update, read, mono: () => performance.now(), wireMark, isPermitted, mayUseValidators, signal, startCutoffAt, deadlineAt, sourceSignal }); }
   catch (e) { connector.revoke(); throw e; }
   return { ...core, close: () => connector.revoke() };
 }
