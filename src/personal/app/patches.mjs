@@ -42,11 +42,20 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .pbar-line{font-size:14px}
 .pbar-sub{font-size:12.5px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .pbtn{padding:0 14px;font-size:14px}
-.mhead-in{grid-template-columns:minmax(0,1fr) auto;height:48px;gap:12px}
-.mhead-brand{justify-self:start;justify-content:flex-start;gap:8px}
-.mhead-brand .plabel{font-size:11px}
-.mhead-date{justify-self:end;font-size:12.5px;color:var(--ink3);white-space:nowrap}
+.mhead .mhead-in{grid-template-columns:minmax(0,1fr) auto;height:48px;gap:12px}
+.mhead .mhead-brand{justify-self:start;justify-content:flex-start;gap:8px}
+.mhead .mhead-brand .plabel{font-size:11px}
+.mhead .mhead-date{justify-self:end;font-size:12.5px;color:var(--ink3);white-space:nowrap}
 }
+.personal-page .prose a.btnk{color:var(--bg);text-decoration:none}
+.personal-page .prose a.btnl{color:var(--ink);text-decoration:none}
+.personal-page .prose a.btnk:hover,.personal-page .prose a.btnl:hover{text-decoration:underline;text-underline-offset:4px}
+.personal-page .prose a.hD{color:var(--ink);text-decoration:none}
+.personal-page .prose a.hD:hover{text-decoration:underline;text-underline-offset:4px}
+.personal-page .prose p.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.personal-page .prose .toggle{color:var(--ink)}
+.personal-page .prose .saved-row{color:var(--ink2)}
+.personal-page .prose ul.stack{list-style:none;padding-left:0}
 html.obs-applying main{opacity:.6;transition:opacity .2s}
 .pnote{pointer-events:none;position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:70;max-width:560px;margin:0 auto;padding:12px 16px;background:var(--ink);color:var(--bg);border-left:4px solid var(--ver);font-size:15px;line-height:1.4;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 .pnote[data-bad]{border-left-color:#ff6448;font-weight:600}

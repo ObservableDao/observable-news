@@ -28,7 +28,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
   const failures = [], done = [], external = [], shots = join(REPORT, 'interaction-shots'); mkdirSync(shots, { recursive: true });
   const editConfig = fn => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); fn(c, id => c.sources.find(x => x.id === id)); atomicWrite(ctx, rel.config, c); };
   const withdraw = (id, purpose) => editConfig((c, get) => { const t = get(id); t.permissions[purpose] = { ...t.permissions[purpose], withdrawnAt: '2026-12-05' }; });
-  const snapshot = async (page, name) => { const f = join(shots, `${name}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 62, fullPage: false }); if (LOG.some(x => name.startsWith(x))) { const b = readFileSync(f).toString('base64'); for (let o = 0, n = 0; o < b.length; o += 3000, n++) console.log(`SHOT ${name}.jpg ${n} ${b.slice(o, o + 3000)}`); console.log(`SHOTEND ${name}.jpg ${b.length}`); } };
+  const snapshot = async (page, name) => { const f = join(shots, `${name}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 62, fullPage: false }); if (LOG.some(x => name.startsWith(x)) || (LOG.length && name.startsWith('ia-bar-'))) { const b = readFileSync(f).toString('base64'); for (let o = 0, n = 0; o < b.length; o += 3000, n++) console.log(`SHOT ${name}.jpg ${n} ${b.slice(o, o + 3000)}`); console.log(`SHOTEND ${name}.jpg ${b.length}`); } };
   const scenario = async (name, fn) => { const t0 = Date.now(); try { await fn(); done.push(`ok   ${name} (${Date.now() - t0} ms)`); } catch (e) { failures.push(`${name}: ${String(e && e.message || e).slice(0, 700)}`); done.push(`FAIL ${name}`); } };
   const newPage = async (view = { width: 1440, height: 900 }, scheme = 'light') => {
     const c = await browser.newContext({ viewport: view, colorScheme: scheme, reducedMotion: 'reduce' });
@@ -58,7 +58,8 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
 
     await scenario('page chrome: Personal identity, fictional notice, no Public demonstration or contact/removal links, controls without menu navigation', async () => {
       await go(page, '/'); const t = await text(page);
-      assert.match(t, /Observable Personal/); assert.match(t, /Fictional preview/); assert.doesNotMatch(t, /Demonstration|Removal requests/);
+      assert.match(await page.title(), /Observable Personal/); assert.match(t, /Personal/); assert.ok(await page.locator('.mast .plabel, .mast-c .plabel').first().isVisible(), 'the Personal label beside the wordmark (U1)');
+      assert.match(t, /Fictional preview/); assert.doesNotMatch(t, /Demonstration|Removal requests/);
       assert.ok(await page.locator('.pbar [data-personal-refresh]').isVisible(), 'Refresh is visible without opening the menu'); assert.equal(await page.locator('#menu a[href="/subscriptions/"]').count(), 1, 'Subscriptions is in the menu');
       assert.equal(await page.locator('#menu [data-personal-refresh]').count(), 0, 'no Refresh inside the menu (U1)');
       assert.equal(await page.locator('footer a[href="/contact/"], footer a[href="/removal/"]').count(), 0);

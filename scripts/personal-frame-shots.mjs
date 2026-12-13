@@ -5,11 +5,15 @@
 //   node scripts/personal-frame-shots.mjs --url http://127.0.0.1:PORT --workspace DIR --out DIR --label NAME [--pages /,/latest/]
 // or import frameShots() with a browser of your own.
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440];
+// The run's artifact is the full set. A chosen few are also printed into the job log (base64, in numbered pieces) when the PR asks for screenshots in
+// the log (the existing 'log-screenshots' label sets LOG_SHOTS), so they can be read without downloading the artifact.
+export function logShot(file, name) { const b = readFileSync(file).toString('base64'); const n = Math.ceil(b.length / 3000); for (let i = 0; i < n; i++) console.log(`FRAMESHOT ${name}.jpg ${i + 1}/${n} ${b.slice(i * 3000, (i + 1) * 3000)}`); }
+const LOGGED = name => /-home-(360|390|768|1024|1280|1440)-(light|dark)$|-home-320-light$|-live-(390|1280)-light$|-home-zoom200-light$|-keyboard-refresh-/.test(name);
 const HEIGHT = w => (w <= 420 ? 844 : w <= 800 ? 1024 : 900);
 const slug = p => (p === '/' ? 'home' : p.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, ''));
 
@@ -31,7 +35,7 @@ const MEASURE = () => {
   };
 };
 
-export async function frameShots({ browser, base, out, label, pages = ['/', '/latest/', '/live/', '/sources/', '/no-such-page/'], widths = WIDTHS, themes = ['light', 'dark'], log = () => {} }) {
+export async function frameShots({ browser, base, out, label, pages = ['/', '/latest/', '/live/', '/sources/', '/no-such-page/'], widths = WIDTHS, themes = ['light', 'dark'], log = () => {}, logShots = !!process.env.LOG_SHOTS }) {
   mkdirSync(out, { recursive: true });
   const rows = [], fail = [];
   const view = async (path, vp, theme, extra = {}) => {
@@ -49,6 +53,7 @@ export async function frameShots({ browser, base, out, label, pages = ['/', '/la
     const { page, ctx, m } = await view(path, { width: w, height: HEIGHT(w) }, theme);
     const name = `${label}-${slug(path)}-${w}-${theme}`;
     await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 70, fullPage: false });
+    if (logShots && LOGGED(name)) logShot(join(out, `${name}.jpg`), name);
     rows.push({ name, path, width: w, theme, ...m });
     if (m.overflow > 1) fail.push(`${name}: sideways scrolling ${m.overflow}px`);
     if (m.external) fail.push(`${name}: ${m.external} request(s) outside this computer`);
@@ -59,6 +64,7 @@ export async function frameShots({ browser, base, out, label, pages = ['/', '/la
     const { page, ctx, m } = await view(path, { width: 640, height: 450 }, 'light', { deviceScaleFactor: 2 });
     const name = `${label}-${slug(path)}-zoom200-light`;
     await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 70, fullPage: false });
+    if (logShots && LOGGED(name)) logShot(join(out, `${name}.jpg`), name);
     rows.push({ name, path, width: '1280@200%', theme: 'light', ...m }); if (m.overflow > 1) fail.push(`${name}: sideways scrolling ${m.overflow}px`);
     await ctx.close();
   }
@@ -70,6 +76,7 @@ export async function frameShots({ browser, base, out, label, pages = ['/', '/la
     const focus = on ? await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return `${s.outlineStyle} ${s.outlineWidth}`; }) : null;
     const name = `${label}-keyboard-refresh-${w}`;
     await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 70, fullPage: false });
+    if (logShots && LOGGED(name)) logShot(join(out, `${name}.jpg`), name);
     rows.push({ name, path: '/', width: w, theme: 'light', tabsToRefresh: on ? n : null, focusOutline: focus });
     await ctx.close();
   }

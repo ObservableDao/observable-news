@@ -196,7 +196,7 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     }
     assert.ok(readSeenMs !== null, 'the reading-only story appeared in the browser'); assert.equal(collectingThen, true, 'while the Refresh was still collecting (progressive)');
     // U1: the bar while the Refresh is still collecting (taken after the timing above, so it does not change it)
-    if (process.env.PERSONAL_REPORT_DIR) { const shots = join(process.env.PERSONAL_REPORT_DIR, 'frame'); mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${process.env.FRAME_LABEL || 'after'}-rb3-bar-refreshing-desktop.jpg`), type: 'jpeg', quality: 70 }); }
+    if (process.env.PERSONAL_REPORT_DIR) { const shots = join(process.env.PERSONAL_REPORT_DIR, 'frame'); mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${process.env.FRAME_LABEL || 'after'}-rb3-bar-refreshing-desktop.jpg`), type: 'jpeg', quality: 70 }); if (process.env.LOG_SHOTS) (await import('../scripts/personal-frame-shots.mjs')).logShot(join(shots, `${process.env.FRAME_LABEL || 'after'}-rb3-bar-refreshing-desktop.jpg`), 'rb3-bar-refreshing-desktop'); }
     console.log(`FRAME RB-3 bar while collecting: ${JSON.stringify(await page.locator('.pbar [data-obs="status"]').innerText().catch(e => String(e)))} button ${JSON.stringify(await page.locator('.pbar [data-personal-refresh]').getAttribute('aria-disabled').catch(() => null))}`);
 
     // A build starts while the kept origin is still answering: it took its snapshot before the commit, so it cannot stand in for the final build.
@@ -208,7 +208,7 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     await earlier; await s.idle();
     // U1: the bar once the Refresh has ended (one source cancelled by its withdrawal, so "partly"), as the page shows it after a reload
     await page.goto(s.url + '/live/', { waitUntil: 'load' }); console.log(`FRAME RB-3 bar after the Refresh: ${JSON.stringify(await page.locator('.pbar [data-obs="status"]').innerText())}`);
-    if (process.env.PERSONAL_REPORT_DIR) await page.screenshot({ path: join(process.env.PERSONAL_REPORT_DIR, 'frame', `${process.env.FRAME_LABEL || 'after'}-rb3-bar-after-desktop.jpg`), type: 'jpeg', quality: 70 });
+    if (process.env.PERSONAL_REPORT_DIR) { const f = join(process.env.PERSONAL_REPORT_DIR, 'frame', `${process.env.FRAME_LABEL || 'after'}-rb3-bar-after-desktop.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 70 }); if (process.env.LOG_SHOTS) (await import('../scripts/personal-frame-shots.mjs')).logShot(f, 'rb3-bar-after-desktop'); }
     const la = (await state()).lastAttempt;
     console.log(`TIMING ${JSON.stringify({ case: 'RB-3 standing Refresh, actual build (fictional, CI)', requests: la.requests, ...la.timings, browserReadingOnlyVisibleMs: readSeenMs })}`);
     assert.equal(la.timings.buildOutcome, 'ok', JSON.stringify(la)); assert.ok(la.timings.retainedCommitMs < la.timings.retainedReadableMs, 'committed first, readable after the build');
