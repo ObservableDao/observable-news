@@ -155,6 +155,10 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     const trail = []; page.on('console', m => trail.push(`console ${m.type()}: ${m.text().slice(0, 160)}`)); page.on('framenavigated', f => { if (f === page.mainFrame()) trail.push(`navigated ${f.url()}`); });
     page.on('request', q => { if (/\/api\//.test(q.url())) trail.push(`${q.method()} ${new URL(q.url()).pathname} at ${Date.now() - (globalThis.__rb3clicked || Date.now())}`); });
     page.on('requestfinished', q => { if (/\/api\//.test(q.url())) trail.push(`done ${q.method()} ${new URL(q.url()).pathname} at ${Date.now() - (globalThis.__rb3clicked || Date.now())}`); });
+    if (process.env.PERSONAL_BROWSER === '1') {   // BASELINE ONLY (not for merge): main's real, nothing-kept layout, measured as U1 measures it
+      const { frameShots } = await import('../scripts/personal-frame-shots.mjs');
+      await frameShots({ browser, base: s.url, out: join(process.env.PERSONAL_REPORT_DIR || tmpdir(), 'frame'), label: 'before-real-empty', pages: ['/', '/latest/', '/live/'], widths: [320, 360, 390, 768, 1024, 1280, 1440], log: l => console.log(l) });
+    }
     await page.goto(s.url + '/live/', { waitUntil: 'load' });
     assert.ok(!(await page.evaluate(() => document.body.innerText)).includes(READ));
 
