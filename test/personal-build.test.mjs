@@ -139,7 +139,7 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
       process.stdout.write(r.stdout + r.stderr);
       assert.equal(r.status, 0, `browser checks passed: ${(r.stdout.replace(/^SHOT .*$/gm, '') + r.stderr).slice(-3000)}`);
       // BASELINE ONLY (not for merge): the same frame measurements as U1, on main's layout, for a before-and-after comparison
-      const f = await new Promise(res => { const c = spawn(process.execPath, [join(REPO_ROOT, 'scripts/personal-frame-shots.mjs'), '--url', s.url, '--workspace', join(ctx.home, 'build/site'), '--out', join(REPORT, 'frame'), '--label', 'before-preview']); let out = '', err = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d); c.on('close', status => res({ status, stdout: out, stderr: err })); });
+      const f = await new Promise(res => { const c = spawn(process.execPath, [join(REPO_ROOT, 'scripts/personal-frame-shots.mjs'), '--url', s.url, '--workspace', join(ctx.home, 'build/site'), '--out', join(REPORT, 'frame'), '--label', 'before-preview'], { env: { ...process.env, LOG_SHOTS: 'baseline' } }); let out = '', err = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d); c.on('close', status => res({ status, stdout: out, stderr: err })); });
       process.stdout.write(f.stdout + f.stderr);
     }
   } finally { await s.close(); }
