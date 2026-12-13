@@ -2,7 +2,7 @@
 
 Design: "Observable Personal: standing approvals PR 2, everyday Refresh design", accepted by Dream on 12 December 2026 with decisions 1 to 7 approved and requirements A to F. PR 1 (the ledger, eligibility and commands) is [PERSONAL-STANDING-APPROVALS.md](PERSONAL-STANDING-APPROVALS.md).
 
-> **Corrected after the targeted review of PR #65 (12 December 2026).** Findings A to F were reproduced against head `7acf4c8` and corrected in the same PR. The sections below describe the corrected behaviour; "Superseded statements" at the end lists what earlier text said that is no longer true.
+> **Corrected after the targeted review of PR #65 (12 December 2026), and after the final targeted review (13 December 2026: findings A to C, reproduced against `548bebb`).** Findings A to F were reproduced against head `7acf4c8` and corrected in the same PR. The sections below describe the corrected behaviour; "Superseded statements" at the end lists what earlier text said that is no longer true.
 
 This PR adds the everyday Refresh: pressing Refresh in a standing session collects the sources that have an active standing approval, within a fixed budget, and shows each origin's stories as soon as that origin is finished. There is still no background collection, no automatic retry and no scheduler. Nothing runs unless Refresh is pressed.
 
@@ -23,7 +23,8 @@ Dream's RUSI approvals, configuration, health state and saved link are not touch
 
 * **45 seconds** hard collection deadline from the press, collection-lock acquisition included. At 45 s every request still open is cancelled, including a body still arriving and its decompression.
 * **No new request after 40 seconds.** The cut-off is checked at the actual request boundary: after the spacing wait and the permission check, immediately before the reservation is written. A request that would start at 40.5 s because of spacing is not started.
-* Both are measured on the **monotonic clock** from the moment Refresh was pressed (the session passes that moment in; `performance.now()`), so setting the computer's clock forward or back neither ends a Refresh early nor extends it. The spacing between requests within a Refresh, and each batch's 60-second internal plan, are kept on the monotonic clock too. The wall clock is used only for dates: evidence age, dated permissions and the persisted retrieval record.
+* **Checked again after the reservation.** Writing the reservation can wait on the retrieval-state lock. So the session's stop, the source's withdrawal, the cut-off and the deadline are checked once more immediately before the connection is initiated. A reservation that is not followed by a request keeps its interval (conservatively) and is marked `unsentAt` in the retrieval state. It is counted as `reservedNotSent` in the run record, never as a request: the publisher received nothing.
+* Both are measured on the **monotonic clock** from the moment Refresh was pressed (the session passes that moment in; `performance.now()`), so setting the computer's clock forward or back neither ends a Refresh early nor extends it. The spacing between requests within a Refresh, and each batch's 60-second internal plan, are kept on the monotonic clock too. The spacing marker is shared by every origin's transport in the Refresh, in the production binding as well as the test seam (the final review found the production binding dropped it, so moving the wall clock forward shortened the gap between two origins to 21 ms: RN-S4). The wall clock is used only for dates: evidence age, dated permissions and the persisted retrieval record.
 * **At most 20 requests** per Refresh, robots.txt included, so at most 19 feeds at one origin.
 * **Sequential**: one request at a time, with the existing spacing between requests.
 * The 60-second figure remains the target for the stories being readable, not a limit.
@@ -76,6 +77,16 @@ If the reservation cannot be written, nothing is sent. After the response, the r
 
 **Restrictions at header time.** A restriction in the publisher's answer is written as soon as the response headers arrive, before the body is read or the fetch completes. This covers a 429 or 503 Retry-After (long values included), a cessation answer (401, 403, 410 or 451), a redirect, and a refusing robots.txt. A crash, a stalled body or a cancellation therefore cannot lose it. The end of the request applies it again; this is idempotent (back-off only moves later, and an existing hold is kept).
 
+**Field-level validation.** The fields that decide whether a request may be made must be what this program writes:
+* times are non-negative numbers (`lastRequestAt`, `reservedAt`, `unsentAt`, `blockedUntil`, `batchAt`, `lastWireAt`);
+* holds and reviews are objects with a code;
+* validators and the batch run are text;
+* source and origin records are objects.
+
+Anything else makes the file unreadable, never "no restriction". Every field is optional, so files written by earlier versions are read as before, and fields this program does not know are left alone.
+
+**A known persistence failure stops the collection.** If the reservation, a header-time restriction or the end-of-request reconciliation cannot be written (a full disk, a lock not obtained, an unreadable file), the program knows a restriction or reservation may not be on disk. The response in hand is abandoned and nothing more is requested in that Refresh. Remaining origins are reported as deferred with `retrieval-state-write-failed`, and the page says so. The reservation and any holds already on disk stay. Only a crash in the moment between the headers arriving and that write can lose a restriction unnoticed; the reservation, written before the connection, still keeps the interval then.
+
 **Unreadable state is never empty.** `state/fetch-state.json` that exists but cannot be read, or has the wrong shape, is refused (`retrieval-state-unreadable`), never treated as empty:
 * the everyday Refresh is refused before anything is requested;
 * the trial refuses before its approval is spent;
@@ -98,7 +109,7 @@ Four gates:
    * limits not stricter than the plan's.
 
    A narrowing it notices that the ledger has not recorded yet is recorded immediately under the `standing` lock, held only for that write. The ceiling is therefore lowered at once, and restoring the wider scope later needs review instead of being silently allowed again. If stricter limits appear in the middle of a batch, the batch stops for that source (`limits-narrowed`).
-2. **Processing**, immediately before the shared collector parses a source's response. The collector gathers a batch's responses before parsing them; this gate used to be asked when each response arrived, so a withdrawal in between was missed. A refused response is never parsed. The collector's new `admitResponse` option is optional and only narrows: Public passes none, and every Public response is parsed exactly as before.
+2. **Processing**, immediately before the shared collector parses a source's response. Besides the approval and holds, it checks the source's effective processing permissions as they stand now against those the batch started with: every feature's availability (read-display, local retention, excerpts and analysis), the derived rights, the permissions, the item policy and the subscription, all evaluated on today's date. If anything changed, including a permission expiring by date, the response is not parsed under the superseded decision; the commit then refuses the batch as before. The final review reproduced parsing after a withdrawal of read-display or local retention. An identifier change, a running interval or the deadline do not stop processing. The collector gathers a batch's responses before parsing them; this gate used to be asked when each response arrived, so a withdrawal in between was missed. A refused response is never parsed. The collector's new `admitResponse` option is optional and only narrows: Public passes none, and every Public response is parsed exactly as before.
 3. **Commit**, under the lock order `standing` then `state`. This is the only order either is taken in; each is waited for at most 3 s, on the monotonic clock. The ledger is re-evaluated under the held lock, and any narrowing found is persisted. Each source is then checked on its own: a source withdrawn after its final response is dropped while the others survive, and a change to the whole-batch decision digest still supersedes the whole batch. A session that closed during the batch commits nothing.
 4. **Adoption** in the session, before stories are shown.
 
@@ -177,6 +188,8 @@ The design's matrix assumed the slow publisher delayed only the feed, and gave t
 | `test/personal-standing-review.test.mjs` | RV-C1 to RV-E4 (review findings C, D and E): parsing gate, per-batch eligibility, holds during a batch, narrowing recorded at detection, each restriction at its boundary, header-time restrictions, unreadable state, accounting after failures, two-process writers, monotonic time, press-based deadline, session close against deadline, honest deferral |
 | `test/personal-collection-lock.test.mjs` CL-9 to CL-14 | finding A: a delayed contender past several owners (real processes), delayed release and rapid turnover, untrusted records; finding B: wall-clock change, incomplete answers, a challenge that trickles for ever |
 | `test/personal-standing-session.test.mjs` SS-7 to SS-10 | finding F: a kept story through a successful build, a build already running, the identifier record, withdrawal never restoring material |
+| `test/personal-standing-final.test.mjs` | FR-A1 (the boundary after the reservation), FR-B1 and FR-B2 (processing permissions before parsing), FR-C1 to FR-C3 (field validation, known persistence failures) |
+| `test/personal-real-network.test.mjs` RN-S4 | the production binding keeps the 2 s spacing across origins on the monotonic clock when the wall clock moves forward |
 | `test/personal-real-build.test.mjs` RB-3 (CI) | finding F with the ACTUAL Astro and Pagefind build and a real Chrome: Reading now updating in the browser origin by origin, the kept story in the pages and the search index, a running build not replacing the final one, nothing reading-only or withdrawn kept |
 | `test/personal-real-network.test.mjs` | RN-S1 to RN-S3 in real time: the actual `start` command, Refresh through the session's API, the standing entry, the production transport and the approved connector over validated TLS to fictional hosts |
 
@@ -199,4 +212,6 @@ What earlier versions of this document and of the PR 2 design said that is no lo
 
 The wider Personal interface refinement, the shared guardedFetch correction, and BBC, EASA and broader source preparation are separate later work. P3-23 (Windows preview clean after stop, EPERM) and P3-B3 remain watch items. The performance of a populated Windows home is a later manual acceptance measurement; no publisher is contacted for it.
 
-Known limitation: the home's other short locks (`refresh`, `state`, `build`, `standing`, `fetch-state`) still treat a lock file older than ten minutes as left by a crash. They are held for milliseconds to seconds, so this matters only if the wall clock jumps forward by more than ten minutes while one is held. The collection lock never uses time.
+Watch items: P3-23, P3-B3 and the Windows retrieval-lock timing. On Windows, a lock file being deleted by another process briefly refuses both creation and path resolution; this was found and corrected in two steps by RV-D4, with passing Windows runs since.
+
+Accepted residual risk for this milestone: the home's other short locks (`refresh`, `state`, `build`, `standing`, `fetch-state`) still treat a lock file older than ten minutes as left by a crash. They are held for milliseconds to seconds, so this matters only if the wall clock jumps forward by more than ten minutes while one is held. The collection lock never uses time.

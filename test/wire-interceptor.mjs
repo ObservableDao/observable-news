@@ -10,6 +10,7 @@
 //   - TLS: the local server presents a certificate for the fictional host from a throwaway CA made at test time (tls-test-cert.mjs). The scenario
 //     process trusts that CA through NODE_EXTRA_CA_CERTS, which every Node release reads at start (no newer TLS API is needed), and the client
 //     validates chain and host name as it would for a publisher.
+import { performance } from 'node:perf_hooks';
 import net from 'node:net';
 import dns from 'node:dns';
 import https from 'node:https';
@@ -63,7 +64,7 @@ export async function startFictionalPublisher(routes, { cert = 'trusted' } = {})
   const dir = process.env.OBS_TEST_TLS_DIR;
   if (!dir) throw new Error('the offline network scenarios run in their own process (test/personal-real-network.test.mjs starts it with OBS_TEST_TLS_DIR and NODE_EXTRA_CA_CERTS)');
   const server = https.createServer({ key: readFileSync(join(dir, `${cert}.key.pem`)), cert: readFileSync(join(dir, `${cert}.cert.pem`)) }, (req, res) => {
-    wire.requests.push({ host: req.socket.servername, path: req.url, method: req.method, servername: req.socket.servername, userAgent: req.headers['user-agent'], cookie: req.headers.cookie, referer: req.headers.referer, accept: req.headers.accept, at: Date.now() });
+    wire.requests.push({ mono: performance.now(), host: req.socket.servername, path: req.url, method: req.method, servername: req.socket.servername, userAgent: req.headers['user-agent'], cookie: req.headers.cookie, referer: req.headers.referer, accept: req.headers.accept, at: Date.now() });
     // A route is keyed by host and path ('feeds-b.fictional-publisher.example/a.xml'), or by path alone for FICTIONAL_HOST (as before).
     const r = routes[`${req.socket.servername}${req.url}`] || (req.socket.servername === FICTIONAL_HOST || !req.socket.servername ? routes[req.url] : undefined);
     if (!r) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('not found'); }

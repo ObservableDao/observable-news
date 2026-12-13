@@ -268,12 +268,13 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
       }
       const firstReadableMs = [marks.readingFirst, marks.retainedReadable].filter(x => x !== null).reduce((m, x) => (m === null || x < m ? x : m), null);
       const kind = total && ok === total ? 'ok' : ok > 0 ? 'partial' : 'failed';
-      session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: sum.startedAt, kind, ok, total, counts, summary, requests: sum.requests, refreshId: sum.refreshId,
+      session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: sum.startedAt, kind, ok, total, counts, summary, requests: sum.requests, refreshId: sum.refreshId, ...(sum.persistenceFailure ? { persistenceFailure: sum.persistenceFailure } : {}),
         timings: { firstReadableMs, finalReadingOnlyMs: marks.readingLast, retainedCommitMs: marks.retainedCommit, retainedReadableMs: marks.retainedReadable, collectionMs, buildMs, buildOutcome, buildOk: buildMs === null ? null : buildOutcome === 'ok', totalMs: since() },
         readableAfterMs: firstReadableMs };
       if (ok > 0) session.lastRefresh = session.lastAttempt.at;
       // A build that failed is reported apart from the collection, which succeeded or not on its own.
-      session.lastError = ok === 0 && total > 0 && !counts['not-due'] ? `No source could be read in this refresh: ${summary}.` : buildError;
+      session.lastError = sum.persistenceFailure ? 'The retrieval record on this computer could not be saved, so the refresh stopped and nothing more was requested. Check that the disk has space and that no other program holds the Observable folder, then refresh again.'
+        : ok === 0 && total > 0 && !counts['not-due'] ? `No source could be read in this refresh: ${summary}.` : buildError;
       invalidate();
       return { status: kind, ...session.lastAttempt, outcomes: sum.outcomes, transient: adopted };
     } catch (e) {

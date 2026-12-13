@@ -28,8 +28,28 @@ export function readFetchState(ctx) {
   if (!existsSync(f)) return emptyFetchState();
   let st; try { st = JSON.parse(readFileSync(f, 'utf8')); } catch (e) { throw new FetchStateRefused('retrieval-state-unreadable', e.code || 'not valid JSON'); }
   if (!isObj(st) || (st.sources !== undefined && !isObj(st.sources)) || (st.origins !== undefined && !isObj(st.origins))) throw new FetchStateRefused('retrieval-state-unreadable', 'not the expected shape');
+  const why = invalidField(st);
+  if (why) throw new FetchStateRefused('retrieval-state-unreadable', why);
   st.sources ||= {}; st.origins ||= {};
   return st;
+}
+// The fields that decide whether a request may be made (intervals, back-off, origin batches, holds and reviews) must be what this program writes, or the
+// file is refused (final review of #65, C): a malformed one could otherwise read as "no restriction". Every field is optional, so files written by
+// earlier versions (no `origins`, no `reservedAt`, no `lastWireAt`) are read as before; fields this program does not know are left alone.
+const time = v => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
+const text = v => v === undefined || typeof v === 'string';
+const restriction = v => v === undefined || (isObj(v) && typeof v.code === 'string' && v.code.length > 0 && (v.httpStatus === undefined || v.httpStatus === null || Number.isInteger(v.httpStatus)) && text(v.at));
+function invalidField(st) {
+  if (!time(st.requests) || !time(st.lastWireAt) || (st.clearances !== undefined && !Array.isArray(st.clearances))) return 'counters';
+  for (const [id, r] of Object.entries(st.sources || {})) {
+    if (!isObj(r)) return `source ${id}`;
+    if (!time(r.lastRequestAt) || !time(r.reservedAt) || !time(r.unsentAt) || !text(r.etag) || !text(r.lastModified) || !restriction(r.hold)) return `source ${id}`;
+  }
+  for (const [o, r] of Object.entries(st.origins || {})) {
+    if (!isObj(r)) return `origin ${o}`;
+    if (!time(r.blockedUntil) || !time(r.batchAt) || !text(r.batchRun) || !restriction(r.review)) return `origin ${o}`;
+  }
+  return null;
 }
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // `fn(state)` changes the state in place; returning false means "nothing to write". Returns what fn returned. Synchronous: one read, one write.

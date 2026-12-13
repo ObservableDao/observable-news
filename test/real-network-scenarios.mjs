@@ -236,6 +236,24 @@ Object.assign(scenarios, {
       const runs = readdirSync(join(x.home, RUNS_DIR)).filter(n => n.includes('-standing-')); assert.equal(runs.length, 5, 'one content-free run record per origin batch');
     } finally { await x.down(); await publisher.close(); }
   },
+  // Final review of #65, finding A: the PRODUCTION binding keeps the request spacing on the monotonic clock across origins. The wall clock is moved
+  // forward 60 s just after the first origin's feed request; the next origin's first request must still come at least 2 s later (monotonic time at
+  // the publisher), not at once.
+  async 'RN-S4'() {
+    const publisher = await startFictionalPublisher(feedPaths(2));
+    const x = await standingSessionFor(await standingSources(2));
+    const realNow = Date.now; let moved = false;
+    const watch = setInterval(() => { if (!moved && wire.requests.some(q => q.path === '/feed.xml')) { moved = true; const shift = 60_000; Date.now = () => realNow.call(Date) + shift; } }, 2);
+    try {
+      const r = JSON.parse((await call(x.s, '/api/refresh', { method: 'POST', body: {} })).text); await x.s.idle();
+      assert.equal(moved, true, 'the wall clock was moved');
+      assert.equal(r.status, 'ok', JSON.stringify(r.outcomes)); assert.equal(wire.requests.length, 4);
+      const gaps = wire.requests.slice(1).map((q, i) => Math.round(q.mono - wire.requests[i].mono));
+      console.log(`TIMING ${JSON.stringify({ case: 'RN-S4 wall clock moved forward 60 s between origins (real time, production binding)', gapsMs: gaps, origins: wire.requests.map(q => `${q.servername}${q.path}`) })}`);
+      // Arrival times at the publisher include connection set-up, so a request sent 2 s after the previous one can arrive slightly sooner after it.
+      assert.ok(Math.min(...gaps) >= 1800, `every request about 2 s after the previous one on the monotonic clock (gaps ${gaps.join(', ')} ms)`);
+    } finally { clearInterval(watch); Date.now = realNow; await x.down(); await publisher.close(); }
+  },
   // Withdrawal from the page while one origin's body is stalled on the wire: that request is aborted, nothing of it is kept or shown; the others are read.
   async 'RN-S3'() {
     const hosts = FICTIONAL_HOSTS.slice(0, 3), routes = feedPaths(3); routes[`${hosts[1]}/feed.xml`] = stalled();

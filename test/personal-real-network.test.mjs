@@ -42,6 +42,7 @@ test('RN-9 listeners and connections are released on success, an oversized body,
 
 test('RN-S1 everyday Refresh, end to end in real time: the actual command line (start), the standing entry, the production transport and connector over validated TLS; two fast feeds at one origin, 2 s apart, readable within the target', { timeout: 120_000 }, run('RN-S1'));
 test('RN-S2 everyday Refresh, end to end in real time: five independent origins, one batch each, readable origin by origin, ten requests', { timeout: 120_000 }, run('RN-S2'));
+test('RN-S4 (final review of #65, A) the production binding keeps the 2 s spacing on the monotonic clock across origins: moving the wall clock forward between origins does not shorten it', { timeout: 120_000 }, run('RN-S4'));
 test('RN-S3 everyday Refresh, end to end in real time: withdrawal from the page while a body is stalled on the wire aborts it; nothing of it is kept or shown; the other origins are read', { timeout: 120_000 }, run('RN-S3'));
 
 test('RN-2 the approved connector is a narrow capability: exact addresses only, its own sockets only, public hosts by name over https on 443, refused once revoked', async () => {

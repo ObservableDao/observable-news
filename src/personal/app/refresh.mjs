@@ -7,7 +7,7 @@ import { NO_ITEM_POLICY, decideItem } from '../../ingest/item-policy.mjs';
 import { loadSignals } from '../../ingest/revisions.mjs';
 import { NO_HOLDS } from '../../sources/holds.mjs';
 import { admit, sweep, guardPersist } from '../retention.mjs';
-import { viewItem, featureStatus } from '../permissions.mjs';
+import { viewItem, featureStatus, FEATURES } from '../permissions.mjs';
 import { derivedRegister, derivedSource, opts } from './register.mjs';
 import { needsItemPolicy } from '../item-restrictions.mjs';
 import { decideStored, decideTransient, hasProvenance, narrowStored } from '../item-level.mjs';
@@ -139,7 +139,26 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
     const scratch = emptyState(ctx.stamp());   // never persisted: the store is the only retained record
     const fetchSource = src => transport.get(src.feeds[0].url);
     const refusedBeforeParsing = new Map();
-    const admitResponse = contentGate ? async src => { const g = await contentGate(src.id); if (g === true) return true; refusedBeforeParsing.set(src.id, (g && g.code) || 'not-authorised'); return false; } : undefined;
+    // Gate 2 (standing collection only): immediately before a response is parsed, the approval and holds (contentGate), AND the source's effective
+    // processing permissions as they stand NOW. The collector parses with the register, item policy and permissions read when the batch started; if
+    // anything that decides how this source's material is processed has changed since (read-display, local retention or any other right withdrawn or
+    // expired by date, the item policy, the subscription), the response is not parsed under the superseded decision (final review of #65, B). An
+    // identifier change, a running interval or the deadline are not processing permissions and do not stop it.
+    const clockNow = () => (typeof clock === 'function' ? Number(clock()) || now : now);
+    const profileOf = (cfgX, userX, day, id) => {
+      const s = cfgX.sources.find(x => x.id === id); if (!s) return null;
+      const Ox = opts(cfgX, day);
+      return JSON.stringify({ source: derivedSource(s, Ox), features: Object.keys(FEATURES).map(f => [f, featureStatus(s, f, Ox).available]), permissions: s.permissions, itemPolicy: cfgX.itemPolicy || null, subscribed: userX.subscriptions[id] === true });
+    };
+    const startProfiles = contentGate ? new Map([...canFetch].map(id => [id, profileOf(cfg, user, asOf, id)])) : null;
+    const processingNow = id => { try { return profileOf(loadConfig(ctx), loadUser(ctx), isoDate(clockNow()), id) === startProfiles.get(id) ? true : 'permissions-changed-before-processing'; } catch { return 'configuration-unusable'; } };
+    const admitResponse = contentGate ? async src => {
+      const g = await contentGate(src.id);
+      if (g !== true) { refusedBeforeParsing.set(src.id, (g && g.code) || 'not-authorised'); return false; }
+      const p = processingNow(src.id);
+      if (p !== true) { refusedBeforeParsing.set(src.id, p); return false; }
+      return true;
+    } : undefined;
     const r = await collect({ register, state: scratch, fetchSource, now, itemPolicy: cfg.itemPolicy || NO_ITEM_POLICY, signals: NO_SIGNALS, holds: NO_HOLDS, stamp: ctx.stamp(), admitResponse });
     // Phase 2: commit, under the state lock, only if the decisions are still the ones the content was produced under. Otherwise nothing is
     // written and the person's later change (a withdrawal, a deletion, a subscription change) stands.
@@ -151,7 +170,7 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
       // Collection can take time, and permission or retention dates end at midnight: the commit is decided as of the time it happens, not of the run's start.
       // If the date has moved on and anything that decides what may be kept differs, nothing is written; otherwise it is committed under the later date.
       const commitAt = Math.max(now, typeof clock === 'function' ? Number(clock()) || now : now), asOf2 = isoDate(commitAt);
-      if (decisionDigest(cfg2, user2, asOf) !== D0 || decisionDigest(cfg2, user2, asOf2) !== D0) return { superseded: true, at: result.at, sources: {}, transient: [] };
+      if (decisionDigest(cfg2, user2, asOf) !== D0 || decisionDigest(cfg2, user2, asOf2) !== D0) return { superseded: true, at: result.at, sources: {}, transient: [], notParsed: [...refusedBeforeParsing.keys()], quarantine: r.state.quarantine };
       const O = opts(cfg2, asOf2), S = byId(cfg2);
       const store = loadStore(ctx), health = loadHealth(ctx);
       result.swept = sweep(store, S, O); result.swept.itemLevel = sweepItemLevel(store, cfg2, O, commitAt);

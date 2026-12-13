@@ -209,7 +209,7 @@ export function standingContentPermit(ctx, approvals, clock = () => Date.now()) 
 
 function writeStandingRunRecord(ctx, { at, plan, authority, userAgent, result, stats, failure = null }) {
   const record = { kind: 'standing', at, refreshId: authority.refreshId, batchId: authority.batchId, origin: authority.origin, planHash: planHash(plan), approvals: authority.approvals,
-    applicationVersion: programVersion(), userAgent, requests: stats.requests, ...(stats.wire ? { wire: stats.wire } : {}),
+    applicationVersion: programVersion(), userAgent, requests: stats.requests, ...(stats.wire ? { wire: stats.wire } : {}), ...(stats.persistenceFailure ? { persistenceFailure: stats.persistenceFailure } : {}),
     sources: Object.fromEntries(Object.entries(result.sources || {}).map(([id, r]) => [id, { status: r.status, ...(r.reason ? { reason: r.reason } : {}), ...(r.fetched !== undefined ? { fetched: r.fetched, stored: r.stored, transient: r.transient } : {}) }])),
     superseded: !!result.superseded, committed: !!result.committed, ...(failure ? { failure } : {}), ...(result.bookkeepingError ? { bookkeepingError: result.bookkeepingError } : {}), ...(excludedOf(result) ? { excluded: excludedOf(result) } : {}) };
   atomicWrite(ctx, `${RUNS_DIR}/${at.replace(/[:.]/g, '-')}-standing-${authority.batchId}.json`, record);   // never the trial file name
@@ -245,14 +245,14 @@ async function executeStandingBatch(ctx, { plan, authority, requirement, clock, 
   if (failure) {
     const sources = Object.fromEntries(plan.sources.map(p => [p.sourceId, { status: 'error', reason: `batch-refused:${failure}` }]));
     let record = null; try { record = writeStandingRunRecord(ctx, { at, plan, authority, userAgent, result: { sources }, stats, failure }); } catch { /* the failure is still returned */ }
-    return { failed: true, failure, record, requests: stats.requests || 0, wire: stats.wire, sources };
+    return { failed: true, failure, record, requests: stats.requests || 0, wire: stats.wire, sources, ...(stats.persistenceFailure ? { persistenceFailure: stats.persistenceFailure } : {}) };
   }
   if (result.bookkeepingError) bookkeepingError = bookkeepingError || result.bookkeepingError;
   let record = null; try { record = writeStandingRunRecord(ctx, { at, plan, authority, userAgent, result: { ...result, bookkeepingError }, stats }); } catch (e) { bookkeepingError = bookkeepingError || e.code || e.message || 'run-record-not-written'; }
   const tagged = (result.transient || []).map(x => ({ ...x, approval: authority.approvals[x.source] ? authority.approvals[x.source].approvalId : null }));   // in memory only
   return { homeId: ctx.homeId, at, record, standing: { refreshId: authority.refreshId, batchId: authority.batchId, origin: authority.origin }, approvals: authority.approvals,
     takeTransient: holdTransient(tagged), sources: result.sources, superseded: !!result.superseded, committed: !!result.committed, retainedCount: Object.values(result.sources || {}).reduce((n, r) => n + (r.stored || 0), 0),
-    requests: stats.requests || 0, wire: stats.wire, ...(bookkeepingError ? { bookkeepingError } : {}) };
+    requests: stats.requests || 0, wire: stats.wire, ...(bookkeepingError ? { bookkeepingError } : {}), ...(stats.persistenceFailure ? { persistenceFailure: stats.persistenceFailure } : {}) };
 }
 
 // What a source's batch status means for the Refresh's honest outcome classes. A publisher hold is reported as held whichever gate found it.
@@ -295,8 +295,8 @@ async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport,
   const outcomes = {}, set = (id, o, reason, extra = {}) => { outcomes[id] = { outcome: o, ...(reason ? { reason } : {}), ...extra }; };
   const controllers = new Map(), sourceSignal = id => { if (!controllers.has(id)) controllers.set(id, new AbortController()); return controllers.get(id).signal; };
   if (typeof registerAbort === 'function') registerAbort(id => { sourceSignal(id); controllers.get(id).abort(); });
-  const summary = () => ({ refreshId, startedAt: new Date(T0).toISOString(), outcomes, requests: used, batches, collectionMs: Math.round(mono() - M0) });
-  let used = 0, batches = 0; const wireMark = { mono: null };
+  const summary = () => ({ refreshId, startedAt: new Date(T0).toISOString(), outcomes, requests: used, batches, collectionMs: Math.round(mono() - M0), ...(persistenceFailure ? { persistenceFailure } : {}) });
+  let used = 0, batches = 0, persistenceFailure = null; const wireMark = { mono: null };
   await evaluateStanding(ctx, { now: T0 });   // a ledger that cannot be read refuses the whole Refresh here, before anything is selected
   let fstate; try { fstate = readFetchState(ctx); } catch (e) { throw new PlanRefused(e.code || 'retrieval-state-unreadable', 'the retrieval state cannot be read; nothing is requested until it is repaired'); }
   const { ledger } = readLedger(ctx), cur = currentScopes(ctx, today);
@@ -352,12 +352,17 @@ async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport,
     try { res = await executeStandingBatch(ctx, { plan, authority, requirement: head.requirement, clock, signal, sourceSignal, makeTransport, refreshStartedAt: T0 }); }
     catch (e) { for (const c of feeds) set(c.id, 'failed', `batch-refused:${e.code || 'error'}`); batches++; continue; }   // refused before any request (plan, policy, identifier)
     batches++; used += res.requests || 0;   // every attempted request counts, whatever became of the batch
-    if (res.failed) { for (const c of feeds) set(c.id, 'failed', `batch-refused:${res.failure}`); continue; }
-    for (const c of feeds) {
-      if (res.superseded) { set(c.id, 'superseded', 'permissions-changed-during-batch'); continue; }
-      const k = classify(res.sources[c.id]); set(c.id, k.outcome, k.reason);
+    if (res.failed) { for (const c of feeds) set(c.id, 'failed', `batch-refused:${res.failure}`); }
+    else {
+      for (const c of feeds) {
+        if (res.superseded) { set(c.id, 'superseded', 'permissions-changed-during-batch'); continue; }
+        const k = classify(res.sources[c.id]); set(c.id, k.outcome, k.reason);
+      }
+      if (typeof onBatch === 'function') { try { await onBatch(res); } catch { /* the session reports its own adoption failures */ } }
     }
-    if (typeof onBatch === 'function') { try { await onBatch(res); } catch { /* the session reports its own adoption failures */ } }
+    // A write to the retrieval state failed during this batch: a reservation or a publisher's restriction may not be on disk. Nothing more is
+    // requested in this Refresh, and the failure is reported (final review of #65, C).
+    if (res.persistenceFailure) { persistenceFailure = res.persistenceFailure; for (const c of batchesPlanned.slice(i + 1).flatMap(x => x.feeds).filter(c => !outcomes[c.id])) set(c.id, 'deferred', persistenceFailure); break; }
   }
   try { await evaluateStanding(ctx, { now: clock() }); } catch { /* reported by the next Refresh */ }
   return summary();
