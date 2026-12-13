@@ -118,7 +118,7 @@ test('FR-U1-3 every Refresh state of the bar, with no invented time and no "up t
     ready: v({ readiness: ready }), notDue: v({ readiness: notDue }), held: v({ readiness: held }), blocked: v({ readiness: blocked }), none: v({ readiness: none }), unknown: v({ readiness: noTime }),
     collecting: v({ refreshing: true, progress: { read: 1, eligible: 2 } }), progressive: v({ refreshing: true, progress: { read: 1, eligible: 2 }, adopted: 20 }), building: v({ building: true }),
     refreshed: v({ readiness: notDue, attempt: F.attemptRecord({ at: at('2026-12-13T01:55:05Z'), counts: { read: 2, notDue: 0, failed: 0, deferred: 0, held: 0, blocked: 0, cancelled: 0 } }) }),
-    partial: v({ readiness: notDue, attempt: attempt({ read: 1, failed: 1 }) }), pressNotDue: v({ readiness: notDue, attempt: attempt({ notDue: 2 }) }),
+    partial: v({ readiness: notDue, attempt: attempt({ read: 1, failed: 1 }) }), withdrawn: v({ readiness: notDue, attempt: attempt({ read: 2, cancelled: 1 }) }), deferred: v({ readiness: ready, attempt: attempt({ read: 1, deferred: 1 }) }), pressNotDue: v({ readiness: notDue, attempt: attempt({ notDue: 2 }) }),
     unsuccessful: v({ readiness: ready, attempt: attempt({ failed: 1 }) }), refused: v({ readiness: ready, attempt: F.attemptRecord({ at: now, refused: 'collection-lock-ambiguous' }) }),
     trial: v({ readiness: { kind: 'trial', state: 'trial' } }), trialUsed: v({ readiness: { kind: 'trial', state: 'trial' }, trialUsed: true }), never: v({ readiness: ready, lastSuccess: null }),
   };
@@ -133,6 +133,9 @@ test('FR-U1-3 every Refresh state of the bar, with no invented time and no "up t
   assert.match(cases.building.text, /^Updating your pages… Last successful refresh/);
   assert.match(cases.refreshed.text, /Last successful refresh: today, 01:55 GMT\. Refreshed 2 of 2 eligible sources\./); assert.equal(cases.refreshed.alert, false);
   assert.match(cases.partial.text, /Last attempt: today, 02:10 GMT\. Refreshed 1 of 2 eligible sources; 1 failed\. Last successful refresh: today, 01:55 GMT\./); assert.equal(cases.partial.alert, true);
+  assert.equal(cases.partial.lineAlert, false, 'a failure in the last attempt does not mark the line that says when the next refresh is'); assert.equal(cases.held.lineAlert, true); assert.equal(cases.unknown.lineAlert, true);
+  assert.match(cases.withdrawn.text, /Refreshed 2 of 3 eligible sources; 1 cancelled\./); assert.equal(cases.withdrawn.alert, false, 'a source cancelled by its withdrawal is not a failure'); assert.match(cases.withdrawn.text, /See Sources/);
+  assert.match(cases.deferred.text, /1 deferred to the next refresh/); assert.equal(cases.deferred.alert, false);
   assert.match(cases.pressNotDue.text, /^No sources are due yet\. Next eligible refresh: today, 02:55 GMT\. Last attempt: today, 02:10 GMT\. No sources were due, so nothing was requested\. Last successful refresh/); assert.equal(cases.pressNotDue.alert, false);
   assert.match(cases.unsuccessful.text, /Last attempt: today, 02:10 GMT\. Refresh unsuccessful; 1 failed\./); assert.equal(cases.unsuccessful.alert, true);
   assert.match(cases.refused.text, /Refresh did not run: an earlier collection lock could not be proved abandoned/); assert.equal(cases.refused.alert, true);

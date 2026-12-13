@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 export const WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440];
 // The run's artifact is the full set. A chosen few are also printed into the job log (base64, in numbered pieces) when the PR asks for screenshots in
 // the log (the existing 'log-screenshots' label sets LOG_SHOTS), so they can be read without downloading the artifact.
-export function logShot(file, name) { const b = readFileSync(file).toString('base64'); const n = Math.ceil(b.length / 3000); for (let i = 0; i < n; i++) console.log(`FRAMESHOT ${name}.jpg ${i + 1}/${n} ${b.slice(i * 3000, (i + 1) * 3000)}`); }
+export function logShot(file, name) { const b = readFileSync(file).toString('base64'); const n = Math.ceil(b.length / 1500); for (let i = 0; i < n; i++) console.log(`FRAMESHOT ${name}.jpg ${i + 1}/${n} ${b.slice(i * 1500, (i + 1) * 1500)}`); }
 const LOGGED = name => /-home-(360|390|768|1024|1280|1440)-(light|dark)$|-home-320-light$|-live-(390|1280)-light$|-home-zoom200-light$|-keyboard-refresh-/.test(name);
 const HEIGHT = w => (w <= 420 ? 844 : w <= 800 ? 1024 : 900);
 const slug = p => (p === '/' ? 'home' : p.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, ''));

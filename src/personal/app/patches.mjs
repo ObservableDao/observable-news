@@ -20,7 +20,8 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .pbar-line{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
 .pbar-sub{margin:0;color:var(--ink2)}
 .pbar-sub a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-.pbar-status[data-bad] .pbar-line{color:var(--vert)}
+.pbar-status[data-line-bad] .pbar-line{color:var(--vert)}
+.pbar-status[data-bad] .pbar-sub{color:var(--ink)}
 .pbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;padding:0 20px;border:0;border-radius:0;background:var(--ink);color:var(--bg);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 .pbtn:hover{text-decoration:underline;text-underline-offset:3px}
 .pbtn:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
@@ -105,7 +106,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
         if (was === f.line + '|' + text + (f.link ? (text ? ' ' : '') + f.link.text : '')) return;   // unchanged: not announced again
         if (line) line.textContent = f.line;
         if (sub) { sub.textContent = text; if (f.link) { if (text) sub.appendChild(document.createTextNode(' ')); var a = document.createElement('a'); a.className = 'hl'; a.href = f.link.href; a.textContent = f.link.text; sub.appendChild(a); } }
-        n.setAttribute('data-state', f.state || ''); if (f.alert) n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad');
+        n.setAttribute('data-state', f.state || ''); if (f.alert) n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad'); if (f.lineAlert) n.setAttribute('data-line-bad', ''); else n.removeAttribute('data-line-bad');
       });
       if (!refreshing) busyButtons(!!f.busy);
     }

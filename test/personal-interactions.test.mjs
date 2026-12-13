@@ -58,7 +58,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
 
     await scenario('page chrome: Personal identity, fictional notice, no Public demonstration or contact/removal links, controls without menu navigation', async () => {
       await go(page, '/'); const t = await text(page);
-      assert.match(await page.title(), /Observable Personal/); assert.match(t, /Personal/); assert.ok(await page.locator('.mast .plabel, .mast-c .plabel').first().isVisible(), 'the Personal label beside the wordmark (U1)');
+      assert.match(await page.title(), /Observable Personal/); const label = page.locator('.mast .plabel, .mast-c .plabel').first(); assert.ok(await label.isVisible(), 'the Personal label beside the wordmark (U1)'); assert.equal((await label.textContent()).trim(), 'Personal');
       assert.match(t, /Fictional preview/); assert.doesNotMatch(t, /Demonstration|Removal requests/);
       assert.ok(await page.locator('.pbar [data-personal-refresh]').isVisible(), 'Refresh is visible without opening the menu'); assert.equal(await page.locator('#menu a[href="/subscriptions/"]').count(), 1, 'Subscriptions is in the menu');
       assert.equal(await page.locator('#menu [data-personal-refresh]').count(), 0, 'no Refresh inside the menu (U1)');

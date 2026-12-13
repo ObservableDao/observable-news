@@ -157,7 +157,9 @@ const blockWord = code => BLOCK_WORDS[code] || (/^approval-/.test(code) ? `its a
 // ---- the view the frame shows, and its HTML ----
 // `link` points to where the detail is (Sources, or Reading now while stories arrive). `alert` marks a state that needs attention.
 export function frameView({ now, refreshing = false, building = false, progress = null, adopted = 0, readiness = null, attempt = null, lastSuccess = null, trialUsed = false }) {
-  const sub = [], v = { line: '', sub, link: null, busy: false, alert: false, state: 'idle' };
+  // `alert`: something needs attention (the bar is flagged); `lineAlert`: the state itself is the problem (its line is marked). A failure in the last
+  // attempt flags the bar without marking a line that only says when the next refresh is possible.
+  const sub = [], v = { line: '', sub, link: null, busy: false, alert: false, lineAlert: false, state: 'idle' };
   const success = lastSuccess ? `Last successful refresh: ${relativeWhen(Date.parse(lastSuccess), now)}.` : 'Not refreshed successfully yet.';
   if (refreshing) {
     v.busy = true; v.state = 'refreshing'; v.line = 'Refreshing your sources…';
@@ -173,9 +175,9 @@ export function frameView({ now, refreshing = false, building = false, progress 
   else if (r.state === 'unavailable') {
     v.state = 'unavailable'; v.line = 'No source can be refreshed now.'; v.link = { href: '/sources/', text: 'See Sources' };
     const parts = []; if (r.held) parts.push(`${r.held} suspended or held for review`); if (r.blocked) parts.push(`${r.blocked} not refreshable: ${r.reasons.map(blockWord).join('; ')}`);
-    sub.push(`${parts.join(', ')}.`); v.alert = r.held > 0;
+    sub.push(`${parts.join(', ')}.`); v.alert = v.lineAlert = r.held > 0;
   } else if (r.state === 'none') { v.state = 'none'; v.line = 'No source is set up for refreshing.'; v.link = { href: '/subscriptions/', text: 'See Subscriptions' }; }
-  else { v.state = 'unknown'; v.line = 'Refresh status is not available.'; sub.push(`${(reasonWords(r.unknown)).replace(/^./, c => c.toUpperCase())}.`); v.alert = true; }
+  else { v.state = 'unknown'; v.line = 'Refresh status is not available.'; sub.push(`${(reasonWords(r.unknown)).replace(/^./, c => c.toUpperCase())}.`); v.alert = v.lineAlert = true; }
   if (['ready', 'not-due'].includes(r.state) && (r.held || r.blocked)) {   // the rest are said apart: waiting for an interval is not the same as being held
     const parts = []; if (r.held) parts.push(`${r.held} suspended or held for review`); if (r.blocked) parts.push(`${r.blocked} not refreshable now`);
     sub.push(`${parts.join(', ').replace(/^./, c => c.toUpperCase())}.`); v.link = { href: '/sources/', text: 'See Sources' }; v.alert = r.held > 0;
@@ -185,8 +187,9 @@ export function frameView({ now, refreshing = false, building = false, progress 
     const sameAsSuccess = lastSuccess && ['refreshed', 'partial'].includes(a.outcome) && Math.abs(at - Date.parse(lastSuccess)) < 10 * 60_000;
     if (sameAsSuccess) sub.push(`Last successful refresh: ${relativeWhen(Date.parse(lastSuccess), now)}. ${words}.`);
     else { sub.push(`Last attempt: ${relativeWhen(at, now)}. ${words}.`); sub.push(success); }
-    const latestFailed = ['unsuccessful', 'refused', 'partial'].includes(a.outcome) || a.counts.failed > 0;
-    if (latestFailed) { v.alert = true; if (!v.link) v.link = { href: '/sources/', text: 'See Sources' }; }
+    // A failure needs attention; a source deferred to the next refresh or cancelled by a withdrawal does not, though the detail is in Sources.
+    if (a.counts.failed > 0 || ['unsuccessful', 'refused'].includes(a.outcome)) v.alert = true;
+    if ((v.alert || a.outcome === 'partial') && !v.link) v.link = { href: '/sources/', text: 'See Sources' };
   } else if (r.state !== 'trial') sub.push(success);
   return v;
 }
@@ -197,7 +200,7 @@ export function fillFrame(html, v, now) {
   return html
     .replace(/<span\b[^>]*\bdata-obs="today"[^>]*>[^<]*<\/span>/g, () => `<span data-obs="today">${esc(todayLong(now))}</span>`)
     .replace(/<span\b[^>]*\bdata-obs="today-short"[^>]*>[^<]*<\/span>/g, () => `<span class="mhead-date" data-obs="today-short">${esc(todayShort(now))}</span>`)
-    .replace(/<div\b[^>]*\bdata-obs="status"[^>]*>/g, () => `<div class="pbar-status" data-obs="status" data-personal-status data-state="${esc(v.state)}"${v.alert ? ' data-bad' : ''}>`)
+    .replace(/<div\b[^>]*\bdata-obs="status"[^>]*>/g, () => `<div class="pbar-status" data-obs="status" data-personal-status role="status" data-state="${esc(v.state)}"${v.alert ? ' data-bad' : ''}${v.lineAlert ? ' data-line-bad' : ''}>`)
     .replace(/<p\b[^>]*\bdata-obs="line"[^>]*>[^<]*<\/p>/g, () => `<p class="pbar-line" data-obs="line">${esc(v.line)}</p>`)
     .replace(/<p\b[^>]*\bdata-obs="sub"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-sub" data-obs="sub">${subHtml(v)}</p>`)
     .replace(/<button\b[^>]*\bdata-obs="refresh"[^>]*>/g, () => `<button type="button" class="pbtn" data-personal-refresh data-obs="refresh"${v.busy ? ' aria-disabled="true"' : ''}>`)
