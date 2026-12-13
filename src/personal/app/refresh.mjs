@@ -103,6 +103,14 @@ export function reconcileStore(ctx, now = Date.now()) {
 }
 
 
+// A source's minimum retrieval interval, from its last attempt (health.json): the time it may be requested again, or null when it may be now. Used by
+// refresh() below and, read-only, by the interface's readiness (U1), so the two cannot disagree.
+export function intervalWait(s, health, now) {
+  const last = health && health.sources && health.sources[s.id] && health.sources[s.id].lastAttemptMs;
+  const gap = ((s.scope && s.scope.minRefreshMinutes) || 0) * 60_000;
+  return last && now - last < gap ? new Date(last + gap).toISOString() : null;
+}
+
 // `force` asks for an update now; it can never override a source's minimum retrieval interval (a mandatory publisher condition).
 // Standing collection (PR 2) adds two gates and keeps the trial path exactly as it was when they are absent:
 //   - `contentGate(sourceId)`: asked by the shared collector IMMEDIATELY before it parses a source's response (gate 2; review of PR #65, finding C: it
@@ -128,9 +136,8 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
     for (const s of subscribed) {
       const st = featureStatus(s, 'auto-refresh', O);
       if (!st.available) { result.sources[s.id] = { status: 'unavailable', reason: st.missing.map(m => `${m.purpose}: ${m.reason}`).join('; ') }; continue; }
-      const last = health0.sources[s.id] && health0.sources[s.id].lastAttemptMs;
-      const gap = ((s.scope && s.scope.minRefreshMinutes) || 0) * 60_000;
-      if (last && now - last < gap) { result.sources[s.id] = { status: 'skipped', reason: 'minimum retrieval interval not yet reached', nextAllowedAt: new Date(last + gap).toISOString() }; continue; }
+      const wait = intervalWait(s, health0, now);
+      if (wait) { result.sources[s.id] = { status: 'skipped', reason: 'minimum retrieval interval not yet reached', nextAllowedAt: wait }; continue; }
       canFetch.add(s.id);
     }
     const register = derivedRegister(cfg, asOf, canFetch);

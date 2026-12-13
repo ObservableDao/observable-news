@@ -486,12 +486,16 @@ test('P3-21 the page script keeps saved stories out of browser storage and sends
 
 test('P3-22 the Personal copy of the site gets the Personal banner, no Public contact or removal links, and the patches are in place before site.js', async () => {
   const seen = {}; const runner = fakeRunner(); const orig = runner.bind(null);
-  const wrapped = async (step, cwd) => { if (step === 'astro') { const rd = f => readFileSync(join(cwd, f), 'utf8'); seen.banner = rd('src/components/DemoBanner.astro'); seen.footer = rd('src/components/Footer.astro'); seen.base = rd('src/layouts/Base.astro'); seen.js = rd('public/js/personal.js'); seen.css = rd('public/css/personal.css'); seen.menu = rd('src/components/Menu.astro'); } return orig(step, cwd); };
+  const wrapped = async (step, cwd) => { if (step === 'astro') { const rd = f => readFileSync(join(cwd, f), 'utf8'); seen.banner = rd('src/components/PersonalBar.astro'); seen.demo = rd('src/components/DemoBanner.astro'); seen.footer = rd('src/components/Footer.astro'); seen.base = rd('src/layouts/Base.astro'); seen.js = rd('public/js/personal.js'); seen.css = rd('public/css/personal.css'); seen.menu = rd('src/components/Menu.astro'); } return orig(step, cwd); };
   wrapped.calls = runner.calls; Object.defineProperty(wrapped, 'failStep', { get: () => runner.failStep, set: v => { runner.failStep = v; } }); Object.defineProperty(wrapped, 'gate', { get: () => runner.gate, set: v => { runner.gate = v; } });
   const { s } = await boot({ runner: wrapped });
   try {
     await s.refresh(); await settle(s);
-    assert.match(seen.banner, /Observable Personal/); assert.match(seen.banner, /Fictional preview/); assert.match(seen.banner, /data-personal-refresh/); assert.match(seen.banner, /href="\/subscriptions\/"/); assert.doesNotMatch(seen.banner, /Demonstration|\/contact\/|\/removal\//);
+    assert.match(seen.banner, /Observable Personal/); assert.match(seen.banner, /Fictional preview/); assert.match(seen.banner, /data-personal-refresh/); assert.doesNotMatch(seen.banner, /Demonstration|\/contact\/|\/removal\//);
+    // U1: the Personal bar is placed by the layout on every page (not only in the fictional preview), the Public demonstration banner says nothing,
+    // and the pages the bar used to link to are in the menu's Personal group
+    assert.match(seen.base, /<PersonalBar \/>/); assert.doesNotMatch(seen.base, /\{SYNTHETIC && <DemoBanner \/>\}/); assert.doesNotMatch(seen.demo, /<div|Demonstration/);
+    for (const href of ['/live/', '/subscriptions/', '/sources/', '/preferences/', '/history/']) assert.match(seen.menu, new RegExp(`href="${href}"`));
     assert.doesNotMatch(seen.footer, /href="\/contact\/"|href="\/removal\/"/);
     assert.ok(seen.base.indexOf('/js/personal.js') > 0 && seen.base.indexOf('/js/personal.js') < seen.base.indexOf('/js/site.js'), 'the storage shim loads before the site script');
     assert.doesNotMatch(seen.menu, /href="\/bookmarks\/"/); assert.ok(seen.js.length > 500 && seen.css.length > 100);

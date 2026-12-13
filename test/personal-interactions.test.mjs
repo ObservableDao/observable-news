@@ -59,7 +59,8 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await scenario('page chrome: Personal identity, fictional notice, no Public demonstration or contact/removal links, controls without menu navigation', async () => {
       await go(page, '/'); const t = await text(page);
       assert.match(t, /Observable Personal/); assert.match(t, /Fictional preview/); assert.doesNotMatch(t, /Demonstration|Removal requests/);
-      assert.ok(await page.locator('.pbar [data-personal-refresh]').isVisible(), 'Refresh is visible'); assert.ok(await page.locator('.pbar a[href="/subscriptions/"]').isVisible(), 'Subscriptions is visible');
+      assert.ok(await page.locator('.pbar [data-personal-refresh]').isVisible(), 'Refresh is visible without opening the menu'); assert.equal(await page.locator('#menu a[href="/subscriptions/"]').count(), 1, 'Subscriptions is in the menu');
+      assert.equal(await page.locator('#menu [data-personal-refresh]').count(), 0, 'no Refresh inside the menu (U1)');
       assert.equal(await page.locator('footer a[href="/contact/"], footer a[href="/removal/"]').count(), 0);
       assert.match(await page.locator('[data-personal-status]').first().innerText(), /Last successful refresh/);
       const lead = await page.evaluate(() => { const a = document.querySelector('article[aria-labelledby="lead-h"]'); return a ? { kids: a.children.length, cols: getComputedStyle(a).gridTemplateColumns.trim().split(/\s+/).length } : null; });
@@ -70,6 +71,8 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await scenario('refresh: the minimum interval is respected and shown; a later refresh reads the sources again', async () => {
       await go(page, '/'); const n = tr.requests.length; const r = await clickRefresh(page); assert.equal(r.ok, true);
       assert.equal(tr.requests.length, n, 'a manual refresh did not override the retrieval interval');
+      await until(async () => /^No sources are due yet\./.test(await page.locator('.pbar [data-obs="line"]').innerText()), 'the bar says no source is due');
+      assert.match(await page.locator('.pbar [data-obs="sub"]').innerText(), /Next eligible refresh: today, \d\d:\d\d GMT\./); await snapshot(page, 'ia-bar-not-due-desktop');
       const st = await (await page.request.get(s.url + '/api/state')).json(); assert.ok(Object.values(st.sources).some(x => x.refresh && x.refresh.status === 'skipped' && x.refresh.nextAllowedAt));
       clock += 31 * 60_000; await go(page, '/'); await clickRefresh(page); assert.ok(tr.requests.length > n, 'the sources were read again');
       await page.waitForLoadState('load'); assert.match(await page.locator('[data-personal-status]').first().innerText(), /Last successful refresh/);
@@ -132,7 +135,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     const openBriefing = async p => { await go(p, '/briefing/'); await p.waitForFunction(() => /The Daily Briefing/.test(document.body.innerText) && !/Updating/.test(document.title), null, { timeout: 30000 }); };
     const whys = p => p.locator('[data-why]').allInnerTexts();
     await scenario('Your topics (desktop): set more and less, the briefing carries the rule behind each story, general news stays, reset restores it', async () => {
-      await go(page, '/'); const link = page.locator('.pbar a[href="/preferences/"]'); assert.ok(await link.isVisible(), 'Your topics is in the bar');
+      await go(page, '/'); await page.locator('[data-menu-open="panel"]:visible').first().click(); const link = page.locator('#menu a[href="/preferences/"]'); await link.waitFor({ state: 'visible' }); assert.ok(await link.isVisible(), 'Your topics is in the menu');
       await Promise.all([page.waitForURL(u => u.pathname === '/preferences/'), link.click()]); await page.waitForLoadState('load');
       assert.equal((await page.locator('h1').first().innerText()).trim(), 'Your topics'); assert.equal(await page.locator('[data-topic]').count(), 7);
       await openBriefing(page); const base = await whys(page);
@@ -234,12 +237,13 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await scenario('failure and recovery: an unreadable source is reported with its reason, the others keep working, and it recovers', async () => {
       const url = 'https://sample-aero-desk.example/feed.xml', good = tr.feeds.get(url); tr.feeds.set(url, { error: 'timeout' });
       await go(page, '/'); clock += 61 * 60_000; await clickRefresh(page);
-      await until(async () => /need[s]? attention/.test(await page.locator('[data-personal-status]').first().innerText()), 'the failure on the status line');
+      await until(async () => /1 failed/.test(await page.locator('[data-personal-status]').first().innerText()), 'the failure on the status line');
+      assert.equal(await page.locator('.pbar [data-obs="status"][data-bad]').count(), 1, 'flagged'); await snapshot(page, 'ia-bar-failure-desktop');
       await go(page, '/sources/'); const t = await text(page); assert.match(t, /Sample Aero Desk[\s\S]*Could not be read/); assert.match(t, /Working/, 'other sources work');
       await snapshot(page, 'ia-sources-failure-desktop');
       assert.equal((await go(page, '/')).status(), 200, 'the reader works with a failed source');
       tr.feeds.set(url, good); clock += 61 * 60_000; await go(page, '/'); await clickRefresh(page);
-      await until(async () => !/attention/.test(await page.locator('[data-personal-status]').first().innerText()), 'the status line recovering');
+      await until(async () => !/failed/.test(await page.locator('[data-personal-status]').first().innerText()), 'the status line recovering');
       await go(page, '/sources/'); assert.doesNotMatch(await text(page), /Could not be read/);
     });
 

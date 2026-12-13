@@ -16,7 +16,9 @@ import { buildGeneration, retireGenerations, currentGeneration, generationDir, r
 import { categoryFor, kickerHtml, sectionIndex } from './category.mjs';
 import { decisionDigest } from './decision.mjs';
 import { readShellTemplate, readShellAsset, verifyStoredShell, MAIN_MARK } from './shell.mjs';
-import { FIRST_RUN_JS } from './patches.mjs';
+import { FIRST_RUN_JS, PERSONAL_JS } from './patches.mjs';
+import { frameView, fillFrame, attemptWords, readinessFrom, readLastAttempt, readLastSuccess, attemptRecord, countsFromOutcomes, countsFromStatuses, londonWhen, todayLong, BAR_MARKUP } from './frame.mjs';
+import { intervalWait } from './refresh.mjs';
 import { opts, derivedSource } from './register.mjs';
 import { NO_ITEM_POLICY } from '../../ingest/item-policy.mjs';
 import { decideTransient } from '../item-level.mjs';
@@ -52,7 +54,7 @@ export async function startServer(ctx, opts = {}) { return serve(ctx, { ...opts,
 // results it produced itself, for this home. This module does not import the run entry, so the preview and the command line cannot reach it.
 export async function __serveRealSession(ctx, opts = {}) { return serve(ctx, { ...opts, mode: 'real' }); }
 
-async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMode = null, mode, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
+async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness = null, sessionMode = null, mode, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {} } = {}) {
   try { verifyStoredShell(ctx, { remove: true }); } catch { /* a shell that cannot be read is simply not used */ }   // runtime safeguard: a stored shell that holds anything this program holds is removed before any page is served
   const real = mode === 'real';
   if (real) {
@@ -204,8 +206,8 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
       session.lastError = o.ok === 0 ? `No source could be read in this refresh: ${o.summary}.` : null;
       invalidate();
       if (o.ok > 0 || !liveGenerationId()) await scheduleBuild({ force: true });
-      return { status: res.superseded ? 'superseded' : o.kind, transient: n, ...o };
-    } catch (e) { session.lastAttempt = { at: new Date(now()).toISOString(), kind: 'failed', ok: 0, summary: `the approved run did not start or did not finish (${e.code || 'error'})` }; session.lastError = `The approved run did not start or did not finish (${e.code || 'error'}).`; logSafe(`approved run refused: ${e.code || 'error'}`); invalidate(); return { status: 'failed', error: session.lastError }; }
+      return { status: res.superseded ? 'superseded' : o.kind, transient: n, ...o, sources: session.refreshInfo };
+    } catch (e) { session.lastAttempt = { at: new Date(now()).toISOString(), kind: 'failed', ok: 0, summary: `the approved run did not start or did not finish (${e.code || 'error'})` }; session.lastError = `The approved run did not start or did not finish (${e.code || 'error'}).`; logSafe(`approved run refused: ${e.code || 'error'}`); invalidate(); return { status: 'failed', error: session.lastError, code: e.code || 'error' }; }
     finally { await giveBackCollection(lockHeld); session.refreshing = false; }
   }
 
@@ -238,9 +240,9 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
     if (taken.refused) { session.refreshing = false; return { status: taken.refused }; }
     let lockHeld = taken.lock;
     const marks = { readingFirst: null, readingLast: null, retainedCommit: null, retainedReadable: null }; let stored = 0, adopted = 0;
-    session.progress = { read: 0, batches: 0 }; invalidate();
+    session.progress = { read: 0, batches: 0, adopted: 0 }; invalidate();
     try {
-      const sum = await runStanding({ signal: stop.signal, pressedAt: pressedMono, registerAbort: f => { session.abortSource = f; }, onBatch: async b => {
+      const sum = await runStanding({ signal: stop.signal, pressedAt: pressedMono, registerAbort: f => { session.abortSource = f; }, onPlan: p => { if (session.progress && Number.isInteger(p && p.eligible)) { session.progress = { ...session.progress, eligible: p.eligible }; invalidate(); } }, onBatch: async b => {
         ownRuns.add(b);
         let n = 0; try { n = adoptStandingBatch(b); } catch (e) { logSafe(`hand-over refused: ${e.code || 'error'}`); }
         const read = Object.values(b.sources || {}).filter(v => v && v.status === 'ok').length;
@@ -248,7 +250,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
         if (n > 0) { const t = since(); if (marks.readingFirst === null) marks.readingFirst = t; marks.readingLast = t; }
         if ((b.retainedCount || 0) > 0 && marks.retainedCommit === null) marks.retainedCommit = since();
         if (b.bookkeepingError) logSafe(`batch bookkeeping: ${String(b.bookkeepingError).slice(0, 60)}`);
-        session.progress = { read: session.progress.read + read, batches: session.progress.batches + 1 };
+        session.progress = { ...session.progress, read: session.progress.read + read, batches: session.progress.batches + 1, adopted: (session.progress.adopted || 0) + n };
         invalidate();
       } });
       session.abortSource = null;
@@ -280,7 +282,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
     } catch (e) {
       session.lastAttempt = { at: new Date(now()).toISOString(), startedAt: new Date(now()).toISOString(), kind: 'failed', ok: 0, summary: `the refresh did not start or did not finish (${e.code || 'error'})` };
       session.lastError = `The refresh did not start or did not finish (${e.code || 'error'}).`; logSafe(`standing refresh refused: ${e.code || 'error'}`); invalidate();
-      return { status: 'failed', error: session.lastError };
+      return { status: 'failed', error: session.lastError, code: e.code || 'error' };
     } finally { session.abortSource = null; await giveBackCollection(lockHeld); session.progress = null; session.refreshing = false; invalidate(); }
   }
   // An honest account of a run: how many sources were read, suspended, unavailable or failed. Content-free (counts and codes).
@@ -304,7 +306,30 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
     if (!(Date.parse(res.at) >= startedAt)) throw Object.assign(new Error('result-older-than-this-session'), { code: 'result-older-than-this-session' });
     return adoptRun(session, res);
   }
+  // Every press of Refresh, whatever its outcome, leaves a small content-free record of the attempt in health.json (U1, decision D9): when it was,
+  // what came of it (counts per outcome class) and, if it did not run or stopped early, a fixed reason code. Nothing else in health.json changes.
   async function doRefresh() {
+    if (session.refreshing) return { status: 'already-refreshing' };
+    const r = await refreshOnce();
+    if (r && !['already-refreshing', 'closed'].includes(r.status)) { const rec = attemptOf(r); await recordAttempt(rec); return { ...r, attempt: rec, words: attemptWords(rec) }; }
+    return r;
+  }
+  const REFUSED = ['another-collection-running', 'collection-lock-ambiguous', 'collection-lock-refused', 'unsupported-filesystem', 'no-approved-run'];
+  function attemptOf(r) {
+    const at = now();
+    if (REFUSED.includes(r.status)) return attemptRecord({ at, refused: r.status });
+    if (r.status === 'superseded') return attemptRecord({ at, refused: 'superseded' });
+    if (r.outcomes) return attemptRecord({ at, counts: countsFromOutcomes(r.outcomes), reason: r.persistenceFailure ? 'retrieval-state-write-failed' : null });
+    if (r.sources && Object.keys(r.sources).length) return attemptRecord({ at, counts: countsFromStatuses(r.sources) });
+    if (['error', 'failed'].includes(r.status)) return attemptRecord({ at, refused: r.code || 'error' });
+    return attemptRecord({ at, counts: null });
+  }
+  async function recordAttempt(rec) {
+    try { await withLock(ctx, 'state', async () => { const h = loadHealth(ctx); h.lastRefreshAttempt = rec; atomicWrite(ctx, rel.health, h); }); }
+    catch (e) { logSafe(`the attempt record could not be saved: ${e.code || 'error'}`); }   // best effort: the refresh itself is unaffected
+    readyCache = null;
+  }
+  async function refreshOnce() {
     if (real) return doRealRefresh();
     if (session.refreshing) return { status: 'already-refreshing' };
     session.refreshing = true;
@@ -316,7 +341,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
       session.refreshInfo = r.sources; session.lastRefresh = r.at; session.lastError = null; invalidate();
       if (Object.values(r.sources).some(v => v.status === 'ok') || !liveGenerationId()) await scheduleBuild({ force: true });   // nothing was read, nothing to rebuild
       return { status: 'ok', sources: r.sources, transient: r.transient.length };
-    } catch (e) { session.lastError = `The refresh could not finish (${e.code || 'error'}).`; logSafe(`refresh failed: ${e.code || 'error'}`); return { status: 'error', error: session.lastError }; }
+    } catch (e) { session.lastError = `The refresh could not finish (${e.code || 'error'}).`; logSafe(`refresh failed: ${e.code || 'error'}`); return { status: 'error', error: session.lastError, code: e.code || 'error' }; }
     finally { session.refreshing = false; }
   }
 
@@ -365,19 +390,52 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
   }
   // Map of kept stories' publisher links to ids, so a deliberate click on one can record a read (ids only).
   function linkMap(st) { const out = {}; for (const i of loadStore(ctx).items) { const s = st.S[i.source]; if (s && safeTarget({ url: i.url, source: i.source }, st)) out[i.url] = i.id; } return out; }
-  const injectMeta = (html, st) => html.replace(/<head[^>]*>/, m => `${m}<meta name="obs-token" content="${token}"><meta name="obs-saved" content="${esc(JSON.stringify(st && st.ok ? savedMeta(st) : {}))}"><meta name="obs-links" content="${esc(JSON.stringify(st && st.ok ? linkMap(st) : {}))}">`);
+  // ---- the frame (U1): today's date, the freshness line and the Refresh control on every page, written when the page is served ----
+  // Readiness is worked out from the persisted record (retrieval state, approvals, holds; the last attempt for the preview's interval), never by a
+  // request, and is cached until one of its inputs changes, the next eligible time passes, or a minute has gone by.
+  let readyCache = null;
+  function computeReadiness(t) {
+    if (real && sessionMode === 'trial') return { kind: 'trial', state: 'trial' };
+    if (real) {
+      if (typeof readiness !== 'function') return { kind: 'standing', state: 'unknown', unknown: 'not-known' };
+      const r = readiness(t);
+      return r && r.sources ? readinessFrom(r.sources, { kind: 'standing' }) : { kind: 'standing', state: 'unknown', unknown: (r && r.unknown) || 'not-known' };
+    }
+    const cfg = loadConfig(ctx), user = loadUser(ctx), health = loadHealth(ctx), O = opts(cfg, isoDate(t)), per = {};
+    for (const src of cfg.sources.filter(x => user.subscriptions[x.id] === true)) {
+      if (!featureStatus(src, 'auto-refresh', O).available) { per[src.id] = { state: 'blocked', reason: 'permission-not-effective' }; continue; }
+      const wait = intervalWait(src, health, t);
+      per[src.id] = wait ? { state: 'not-due', until: wait } : { state: 'due' };
+    }
+    return readinessFrom(per, { kind: 'preview' });
+  }
+  function readinessNow(t) {
+    let key; try { key = `${sig()}|${statSync(pathIn(ctx, rel.health)).mtimeMs}`; } catch { key = `${sig()}|x`; }
+    if (readyCache && readyCache.key === key && t >= readyCache.at && t - readyCache.at < 60_000 && (readyCache.r.next === null || t < readyCache.r.next)) return readyCache.r;
+    let r; try { r = computeReadiness(t); } catch (e) { r = { state: 'unknown', unknown: e.code || 'not-known', next: null }; }
+    if (r.next === undefined) r.next = null;
+    readyCache = { key, at: t, r }; return r;
+  }
+  function frameNow() {
+    const t = now(); let health = null; try { health = loadHealth(ctx); } catch { /* shown as unknown below */ }
+    const p = session.progress || null;
+    return frameView({ now: t, refreshing: session.refreshing, building: session.building, progress: p && Number.isInteger(p.eligible) ? p : null, adopted: (p && p.adopted) || 0,
+      readiness: readinessNow(t), attempt: readLastAttempt(health), lastSuccess: readLastSuccess(health), trialUsed: real && sessionMode === 'trial' && !!session.lastAttempt });
+  }
+  const injectMeta = (html, st) => fillFrame(injectMetaOnly(html, st), frameNow(), now());
+  const injectMetaOnly = (html, st) => html.replace(/<head[^>]*>/, m => `${m}<meta name="obs-token" content="${token}"><meta name="obs-saved" content="${esc(JSON.stringify(st && st.ok ? savedMeta(st) : {}))}"><meta name="obs-links" content="${esc(JSON.stringify(st && st.ok ? linkMap(st) : {}))}">`);
 
   // Marks the Saved entry (rail, phone tab bar and menu) as the current page on the Saved page.
   const markSaved = html => html.replace(/ aria-current="page"/g, '').replace(/(<a [^>]*href="?\/saved\/"?)/g, '$1 aria-current="page"');
   // Every page this program writes itself (the dynamic pages, the updating page, a missing story, a configuration problem) uses the stored,
   // content-free application shell, whatever the state of the news pages: the layout does not depend on a generation being live.
-  const FIRST_RUN_CSS = ':root{color-scheme:light dark}body{margin:0;font:16px/1.6 system-ui,sans-serif;background:Canvas;color:CanvasText}main{max-width:44rem;margin:0 auto;padding:24px 18px}h1{font-size:1.9rem;line-height:1.2}a{color:LinkText}button,.btnk{font:inherit;padding:8px 14px;min-height:44px}';
+  const FIRST_RUN_CSS = ':root{color-scheme:light dark}body{margin:0;font:16px/1.6 system-ui,sans-serif;background:Canvas;color:CanvasText}main{max-width:44rem;margin:0 auto;padding:24px 18px}h1{font-size:1.9rem;line-height:1.2}a{color:LinkText}button,.btnk{font:inherit;padding:8px 14px;min-height:44px}.pbar{border-bottom:2px solid #E1462B;padding:8px 18px}.pbar-in{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;max-width:44rem;margin:0 auto}.pbar-line,.pbar-sub{margin:0}.pbar-line{font-weight:700}.pbar-sub{font-size:14px}.pbtn{display:inline-flex;align-items:center;gap:8px;font-weight:700}';
   function shell(st, title, bodyHtml, extraHead = '') {
     const page = readShellTemplate(ctx);
     const main = `<main id="main" class="wrap page-pad stack gap22 personal-page"><header class="ph"><div class="hr2"></div><div class="ph-row"><div><span class="kk c-ink3">Observable Personal</span><h1 class="h1p">${esc(title)}</h1></div></div></header><div class="prose">${bodyHtml}</div></main>`;
     if (page && page.includes(MAIN_MARK)) return injectMeta((title === 'Saved stories' ? markSaved : x => x)(page).replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)} · Observable Personal</title>${extraHead}`).replace(MAIN_MARK, () => main), st);
     // before the first site has ever been built there is no layout to reuse: a minimal page with this program's own small stylesheet
-    return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/_personal/first-run.css"><script src="/_personal/first-run.js"></script>${extraHead}</head><body>${main}</body></html>`, st);
+    return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/_personal/first-run.css"><script src="/_personal/first-run.js"></script><script src="/_personal/personal.js"></script>${extraHead}</head><body>${BAR_MARKUP}${main}</body></html>`, st);
   }
   // The page asks the browser to try again by itself in two ways: its script watches the program (see patches.mjs) and a meta refresh covers a browser without scripts.
   // While no site exists the page says so truthfully: rebuilding, or (after a failed build) that the build failed and will be tried again.
@@ -389,7 +447,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
     const cap = capabilities(s, O); const names = { 'read-headlines': 'Reads', 'auto-refresh': 'Refreshes', 'local-retention': 'Keeps', 'show-excerpts': 'Excerpts', categorise: 'Categorises', group: 'Groups', analyse: 'Analyses' };
     return Object.entries(names).map(([k, n]) => `<span class="meta-s ${cap[k].available ? 'c-grn' : 'c-ink3'}">${esc(n)}: ${cap[k].available ? 'yes' : esc(cap[k].missing.map(m => m.reason).join(', '))}</span>`).join(' · ');
   }
-  const when = iso => iso ? esc(new Date(iso).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC') : 'never';
+  const when = iso => iso && Number.isFinite(Date.parse(iso)) ? esc(londonWhen(Date.parse(iso))) : 'never';   // Europe/London, GMT or BST (U1, decision D5)
   const statusLine = health => {
     if (session.refreshing) return session.progress ? `Refreshing: ${session.progress.read} source${session.progress.read === 1 ? '' : 's'} read so far` : 'Refreshing now';
     const ok = health.lastSuccessfulRefresh ? `Last successful refresh ${when(health.lastSuccessfulRefresh)}` : 'Not refreshed successfully yet';
@@ -496,7 +554,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
   async function api(req, res, path, body, st) {
     const { cfg, user, O, S } = st;
     switch (path) {
-      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, mode: session.mode, progress: session.progress, adopted: session.adopted, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale, lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
+      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, frame: frameNow(), today: todayLong(now()), mode: session.mode, progress: session.progress, adopted: session.adopted, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale, lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
       case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
       case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
       case '/api/preferences': return withLock(ctx, 'state', async () => {   // P4: a topic level, or a reset; nothing else is accepted
@@ -588,6 +646,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, sessionMo
       if (path.startsWith('/api/')) { if (!['/api/state', '/api/bookmarks'].includes(path)) return deny(res, 404, 'not-found'); return await api(req, res, path, {}, st); }
       if (path === '/_personal/first-run.css') return send(res, 200, FIRST_RUN_CSS, 'text/css; charset=utf-8');
       if (path === '/_personal/first-run.js') return send(res, 200, FIRST_RUN_JS, 'text/javascript; charset=utf-8');
+      if (path === '/_personal/personal.js') return send(res, 200, PERSONAL_JS, 'text/javascript; charset=utf-8');   // the first-run page's Refresh control (no generated layout exists yet)
       if (path === '/bookmarks/') { res.writeHead(302, { ...SECURITY, Location: '/saved/' }); return res.end(); }
       if (path.startsWith('/go/')) {
         let id; try { id = decodeURIComponent(path.slice(4)); } catch { return deny(res, 400, 'bad-path'); }

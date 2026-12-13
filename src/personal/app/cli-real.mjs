@@ -18,7 +18,8 @@
 //                                                (content-free; writes nothing)
 //   stop                                       ask the running session to close (it stops any run in flight)
 //
-// Standing per-source approvals (PR 1: recorded offline only; Refresh does not use them yet). See docs/product/PERSONAL-STANDING-APPROVALS.md.
+// Standing per-source approvals (PR 1 records them; since PR 2 an everyday session's manual Refresh collects through them). See docs/product/PERSONAL-STANDING-APPROVALS.md
+// and docs/product/PERSONAL-STANDING-REFRESH.md.
 //   eligibility [--source ID]                  READ-ONLY: for each configured source, whether a successful single-use trial of its exact feed address is
 //                                                verified by the trial's own files, and whether eligibility is recorded. Writes nothing.
 //   eligibility --record --source ID           record that verified trial evidence in state/trial-eligibility.json (content-free; never changes the trial files)
@@ -204,7 +205,7 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
         if (typed !== id) { out('Cancelled. Nothing was recorded.'); return { recorded: false }; }
         try {
           const r = await confirmGrant(ctx, prepared, typed, { now: now() });
-          out(`Recorded: standing approval ${r.id} for ${id}, scope code ${scopeCode(r.digest)}.\nNothing has been requested. Refresh does not use standing approvals yet.`);
+          out(`Recorded: standing approval ${r.id} for ${id}, scope code ${scopeCode(r.digest)}.\nFuture manual refreshes may collect this source while its standing approval is active and its retrieval conditions are satisfied. Nothing has been requested.`);
           return { recorded: true, ...r };
         } catch (e) {
           if (e.code === 'scope-changed-while-open') { out('The reviewed record changed while this was open. Nothing was recorded. This is the scope now:'); prepared = e.prepared; continue; }

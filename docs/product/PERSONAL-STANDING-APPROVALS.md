@@ -39,6 +39,8 @@ npm run personal:real -- approvals
 
 A test checks that every value in the scope appears in the text (SA-1c, SA-1d). The display also prints a scope code (the first 8 characters of its digest). It then asks Dream to type the source id. Anything else cancels and records nothing. Under the `standing` lock, the ledger must still be at the revision that was read, every precondition is checked again, and the scope is computed afresh. If its digest differs from the one shown, nothing is recorded, the new scope is shown and the question is asked again. A grant therefore records exactly what was displayed and confirmed (SA-3).
 
+**After recording** (corrected in U1, 13 December 2026). A successful `grant` or `renew` ends with: "Future manual refreshes may collect this source while its standing approval is active and its retrieval conditions are satisfied. Nothing has been requested." Before PR 2 it said that Refresh did not use standing approvals yet; that stopped being true when PR #65 merged. The wording does not promise a request at the next press: the source must still be due (interval, back-off and origin batch period) and nothing may hold it (FR-U1-9, SA test pin).
+
 **Grant preconditions** (SA-1). All of these must hold:
 * a real home;
 * a usable configuration in which `fetch` and `read-display` are effective;

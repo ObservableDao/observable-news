@@ -34,7 +34,7 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
   // the real npm / Astro / Pagefind steps, timed; the isolated workspace is read just before Astro (it holds no content once a build ends)
   const seen = {}, steps = [];
   const runner = async (step, cwd) => {
-    if (step === 'astro' && !seen.marker) { seen.marker = JSON.parse(readFileSync(join(cwd, 'src/lib/expected-product.json'), 'utf8')); seen.snap = JSON.parse(readFileSync(join(cwd, 'src/data/snapshot.json'), 'utf8')); seen.banner = readFileSync(join(cwd, 'src/components/DemoBanner.astro'), 'utf8'); }
+    if (step === 'astro' && !seen.marker) { seen.marker = JSON.parse(readFileSync(join(cwd, 'src/lib/expected-product.json'), 'utf8')); seen.snap = JSON.parse(readFileSync(join(cwd, 'src/data/snapshot.json'), 'utf8')); seen.banner = readFileSync(join(cwd, 'src/components/PersonalBar.astro'), 'utf8'); }
     const t = Date.now(); try { return await realRunner(step, cwd); } finally { steps.push([step, Date.now() - t]); }
   };
   const s = await startServer(ctx, { transport: tr, now: () => NOW, autoStart: false, runner, log: m => console.error('server:', m) });   // the REAL builder
@@ -109,7 +109,12 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     assert.equal(git(['rev-parse', 'HEAD']), headBefore);
     // pages through the real server
     for (const p of ['/', '/latest/', '/search/', '/uk/', '/live/', '/sources/', '/subscriptions/', '/history/', '/explore/', '/saved/']) { const r = await get(s, p); assert.equal(r.status, 200, p); assert.match(r.headers['content-security-policy'], /default-src 'self'/); }
-    const home = await get(s, '/'); assert.match(home.text, /data-personal-refresh/, 'the Personal menu is in the page'); assert.match(home.text, /Observable Personal/);
+    const home = await get(s, '/'); assert.match(home.text, /data-personal-refresh/, 'the Personal bar is in the page'); assert.match(home.text, /Observable Personal/);
+    // U1, against the ACTUAL Astro output: the server writes today's date (Europe/London) and the frame into the markers the real layout produced
+    assert.match(home.text, /<span data-obs="today">Saturday 5 December 2026<\/span>/, 'today, written when served'); assert.match(home.text, /data-obs="today-short">Sat 5 Dec</);
+    assert.match(home.text, /<p class="pbar-line" data-obs="line">[^<]+<\/p>/); assert.match(home.text, /<p class="pbar-sub" data-obs="sub">[^<]*Last successful refresh: today, 12:00 GMT\./);
+    assert.match(home.text, /<button type="button" class="pbtn" data-personal-refresh data-obs="refresh">/);
+    for (const p of ['/sources/', '/live/', '/no-such-page/']) assert.match((await get(s, p)).text, /<p class="pbar-line" data-obs="line">[^<]+<\/p>/, `the frame on ${p}`);
     m.pages = { home: (await get(s, '/')).bytes, latest: (await get(s, '/latest/')).bytes, live: (await get(s, '/live/')).bytes, briefing: (await get(s, '/briefing/')).bytes, preferences: (await get(s, '/preferences/')).bytes };
     // compressed sizes of the same pages, as a static host would send them (the local server itself does not compress)
     m.compressed = {};
@@ -138,6 +143,10 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
       const r = await new Promise(res => { const c = spawn(process.execPath, [join(REPO_ROOT, 'scripts/personal-browser-checks.mjs'), '--url', s.url, '--workspace', join(ctx.home, 'build/site'), '--shots', join(REPORT, 'shots'), '--log-shots', process.env.LOG_SHOTS || ''], { stdio: ['ignore', 'pipe', 'pipe'] }); let o = '', e = ''; c.stdout.on('data', d => (o += d)); c.stderr.on('data', d => (e += d)); c.on('close', code => res({ status: code, stdout: o, stderr: e })); });
       process.stdout.write(r.stdout + r.stderr);
       assert.equal(r.status, 0, `browser checks passed: ${(r.stdout.replace(/^SHOT .*$/gm, '') + r.stderr).slice(-3000)}`);
+      // U1: the frame at 320 to 1440 px, light and dark, 200% zoom and the keyboard, with layout measurements (personal-frame-shots.mjs)
+      const f = await new Promise(res => { const c = spawn(process.execPath, [join(REPO_ROOT, 'scripts/personal-frame-shots.mjs'), '--url', s.url, '--workspace', join(ctx.home, 'build/site'), '--out', join(REPORT, 'frame'), '--label', `${process.env.FRAME_LABEL || 'after'}-preview`]); let out = '', err = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d); c.on('close', status => res({ status, stdout: out, stderr: err })); });
+      process.stdout.write(f.stdout + f.stderr);
+      assert.equal(f.status, 0, `frame shots passed: ${(f.stdout + f.stderr).slice(-3000)}`);
     }
   } finally { await s.close(); }
 });

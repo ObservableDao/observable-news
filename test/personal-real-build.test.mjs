@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
@@ -155,8 +155,20 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     const trail = []; page.on('console', m => trail.push(`console ${m.type()}: ${m.text().slice(0, 160)}`)); page.on('framenavigated', f => { if (f === page.mainFrame()) trail.push(`navigated ${f.url()}`); });
     page.on('request', q => { if (/\/api\//.test(q.url())) trail.push(`${q.method()} ${new URL(q.url()).pathname} at ${Date.now() - (globalThis.__rb3clicked || Date.now())}`); });
     page.on('requestfinished', q => { if (/\/api\//.test(q.url())) trail.push(`done ${q.method()} ${new URL(q.url()).pathname} at ${Date.now() - (globalThis.__rb3clicked || Date.now())}`); });
+    // U1: the real (non-preview) layout with nothing kept yet, as a reading-only home is: the frame at fixed widths, light and dark, with layout
+    // measurements (personal-frame-shots.mjs). Taken before the Refresh is pressed, so the timings below are measured exactly as before.
+    if (process.env.PERSONAL_BROWSER === '1') {
+      const { frameShots } = await import('../scripts/personal-frame-shots.mjs');
+      const fs1 = await frameShots({ browser, base: s.url, out: join(process.env.PERSONAL_REPORT_DIR || tmpdir(), 'frame'), label: `${process.env.FRAME_LABEL || 'after'}-real-empty`, pages: ['/', '/latest/', '/live/'], widths: [320, 360, 390, 768, 1024, 1280, 1440], log: l => console.log(l) });
+      assert.deepEqual(fs1.fail, [], 'the frame fits, with nothing requested outside this computer');
+      assert.equal(net.log.length, 0, 'opening pages and taking the screenshots made no publisher request');
+    }
     await page.goto(s.url + '/live/', { waitUntil: 'load' });
     assert.ok(!(await page.evaluate(() => document.body.innerText)).includes(READ));
+    // U1: Refresh is on the page itself, without opening the menu, and says it is ready
+    assert.ok(await page.locator('.pbar [data-personal-refresh]').isVisible(), 'Refresh is visible without opening the menu');
+    assert.equal(await page.locator('#menu [data-personal-refresh]').count(), 0, 'and is no longer inside the menu');
+    assert.equal((await page.locator('.pbar [data-obs="line"]').innerText()).trim(), 'Ready to refresh.');
 
     // Press Refresh in the page itself.
     const clicked = Date.now(); globalThis.__rb3clicked = clicked;
@@ -164,9 +176,8 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     const { monitorEventLoopDelay } = await import('node:perf_hooks'); const loop = monitorEventLoopDelay({ resolution: 20 }); loop.enable();
     const answers = []; let polling = true;
     (async () => { while (polling) { const a = Date.now(); try { await state(); answers.push(`${a - clicked}:${Date.now() - a}`); } catch { answers.push(`${a - clicked}:error`); } await new Promise(r => setTimeout(r, 1000)); } })();
-    // As a person would: open the menu (a real home has no preview banner; Refresh is in the menu's "Observable Personal" section) and press it.
-    await page.locator('[data-menu-open="panel"]:visible').first().click();
-    await page.locator('#menu [data-personal-refresh]').click();
+    // As a person would: press Refresh in the Personal bar (U1: on every page, no menu to open).
+    await page.locator('.pbar [data-personal-refresh]').click();
     // Reading now updates in the browser while the Refresh is still collecting.
     let readSeenMs = null, collectingThen = null;
     while (Date.now() - clicked < 30_000) {
@@ -184,6 +195,9 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
       console.log(`RB-3 diagnostics: state ${JSON.stringify({ refreshing: st.refreshing, status: st.status, adopted: st.adopted, lastAttempt: st.lastAttempt, error: st.error })}; requests ${net.log.length}; page has a Refresh control: ${html.includes('data-personal-refresh')}; script handles it: ${/data-personal-refresh\]/.test(html)}; url ${page.url()}; errors ${JSON.stringify(errors)}`);
     }
     assert.ok(readSeenMs !== null, 'the reading-only story appeared in the browser'); assert.equal(collectingThen, true, 'while the Refresh was still collecting (progressive)');
+    // U1: the bar while the Refresh is still collecting (taken after the timing above, so it does not change it)
+    if (process.env.PERSONAL_REPORT_DIR) { const shots = join(process.env.PERSONAL_REPORT_DIR, 'frame'); mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${process.env.FRAME_LABEL || 'after'}-rb3-bar-refreshing-desktop.jpg`), type: 'jpeg', quality: 70 }); }
+    console.log(`FRAME RB-3 bar while collecting: ${JSON.stringify(await page.locator('.pbar [data-obs="status"]').innerText().catch(e => String(e)))} button ${JSON.stringify(await page.locator('.pbar [data-personal-refresh]').getAttribute('aria-disabled').catch(() => null))}`);
 
     // A build starts while the kept origin is still answering: it took its snapshot before the commit, so it cannot stand in for the final build.
     const earlier = s.rebuild();
@@ -192,6 +206,9 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     assert.equal((await post('/api/standing/withdraw', { sourceId: 'dropped' })).ok, true);
     while ((await state()).refreshing) await new Promise(r => setTimeout(r, 200));
     await earlier; await s.idle();
+    // U1: the bar once the Refresh has ended (one source cancelled by its withdrawal, so "partly"), as the page shows it after a reload
+    await page.goto(s.url + '/live/', { waitUntil: 'load' }); console.log(`FRAME RB-3 bar after the Refresh: ${JSON.stringify(await page.locator('.pbar [data-obs="status"]').innerText())}`);
+    if (process.env.PERSONAL_REPORT_DIR) await page.screenshot({ path: join(process.env.PERSONAL_REPORT_DIR, 'frame', `${process.env.FRAME_LABEL || 'after'}-rb3-bar-after-desktop.jpg`), type: 'jpeg', quality: 70 });
     const la = (await state()).lastAttempt;
     console.log(`TIMING ${JSON.stringify({ case: 'RB-3 standing Refresh, actual build (fictional, CI)', requests: la.requests, ...la.timings, browserReadingOnlyVisibleMs: readSeenMs })}`);
     assert.equal(la.timings.buildOutcome, 'ok', JSON.stringify(la)); assert.ok(la.timings.retainedCommitMs < la.timings.retainedReadableMs, 'committed first, readable after the build');

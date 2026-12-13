@@ -1,0 +1,93 @@
+// U1 evidence (CI only; needs the Personal workspace's playwright-core and a Chrome): screenshots of the Personal frame at fixed widths in light and dark,
+// at 320 px and at 200% zoom, with layout measurements taken in the page: where the content starts, where the first headline is, the height of the
+// phone header and of the Personal bar, whether Refresh is on screen without opening the menu, sideways scrolling, and how many Tab presses reach Refresh.
+// Fictional content only. Usage as a script:
+//   node scripts/personal-frame-shots.mjs --url http://127.0.0.1:PORT --workspace DIR --out DIR --label NAME [--pages /,/latest/]
+// or import frameShots() with a browser of your own.
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export const WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440];
+const HEIGHT = w => (w <= 420 ? 844 : w <= 800 ? 1024 : 900);
+const slug = p => (p === '/' ? 'home' : p.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, ''));
+
+// Measured in the page, not scrolled. Content-free: positions, sizes and counts only.
+const MEASURE = () => {
+  const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+  const top = e => (vis(e) ? Math.round(e.getBoundingClientRect().top + scrollY) : null), height = e => (vis(e) ? Math.round(e.getBoundingClientRect().height) : null);
+  const main = document.querySelector('main');
+  const heads = main ? [...main.querySelectorAll('h1, h2, h3, .hA, .hB, .hC, .hD, .hE')].filter(vis) : [];
+  const refresh = [...document.querySelectorAll('[data-personal-refresh]')].filter(vis).map(e => e.getBoundingClientRect());
+  const r = refresh[0] || null;
+  return {
+    contentTop: top(main), firstHeadlineTop: heads.length ? top(heads[0]) : null, firstHeadline: heads.length ? heads[0].tagName.toLowerCase() + (heads[0].className ? `.${String(heads[0].className).split(' ')[0]}` : '') : null,
+    phoneHeader: height(document.querySelector('.mhead')), personalBar: height(document.querySelector('.pbar')), sectionGrid: height(document.querySelector('.msec')),
+    refreshVisible: !!r && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth + 1, refreshSize: r ? [Math.round(r.width), Math.round(r.height)] : null,
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    today: (document.querySelector('[data-obs="today"]') || document.querySelector('[data-obs="today-short"]') || {}).textContent || null,
+    barLine: (document.querySelector('.pbar [data-obs="line"]') || {}).textContent || null,
+  };
+};
+
+export async function frameShots({ browser, base, out, label, pages = ['/', '/latest/', '/live/', '/sources/', '/no-such-page/'], widths = WIDTHS, themes = ['light', 'dark'], log = () => {} }) {
+  mkdirSync(out, { recursive: true });
+  const rows = [], fail = [];
+  const view = async (path, vp, theme, extra = {}) => {
+    const ctx = await browser.newContext({ viewport: vp, colorScheme: theme, reducedMotion: 'reduce', ...extra });
+    await ctx.route(u => !String(u).startsWith(base), r => r.abort());   // nothing leaves this computer
+    try {
+      const page = await ctx.newPage(), external = [];
+      page.on('request', q => { if (!q.url().startsWith(base) && !q.url().startsWith('data:')) external.push(q.url()); });
+      const resp = await page.goto(base + path, { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready);
+      const m = await page.evaluate(MEASURE);
+      return { page, ctx, m: { ...m, status: resp.status(), external: external.length } };
+    } catch (e) { await ctx.close(); throw e; }
+  };
+  for (const path of pages) for (const w of widths) for (const theme of themes) {
+    const { page, ctx, m } = await view(path, { width: w, height: HEIGHT(w) }, theme);
+    const name = `${label}-${slug(path)}-${w}-${theme}`;
+    await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 70, fullPage: false });
+    rows.push({ name, path, width: w, theme, ...m });
+    if (m.overflow > 1) fail.push(`${name}: sideways scrolling ${m.overflow}px`);
+    if (m.external) fail.push(`${name}: ${m.external} request(s) outside this computer`);
+    await ctx.close();
+  }
+  // 200% zoom: a 1280 x 900 window at 200% lays out at 640 x 450 CSS pixels with two device pixels each.
+  for (const path of pages.slice(0, 3)) {
+    const { page, ctx, m } = await view(path, { width: 640, height: 450 }, 'light', { deviceScaleFactor: 2 });
+    const name = `${label}-${slug(path)}-zoom200-light`;
+    await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 70, fullPage: false });
+    rows.push({ name, path, width: '1280@200%', theme: 'light', ...m }); if (m.overflow > 1) fail.push(`${name}: sideways scrolling ${m.overflow}px`);
+    await ctx.close();
+  }
+  // Keyboard: how many Tab presses from the top of the page reach Refresh, and the focus is visible there (a screenshot of it).
+  for (const w of [1280, 390]) {
+    const { page, ctx } = await view('/', { width: w, height: HEIGHT(w) }, 'light');
+    let n = 0, on = false;
+    for (; n < 40 && !on; n++) { await page.keyboard.press('Tab'); on = await page.evaluate(() => !!document.activeElement && document.activeElement.matches('[data-personal-refresh]')); }
+    const focus = on ? await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return `${s.outlineStyle} ${s.outlineWidth}`; }) : null;
+    const name = `${label}-keyboard-refresh-${w}`;
+    await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 70, fullPage: false });
+    rows.push({ name, path: '/', width: w, theme: 'light', tabsToRefresh: on ? n : null, focusOutline: focus });
+    await ctx.close();
+  }
+  writeFileSync(join(out, `${label}-frame-metrics.json`), JSON.stringify({ label, rows, failures: fail }, null, 1));
+  // A compact table in the log: the numbers the review compares before and after.
+  for (const r of rows.filter(x => x.theme === 'light' && x.contentTop !== undefined)) log(`FRAME ${label} ${r.path} ${r.width}: content ${r.contentTop}, first headline ${r.firstHeadlineTop} (${r.firstHeadline}), phone header ${r.phoneHeader}, bar ${r.personalBar}, sections ${r.sectionGrid}, Refresh on screen ${r.refreshVisible}${r.refreshSize ? ` ${r.refreshSize.join('x')}` : ''}, overflow ${r.overflow}`);
+  for (const r of rows.filter(x => x.tabsToRefresh !== undefined)) log(`FRAME ${label} keyboard ${r.width}: Refresh reached after ${r.tabsToRefresh} Tab presses, focus outline ${r.focusOutline}`);
+  return { rows, fail };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const A = process.argv.slice(2), arg = n => (A.includes('--' + n) ? A[A.indexOf('--' + n) + 1] : null);
+  const req = createRequire(join(arg('workspace'), 'package.json')), { chromium } = req('playwright-core');
+  const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
+  const browser = await chromium.launch({ executablePath, channel: executablePath ? undefined : 'chrome', args: ['--no-sandbox'] });
+  try {
+    const r = await frameShots({ browser, base: arg('url'), out: arg('out'), label: arg('label') || 'frame', pages: arg('pages') ? arg('pages').split(',') : undefined, log: s => console.log(s) });
+    console.log(`personal frame shots: ${r.rows.length} views, ${r.fail.length} failure(s)`); for (const f of r.fail) console.log('FAIL ' + f);
+    process.exitCode = r.fail.length ? 1 : 0;
+  } finally { await browser.close(); }
+}

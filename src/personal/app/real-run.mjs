@@ -286,22 +286,10 @@ function notCollectableNow(ctx, c, ledger, cur, today) {
   return null;
 }
 
-// `mono` is the monotonic clock and `pressedAtMono` the moment Refresh was pressed on it: the 40 s cut-off and the 45 s deadline are measured from the
-// press, collection-lock acquisition included (finding E). `clock` (the wall clock) is used only for dates: evidence age, dated permissions and the
-// persisted retrieval record.
-async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport, signal = null, onBatch = null, registerAbort = null, budget = STANDING_BUDGET }) {
-  if (signal !== null && !(signal instanceof AbortSignal)) throw new PlanRefused('bad-signal');
-  const T0 = clock(), M0 = pressedAtMono, deadlineAt = M0 + budget.deadlineMs, cutoffAt = M0 + budget.startCutoffMs, today = isoDate(T0), refreshId = randomBytes(8).toString('hex');
-  const outcomes = {}, set = (id, o, reason, extra = {}) => { outcomes[id] = { outcome: o, ...(reason ? { reason } : {}), ...extra }; };
-  const controllers = new Map(), sourceSignal = id => { if (!controllers.has(id)) controllers.set(id, new AbortController()); return controllers.get(id).signal; };
-  if (typeof registerAbort === 'function') registerAbort(id => { sourceSignal(id); controllers.get(id).abort(); });
-  const summary = () => ({ refreshId, startedAt: new Date(T0).toISOString(), outcomes, requests: used, batches, collectionMs: Math.round(mono() - M0), ...(persistenceFailure ? { persistenceFailure } : {}) });
-  let used = 0, batches = 0, persistenceFailure = null; const wireMark = { mono: null };
-  await evaluateStanding(ctx, { now: T0 });   // a ledger that cannot be read refuses the whole Refresh here, before anything is selected
-  let fstate; try { fstate = readFetchState(ctx); } catch (e) { throw new PlanRefused(e.code || 'retrieval-state-unreadable', 'the retrieval state cannot be read; nothing is requested until it is repaired'); }
-  const { ledger } = readLedger(ctx), cur = currentScopes(ctx, today);
-  if (cur.unusable) throw new PlanRefused('configuration-unusable', cur.unusable);
-  const user = loadUser(ctx);
+// Which subscribed sources a standing Refresh would request now, and why each other one is not requested: the selection a Refresh makes before any
+// batch (moved here unchanged from standingRefresh, U1, so that the interface's readiness and the Refresh cannot disagree). It reads only; `set` records
+// an outcome for each source that is not selected; `eligibleAt` (optional) receives, for a source that is not due, when it becomes due.
+function selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set, eligibleAt = null }) {
   const cands = [];
   for (const s of cur.cfg.sources.filter(x => user.subscriptions[x.id] === true)) {
     const rec = currentRecord(ledger, s.id), scope = cur.scopes.get(s.id);
@@ -314,11 +302,53 @@ async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport,
     const hold = holdsFor(ctx, [s])[s.id];
     if (hold) { set(s.id, 'held', hold.code || 'held'); continue; }
     const L = scope.limits, fs = fstate.sources[s.id] || {}, lr = Number(fs.lastRequestAt) || 0, origin = new URL(feed).origin, ob = fstate.origins[origin] || {};
+    // When a source is not due, the time it becomes due is the LATEST of every end that applies (its interval, the origin's back-off, the origin's
+    // batch period), for the interface's "next eligible refresh" (frame.mjs). The Refresh itself records the first reason, as before.
+    const ends = [lr ? lr + L.minIntervalMinutes * 60_000 : 0, ob.blockedUntil || 0, ob.batchAt ? ob.batchAt + L.originBatchMinutes * 60_000 : 0].filter(x => x > T0);
+    if (ends.length && eligibleAt) eligibleAt.set(s.id, Math.max(...ends));
     if (lr && T0 - lr < L.minIntervalMinutes * 60_000) { set(s.id, 'not-due', 'interval-not-reached', { until: new Date(lr + L.minIntervalMinutes * 60_000).toISOString() }); continue; }
     if (ob.blockedUntil && T0 < ob.blockedUntil) { set(s.id, 'not-due', 'retry-after', { until: new Date(ob.blockedUntil).toISOString() }); continue; }
     if (ob.batchAt && T0 - ob.batchAt < L.originBatchMinutes * 60_000) { set(s.id, 'not-due', 'origin-batch-interval-not-reached', { until: new Date(ob.batchAt + L.originBatchMinutes * 60_000).toISOString() }); continue; }
     cands.push({ id: s.id, rec, L, feed, origin, lr, requirement: identificationOf(s) });
   }
+  return cands;
+}
+
+// Read-only readiness for the interface (U1): what a press would do now, from the persisted retrieval record, the ledger, permissions and holds. It
+// sends nothing and writes nothing (unlike a Refresh, it does not record an unrecorded narrowing; approvalStatus reports the narrowed state). Returns
+// per-source { state: 'due' | 'not-due' | 'held' | 'blocked', reason, until } or { unknown: code } when it cannot be worked out.
+export function standingReadiness(ctx, { now = Date.now() } = {}) {
+  const T0 = now, today = isoDate(T0);
+  let fstate; try { fstate = readFetchState(ctx); } catch (e) { return { unknown: e.code || 'retrieval-state-unreadable' }; }
+  let ledger, cur, user;
+  try { ({ ledger } = readLedger(ctx)); } catch (e) { return { unknown: 'ledger-unreadable' }; }
+  try { cur = currentScopes(ctx, today); user = loadUser(ctx); } catch (e) { return { unknown: 'configuration-unusable' }; }
+  if (cur.unusable) return { unknown: 'configuration-unusable' };
+  const out = {}, eligibleAt = new Map();
+  const set = (id, o, reason) => { out[id] = { state: o === 'not-due' ? 'not-due' : o === 'held' ? 'held' : 'blocked', reason }; };
+  const cands = selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set, eligibleAt });
+  for (const c of cands) out[c.id] = { state: 'due' };
+  for (const [id, at] of eligibleAt) if (out[id] && out[id].state === 'not-due') out[id].until = new Date(at).toISOString();
+  return { sources: out };
+}
+
+// `mono` is the monotonic clock and `pressedAtMono` the moment Refresh was pressed on it: the 40 s cut-off and the 45 s deadline are measured from the
+// press, collection-lock acquisition included (finding E). `clock` (the wall clock) is used only for dates: evidence age, dated permissions and the
+// persisted retrieval record.
+async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport, signal = null, onBatch = null, registerAbort = null, onPlan = null, budget = STANDING_BUDGET }) {
+  if (signal !== null && !(signal instanceof AbortSignal)) throw new PlanRefused('bad-signal');
+  const T0 = clock(), M0 = pressedAtMono, deadlineAt = M0 + budget.deadlineMs, cutoffAt = M0 + budget.startCutoffMs, today = isoDate(T0), refreshId = randomBytes(8).toString('hex');
+  const outcomes = {}, set = (id, o, reason, extra = {}) => { outcomes[id] = { outcome: o, ...(reason ? { reason } : {}), ...extra }; };
+  const controllers = new Map(), sourceSignal = id => { if (!controllers.has(id)) controllers.set(id, new AbortController()); return controllers.get(id).signal; };
+  if (typeof registerAbort === 'function') registerAbort(id => { sourceSignal(id); controllers.get(id).abort(); });
+  const summary = () => ({ refreshId, startedAt: new Date(T0).toISOString(), outcomes, requests: used, batches, collectionMs: Math.round(mono() - M0), ...(persistenceFailure ? { persistenceFailure } : {}) });
+  let used = 0, batches = 0, persistenceFailure = null; const wireMark = { mono: null };
+  await evaluateStanding(ctx, { now: T0 });   // a ledger that cannot be read refuses the whole Refresh here, before anything is selected
+  let fstate; try { fstate = readFetchState(ctx); } catch (e) { throw new PlanRefused(e.code || 'retrieval-state-unreadable', 'the retrieval state cannot be read; nothing is requested until it is repaired'); }
+  const { ledger } = readLedger(ctx), cur = currentScopes(ctx, today);
+  if (cur.unusable) throw new PlanRefused('configuration-unusable', cur.unusable);
+  const user = loadUser(ctx);
+  const cands = selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set });
   // One batch per origin: its feeds least recently attempted first, all with the same identification requirement and limit profile, at most 19.
   const groups = new Map();
   for (const c of cands) { if (!groups.has(c.origin)) groups.set(c.origin, []); groups.get(c.origin).push(c); }
@@ -331,6 +361,8 @@ async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport,
     batchesPlanned.push({ origin, feeds: ok, key: Math.min(...ok.map(c => c.lr)) });
   }
   batchesPlanned.sort((a, b) => a.key - b.key || (a.origin < b.origin ? -1 : 1));
+  // For the interface's progress only (U1): how many sources this Refresh will try to read. A count; it changes nothing that follows.
+  if (typeof onPlan === 'function') { try { onPlan({ eligible: batchesPlanned.reduce((n, b) => n + b.feeds.length, 0) }); } catch { /* reporting only */ } }
   for (let i = 0; i < batchesPlanned.length; i++) {
     const b = batchesPlanned[i], rest = () => batchesPlanned.slice(i).flatMap(x => x.feeds).filter(c => !outcomes[c.id]);
     if (signal && signal.aborted) { for (const c of rest()) set(c.id, 'cancelled', 'session-closed'); break; }
@@ -373,19 +405,19 @@ async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport,
 // withdrawal) and `pressedAt` (the moment Refresh was pressed, on the monotonic clock performance.now(), so the deadline includes the time taken to
 // acquire the collection lock; it can only shorten the Refresh: a value in the future or more than a minute old is ignored). No clock, transport,
 // plan, budget or permission can be passed in.
-const STANDING_OPTIONS = ['signal', 'onBatch', 'registerAbort', 'pressedAt'];
+const STANDING_OPTIONS = ['signal', 'onBatch', 'registerAbort', 'pressedAt', 'onPlan'];
 export async function runStandingRefresh(ctx, options = {}) {
   const keys = Object.keys(options);
   if (keys.some(k => !STANDING_OPTIONS.includes(k))) throw new PlanRefused('unknown-option', keys.filter(k => !STANDING_OPTIONS.includes(k)).join(', '));
   const m = performance.now(), p = Number(options.pressedAt);
   const pressedAtMono = Number.isFinite(p) && p <= m && m - p <= 60_000 ? p : m;
-  return standingRefresh(ctx, { clock: () => Date.now(), mono: () => performance.now(), pressedAtMono, makeTransport: createProductionTransport, signal: options.signal || null, onBatch: options.onBatch || null, registerAbort: options.registerAbort || null });
+  return standingRefresh(ctx, { clock: () => Date.now(), mono: () => performance.now(), pressedAtMono, makeTransport: createProductionTransport, signal: options.signal || null, onBatch: options.onBatch || null, registerAbort: options.registerAbort || null, onPlan: options.onPlan || null });
 }
 // For the offline tests only (not reachable from runStandingRefresh, the session, the command line, a file or the environment): the same logic with
 // a simulated clock, a separate simulated monotonic clock, a transport over local fictional servers and, for deadline tests, a smaller budget.
-export const __runStandingForTests = (ctx, { now = () => Date.now(), mono = null, pressedAtMono = null, transportFactory, budget = STANDING_BUDGET, signal = null, onBatch = null, registerAbort = null } = {}) => {
+export const __runStandingForTests = (ctx, { now = () => Date.now(), mono = null, pressedAtMono = null, transportFactory, budget = STANDING_BUDGET, signal = null, onBatch = null, registerAbort = null, onPlan = null } = {}) => {
   const clock = typeof now === 'function' ? now : () => now, m = typeof mono === 'function' ? mono : clock;
-  return standingRefresh(ctx, { clock, mono: m, pressedAtMono: Number.isFinite(pressedAtMono) ? pressedAtMono : m(), makeTransport: transportFactory, budget, signal, onBatch, registerAbort });
+  return standingRefresh(ctx, { clock, mono: m, pressedAtMono: Number.isFinite(pressedAtMono) ? pressedAtMono : m(), makeTransport: transportFactory, budget, signal, onBatch, registerAbort, onPlan });
 };
 // For the offline tests only: the network gate for one source exactly as a batch built now would use it.
 export const __standingGatesForTests = {
