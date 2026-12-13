@@ -309,6 +309,7 @@ test('FR-U1-7 the Personal copy of the layout: the bar on every page, phone tabs
   for (const m of ['data-obs="status"', 'data-obs="line"', 'data-obs="sub"', 'data-obs="refresh"', 'data-obs="label"', 'role="status"', 'aria-label="Observable Personal: refresh and status"']) assert.ok(PERSONAL_BAR.includes(m), m);
   assert.match(PERSONAL_CSS, /\.pbtn\{[^}]*min-height:44px;min-width:44px/); assert.match(PERSONAL_CSS, /@media \(prefers-reduced-motion:reduce\)\{\.pbtn\[aria-disabled="true"\] \.pbtn-i\{animation:none\}\}/);
   assert.match(PERSONAL_CSS, /\.pbtn:focus-visible\{outline:3px solid var\(--focus\)/);
+  assert.match(PERSONAL_CSS, /@media \(max-width:359px\)\{\.mhead \.mhead-date\{display:none\}\}/, 'below 360 px the date gives way to the name and label (they collided at 320 px in CI screenshots)');
   assert.ok(PATCHES.every(p => !/[\r\n]/.test(p[1])), 'no anchor spans a line');
 });
 

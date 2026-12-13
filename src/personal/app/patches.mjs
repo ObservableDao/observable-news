@@ -48,6 +48,7 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .mhead .mhead-brand .plabel{font-size:11px}
 .mhead .mhead-date{justify-self:end;font-size:12.5px;color:var(--ink3);white-space:nowrap}
 }
+@media (max-width:359px){.mhead .mhead-date{display:none}}
 .personal-page .prose a.btnk{color:var(--bg);text-decoration:none}
 .personal-page .prose a.btnl{color:var(--ink);text-decoration:none}
 .personal-page .prose a.btnk:hover,.personal-page .prose a.btnl:hover{text-decoration:underline;text-underline-offset:4px}
