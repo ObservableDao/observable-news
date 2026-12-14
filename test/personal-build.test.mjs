@@ -112,9 +112,11 @@ test('P3-B1 the real Personal build runs isolated, the Public worktree is unchan
     const home = await get(s, '/'); assert.match(home.text, /data-personal-refresh/, 'the Personal bar is in the page'); assert.match(home.text, /Observable Personal/);
     // U1, against the ACTUAL Astro output: the server writes today's date (Europe/London) and the frame into the markers the real layout produced
     assert.match(home.text, /<span data-obs="today">Saturday 5 December 2026<\/span>/, 'today, written when served'); assert.match(home.text, /data-obs="today-short">Sat 5 Dec</);
-    assert.match(home.text, /<p class="pbar-line" data-obs="line">[^<]+<\/p>/); assert.match(home.text, /<p class="pbar-sub" data-obs="sub">[^<]*Last successful refresh: today, 12:00 GMT\./);
+    assert.match(home.text, /<span class="pbar-state" data-obs="line">[^<]+<\/span>/); assert.match(home.text, /<span class="pbar-key" data-obs="key">[^<]+/);
+    assert.match(home.text, /class="pbar-status"[\s\S]*?Last successful refresh: today, 12:00 GMT\.[\s\S]*?data-personal-refresh/, 'the last success is in the bar (its key fact or its Details)');
+    assert.doesNotMatch(home.text, /data-obs="sub"/, 'the earlier flat status line is gone');
     assert.match(home.text, /<button type="button" class="pbtn" data-personal-refresh data-obs="refresh">/);
-    for (const p of ['/sources/', '/live/', '/no-such-page/']) assert.match((await get(s, p)).text, /<p class="pbar-line" data-obs="line">[^<]+<\/p>/, `the frame on ${p}`);
+    for (const p of ['/sources/', '/live/', '/no-such-page/']) assert.match((await get(s, p)).text, /<span class="pbar-state" data-obs="line">[^<]+<\/span>/, `the frame on ${p}`);
     m.pages = { home: (await get(s, '/')).bytes, latest: (await get(s, '/latest/')).bytes, live: (await get(s, '/live/')).bytes, briefing: (await get(s, '/briefing/')).bytes, preferences: (await get(s, '/preferences/')).bytes };
     // compressed sizes of the same pages, as a static host would send them (the local server itself does not compress)
     m.compressed = {};

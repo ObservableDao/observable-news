@@ -45,6 +45,8 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     throw last;
   };
   const text = async page => { for (let i = 0; ; i++) { try { await page.waitForLoadState('load'); return await page.evaluate(() => document.body.innerText); } catch (e) { if (i > 5 || !/Execution context was destroyed/.test(String(e && e.message))) throw e; await sleep(300); } } }; // the page reloads itself when a rebuild finishes; read again after such a reload
+  // The bar as a person reads it (U1 corrections): the state and key fact, any warning, and Details opened as they would open it.
+  const barText = async page => { const sum = page.locator('.pbar [data-obs="more"]:not([hidden]) summary'); if (await sum.count() && !(await page.locator('.pbar [data-obs="more"]').evaluate(d => d.open))) await sum.click(); return page.locator('.pbar [data-personal-status]').innerText(); };
   const clickRefresh = async page => { const [resp] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/refresh')), page.locator('.pbar [data-personal-refresh]').click()]); await s.idle(); await sleep(300); await page.waitForLoadState('load'); return { ok: resp.status() === 200 }; };
   const keeperHeadline = 'Fictional Treasury publishes a quarterly borrowing summary';
   let page;
@@ -63,7 +65,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       assert.ok(await page.locator('.pbar [data-personal-refresh]').isVisible(), 'Refresh is visible without opening the menu'); assert.equal(await page.locator('#menu a[href="/subscriptions/"]').count(), 1, 'Subscriptions is in the menu');
       assert.equal(await page.locator('#menu [data-personal-refresh]').count(), 0, 'no Refresh inside the menu (U1)');
       assert.equal(await page.locator('footer a[href="/contact/"], footer a[href="/removal/"]').count(), 0);
-      assert.match(await page.locator('[data-personal-status]').first().innerText(), /Last successful refresh/);
+      assert.match(await barText(page), /Last successful refresh/);
       const lead = await page.evaluate(() => { const a = document.querySelector('article[aria-labelledby="lead-h"]'); return a ? { kids: a.children.length, cols: getComputedStyle(a).gridTemplateColumns.trim().split(/\s+/).length } : null; });
       if (lead && lead.kids === 1) assert.equal(lead.cols, 1, 'a lead story with no image or side column fills the width');
       await snapshot(page, 'ia-home-desktop');
@@ -73,10 +75,10 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       await go(page, '/'); const n = tr.requests.length; const r = await clickRefresh(page); assert.equal(r.ok, true);
       assert.equal(tr.requests.length, n, 'a manual refresh did not override the retrieval interval');
       await until(async () => /^No sources are due yet\./.test(await page.locator('.pbar [data-obs="line"]').innerText()), 'the bar says no source is due');
-      assert.match(await page.locator('.pbar [data-obs="sub"]').innerText(), /Next eligible refresh: today, \d\d:\d\d GMT\./); await snapshot(page, 'ia-bar-not-due-desktop');
+      assert.match(await page.locator('.pbar [data-obs="key"]').innerText(), /Next eligible refresh: today, \d\d:\d\d GMT\./); await snapshot(page, 'ia-bar-not-due-desktop');
       const st = await (await page.request.get(s.url + '/api/state')).json(); assert.ok(Object.values(st.sources).some(x => x.refresh && x.refresh.status === 'skipped' && x.refresh.nextAllowedAt));
       clock += 31 * 60_000; await go(page, '/'); await clickRefresh(page); assert.ok(tr.requests.length > n, 'the sources were read again');
-      await page.waitForLoadState('load'); assert.match(await page.locator('[data-personal-status]').first().innerText(), /Last successful refresh/);
+      await page.waitForLoadState('load'); assert.match(await barText(page), /Last successful refresh/);
     });
 
     // Save a story on the front page, then reach Saved by clicking the real navigation control (never by typing the address), reload, open the

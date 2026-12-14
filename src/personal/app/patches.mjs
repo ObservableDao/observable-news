@@ -17,15 +17,17 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .personal-page{overflow-wrap:anywhere}
 .pbar{background:var(--band);color:var(--ink);border-bottom:1px solid var(--rule);font-size:14px;line-height:1.4}
 .pbar-in{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding-top:8px;padding-bottom:8px}
-.pbar-status{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:2px}
-.pbar-meta{margin:0;font-size:13px;color:var(--ink3)}
-.pbar-line{margin:0;color:var(--ink2)}
+.pbar-status{flex:1 1 320px;min-width:0}
+.pbar-meta{margin:0 0 2px;font-size:13px;color:var(--ink3)}
+.pbar-line{display:inline;margin:0;color:var(--ink2)}
 .pbar-state{font-size:15px;font-weight:700;color:var(--ink)}
 .pbar-status[data-line-bad] .pbar-state{color:var(--vert)}
-.pbar-warn{margin:2px 0 0;padding-left:10px;border-left:3px solid var(--vert);color:var(--ink);font-weight:600}
-.pbar-warn[hidden],.pbar-more[hidden]{display:none}
+.pbar-warn{margin:4px 0 2px;padding-left:10px;border-left:3px solid var(--vert);color:var(--ink);font-weight:600}
+.pbar-status .pbar-warn[hidden],.pbar-status .pbar-more[hidden]{display:none}
 .pbar-line a,.pbar-warn a,.pbar-more a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .pbar-more{color:var(--ink2)}
+.pbar-more:not([open]){display:inline;margin-left:.5em}
+.pbar-warn:not([hidden])+.pbar-more:not([open]){margin-left:0}
 .pbar-more>summary{display:inline-flex;align-items:center;min-height:24px;cursor:pointer;font-size:13px;font-weight:600;color:var(--ink)}
 .pbar-more>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .pbar-more-in{margin:2px 0 0}
