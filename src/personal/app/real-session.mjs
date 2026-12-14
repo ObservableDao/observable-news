@@ -7,7 +7,7 @@
 //     when the session closes;
 //   - there is no second collection mechanism, no background retrieval and no timer.
 // Nothing in the repository starts it: the command line does not import this file, no approval exists and no identifier is active.
-import { runApprovedRefresh, runStandingRefresh } from './real-run.mjs';
+import { runApprovedRefresh, runStandingRefresh, standingReadiness } from './real-run.mjs';
 import { __serveRealSession } from './server.mjs';
 
 // Two separate modes, chosen when the session starts and fixed until it closes (PR 2, 12 December 2026; decision 6):
@@ -31,7 +31,8 @@ async function start(ctx, { mode, approved = null, port = 0, log = () => {}, ...
   if (!['standing', 'trial'].includes(mode)) throw new SessionRefused('a-real-session-needs-a-mode');
   if (mode === 'standing') {
     if (approved !== null) throw new SessionRefused('a-standing-session-takes-no-single-use-approval');
-    return __serveRealSession(ctx, { port, log, sessionMode: 'standing', runStanding: o => standingEntry(ctx, o), ...test, autoStart: false });
+    // The interface's readiness (U1): read-only, from the persisted record; it never requests anything (real-run.mjs, standingReadiness).
+    return __serveRealSession(ctx, { port, log, sessionMode: 'standing', runStanding: o => standingEntry(ctx, o), readiness: t => standingReadiness(ctx, { now: t }), ...test, autoStart: false });
   }
   if (approved !== null && (typeof approved !== 'object' || !approved.plan || typeof approved.nonce !== 'string')) throw new SessionRefused('bad-approved-run');
   let pending = approved;   // one approval, one run: after it, Refresh needs a new approval

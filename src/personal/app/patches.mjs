@@ -2,6 +2,7 @@
 // script. A patch whose anchor is missing stops the build, so a change to the Public layout cannot silently drop a Personal control.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { BAR_INNER } from './frame.mjs';
 
 export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;min-width:0}
 .personal-page .row{display:flex;flex-wrap:wrap;gap:12px}
@@ -14,14 +15,52 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .personal-page .saved-row>*{min-width:0;max-width:100%}
 .personal-page input[type=url]{box-sizing:border-box;max-width:100%;min-width:0;width:100%}
 .personal-page{overflow-wrap:anywhere}
-.pbar{background:var(--band);color:var(--ink);border-bottom:2px solid var(--ver);font-size:14px;line-height:1.4}
-.pbar-in{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding-top:8px;padding-bottom:8px}
-.pbar-id{font-weight:700;letter-spacing:.02em}
-.pbar-note{flex:1 1 260px;min-width:0}
-.pbar-status{min-width:0}
-.pbar-status[data-bad]{color:var(--red,#b3261e);font-weight:600}
-.pbar-ctl{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-weight:600}
-.pbar-ctl a,.pbar-ctl button{display:inline-flex;align-items:center;min-height:32px;padding:2px 0}
+.pbar{background:var(--bg);color:var(--ink2);border-bottom:1px solid var(--rule);font-size:13px;line-height:1.4}
+.pbar-in{position:relative;display:flex;flex-wrap:nowrap;align-items:center;gap:6px 16px;min-height:44px;padding-top:4px;padding-bottom:4px}
+.pbar-meta{flex:1 1 auto;min-width:0;margin:0;color:var(--ink2)}
+.pbar-status{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 12px;text-align:right}
+.pbar-short{color:var(--ink);font-weight:600}
+.pbar-flag{color:var(--vert);font-weight:700}
+.pbar-flag[data-level="warn"]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--ver);vertical-align:1px}
+.pbar-flag[data-level="info"]{color:var(--ink2);font-weight:600}
+.pbar-flag[hidden],.pbar-panel [hidden]{display:none}
+.pbar-more{flex:none}
+.pbar-more>summary{display:inline-flex;align-items:center;min-height:32px;padding:0 2px;cursor:pointer;list-style:none;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.pbar-more>summary::-webkit-details-marker{display:none}
+.pbar-more>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.pbar-panel{position:absolute;z-index:60;top:100%;right:40px;width:min(440px,calc(100vw - 32px));box-sizing:border-box;max-height:70vh;overflow:auto;margin-top:1px;padding:12px 16px;background:var(--bg);color:var(--ink2);border:1px solid var(--rule);border-top:2px solid var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.12);font-size:14px;text-align:left}
+.pbar-panel p{margin:0 0 6px;white-space:pre-line}
+.pbar-panel p:last-child{margin-bottom:0}
+.pbar-state{color:var(--ink);font-weight:700}
+.pbar-warn{padding-left:10px;border-left:3px solid var(--vert);color:var(--ink);font-weight:600}
+.pbar-panel a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.pbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;min-width:44px;padding:0 14px;border:0;border-radius:0;background:var(--ink);color:var(--bg);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.pbtn:hover{text-decoration:underline;text-underline-offset:3px}
+.pbtn:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.pbtn[aria-disabled="true"]{opacity:.75;cursor:progress;text-decoration:none}
+.pbtn-i{flex:none}
+.pbtn[aria-disabled="true"] .pbtn-i{animation:pspin 1.2s linear infinite}
+@keyframes pspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pbtn[aria-disabled="true"] .pbtn-i{animation:none}}
+.pbar-note{margin:0;padding-bottom:8px;font-size:13px;color:var(--ink2)}
+.plabel{display:inline-block;font-family:'DM Sans Variable','DM Sans',system-ui,sans-serif;font-style:normal;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:1.2;color:var(--ink);border-top:2px solid var(--ver);padding-top:2px;vertical-align:baseline}
+.utility.no-phone{display:none !important}
+.secnone{flex:1 1 auto;min-width:0;padding:10px 0;font-size:14px;color:var(--ink3)}
+.msec.msec-none{display:none !important}
+.roundups-m,#roundups{display:none !important}
+.latest-ro{margin:0 0 8px}
+@media (max-width:640px){
+.pbar-in{gap:4px 10px;min-height:48px}
+.pbar-meta{display:none}
+.pbar-status{flex:1 1 auto;justify-content:flex-start;text-align:left}
+.pbar-panel{left:16px;right:16px;width:auto}
+.pbtn{padding:0 12px;min-height:40px}
+.mhead .mhead-in{grid-template-columns:minmax(0,1fr) auto;height:48px;gap:12px}
+.mhead .mhead-brand{justify-self:start;justify-content:flex-start;gap:8px}
+.mhead .mhead-brand .plabel{font-size:11px}
+.mhead .mhead-date{justify-self:end;font-size:12.5px;color:var(--ink3);white-space:nowrap}
+}
+@media (max-width:359px){.mhead .mhead-date{display:none}}
 .personal-page .prose a.btnk{color:var(--bg);text-decoration:none}
 .personal-page .prose a.btnl{color:var(--ink);text-decoration:none}
 .personal-page .prose a.btnk:hover,.personal-page .prose a.btnl:hover{text-decoration:underline;text-underline-offset:4px}
@@ -65,13 +104,52 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     state = next;
   }
   document.addEventListener('DOMContentLoaded', function () {
-    var statuses = [].slice.call(document.querySelectorAll('[data-personal-status]'));
+    // The page's own status lines (Reading now, Sources) and the Personal bar's status (U1: line, detail, Refresh control) are kept apart: the bar is
+    // drawn from the server's content-free frame (frame.mjs), the page lines from the plain status text.
+    var statuses = [].slice.call(document.querySelectorAll('[data-personal-status]')).filter(function (n) { return !n.closest('.pbar'); });
+    var bars = [].slice.call(document.querySelectorAll('.pbar [data-obs="status"]'));
+    var buttons = function () { return [].slice.call(document.querySelectorAll('[data-personal-refresh]')); };
     function show(t, bad) { statuses.forEach(function (n) { n.textContent = t; if (bad) n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad'); }); }
+    function busyButtons(on) { buttons().forEach(function (b) { if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); var l = b.querySelector('[data-obs="label"]'); if (l) l.textContent = on ? 'Refreshing…' : 'Refresh'; }); }
+    // The bar's parts (U1 corrections): the state and its key fact, warnings in full, the rest in Details. A part is only rewritten when its words
+    // change, so a poll that finds nothing new announces nothing; an open Details stays open.
+    function fill(el, texts, link) {
+      var t = texts.join('\n'), want = t + (link ? (t ? ' ' : '') + link.text : '');
+      if (el.textContent === want) return false;
+      el.textContent = t;
+      if (link) { if (t) el.appendChild(document.createTextNode(' ')); var a = document.createElement('a'); a.className = 'hl'; a.href = link.href; a.textContent = link.text; el.appendChild(a); }
+      return true;
+    }
+    function renderFrame(f) {
+      if (!f) return;
+      bars.forEach(function (n) {
+        var bar = n.closest('.pbar') || document, q = function (k) { return bar.querySelector('[data-obs="' + k + '"]'); };
+        var short = q('short'), flag = q('flag'), line = q('line'), key = q('key'), warn = q('warn'), more = q('moretext'), sub = q('sub'), at = function (w) { return f.link && f.linkIn === w ? f.link : null; };
+        // The live region holds only the short status and its flag: each is rewritten only when its words change, so a poll announces nothing new.
+        if (short && short.textContent !== (f.short || '')) short.textContent = f.short || '';
+        if (flag) { if (flag.textContent !== (f.flag || '')) flag.textContent = f.flag || ''; flag.hidden = !f.flag; if (f.flagLevel) flag.setAttribute('data-level', f.flagLevel); else flag.removeAttribute('data-level'); }
+        // Details: its text is changed in place; the disclosure itself, its open state and the focus inside it are never touched.
+        if (line && line.textContent !== f.line) line.textContent = f.line;
+        if (warn) { fill(warn, f.warn || [], at('warn')); warn.hidden = !(f.warn && f.warn.length); }
+        if (key) { fill(key, f.key ? [f.key] : [], at('key')); key.hidden = !(f.key || at('key')); }
+        if (more) { fill(more, f.more || [], at('more')); more.hidden = !((f.more && f.more.length) || at('more')); }
+        if (sub) fill(sub, f.sub || [], f.link);   // a page made by the first U1 draft
+        n.setAttribute('data-state', f.state || ''); if (f.flagLevel === 'warn') n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad');
+      });
+      if (!refreshing) busyButtons(!!f.busy);
+    }
+    // Escape closes an open Details and returns focus to its control.
+    document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; var d = e.target.closest && e.target.closest('.pbar details[open]'); if (d) { d.open = false; var su = d.querySelector('summary'); if (su) su.focus(); } });
+    // A page update waits while Details is open, as it does for an open question, so reading it is never interrupted.
+    function holding() { return document.querySelector('[data-confirm]:not([hidden])') || document.querySelector('.pbar details[open]'); }
+    var refreshing = false;
     function refreshStatus() {
       fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
-        var bad = Object.keys(s.sources || {}).filter(function (k) { return s.sources[k] && s.sources[k].error; }).length;
-        show(s.status + (s.building ? ' · rebuilding' : '') + (bad ? ' · ' + bad + (bad === 1 ? ' source needs' : ' sources need') + ' attention (see Sources)' : '') + (s.error ? ' · ' + s.error : ''), !!(bad || s.error));
-      }).catch(function () { show('This program is not running', true); });
+        renderFrame(s.frame);
+        // The page's own status line says what the server says (statusLine) and flags only what the bar flags: no count of its own that could
+        // contradict the bar (U1 corrections, finding B).
+        show(s.status + (s.building ? ' · rebuilding' : '') + (s.error ? ' · ' + s.error : ''), !!(s.error || (s.frame && s.frame.alert)));
+      }).catch(function () { show('This program is not running', true); bars.forEach(function (n) { var b = n.closest('.pbar') || document, l = b.querySelector('[data-obs="short"]'), g = b.querySelector('[data-obs="flag"]'); if (l) l.textContent = 'Not answering'; if (g) { g.textContent = 'Observable Personal is not running'; g.hidden = false; g.setAttribute('data-level', 'warn'); } n.setAttribute('data-bad', ''); }); });
     }
     // A change (a topic level, a subscription, a deletion, a refresh) is sent to this computer's server and then waited for: the page keeps its own layout, says
     // what is happening, switches to the new state by itself when the rebuilt pages are ready, and says plainly when something did not work. Nothing here
@@ -90,7 +168,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
           fails = 0;
           if (!s.pending && !s.building && inflight === 0) {
             // A reload replaces the document and so closes any open confirmation, and a click on its button can then be lost. The update is held while a question is open and applied as soon as it is answered or cancelled.
-            if (document.querySelector('[data-confirm]:not([hidden])')) { busy(false); say('The page has been updated. It refreshes once you confirm or cancel the question.'); setTimeout(poll, 300); return; }
+            if (holding()) { busy(false); say(document.querySelector('[data-confirm]:not([hidden])') ? 'The page has been updated. It refreshes once you confirm or cancel the question.' : 'The page has been updated. It refreshes when you close Details.'); setTimeout(poll, 300); return; }
             say('Ready. Showing the updated page.'); location.reload(); return;
           }
           if (s.error && !s.building && s.pending && inflight === 0) { waiting = false; busy(false); say(s.error + ' Reload the page to try again.', true); return; }
@@ -114,8 +192,15 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     }
     document.addEventListener('click', function (e) {
       var r = e.target.closest && e.target.closest('[data-personal-refresh]'); if (!r) return;
-      e.preventDefault(); if (r.disabled) return; r.disabled = true; show('Refreshing now'); say('Refreshing the sources…'); follow();
-      api('/api/refresh', {}).then(function (j) { r.disabled = false; following = false; if (j && (j.status === 'ok' || j.status === 'partial')) waitReady(true); else { say(''); refreshStatus(); } }).catch(function () { r.disabled = false; say('The refresh could not be started: Observable Personal is not answering.', true); refreshStatus(); });
+      // Manual only (decision D3): one Refresh at a time, and the control says so while it runs; the server refuses a second one as well.
+      e.preventDefault(); if (refreshing || r.getAttribute('aria-disabled') === 'true') return; refreshing = true; busyButtons(true); show('Refreshing now'); [].slice.call(document.querySelectorAll('.pbar [data-obs="short"]')).forEach(function (x) { x.textContent = 'Refreshing news…'; }); say('Refreshing your sources…'); follow();
+      var done = function () { refreshing = false; busyButtons(false); following = false; };
+      api('/api/refresh', {}).then(function (j) {
+        done();
+        if (j && (j.status === 'ok' || j.status === 'partial')) { waitReady(true); return; }
+        var w = j && j.words, worse = j && j.attempt && ['unsuccessful', 'refused', 'unavailable', 'partial'].indexOf(j.attempt.outcome) >= 0;
+        say(w ? w + '.' : (j && j.status === 'already-refreshing' ? 'A refresh is already running.' : ''), !!worse); refreshStatus();
+      }).catch(function () { done(); say('The refresh could not be started: Observable Personal is not answering.', true); refreshStatus(); });
     });
     // While a refresh runs (an everyday refresh hands stories over origin by origin), the status follows its progress, and Reading now reloads when new
     // stories have been handed over, unless a question is open. Nothing is stored in the browser.
@@ -134,13 +219,13 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
             following = false; refreshStatus(); return;
           }
           sawRefreshing = true;
-          show(s.status);
-          if (location.pathname === '/live/' && typeof s.adopted === 'number' && s.adopted > seen && !document.querySelector('[data-confirm]:not([hidden])')) { following = false; location.reload(); return; }
+          show(s.status); renderFrame(s.frame);
+          if (location.pathname === '/live/' && typeof s.adopted === 'number' && s.adopted > seen && !holding()) { following = false; location.reload(); return; }
           setTimeout(step, 1000);
         }).catch(function () { setTimeout(step, 2000); });
       })();
     }
-    if (statuses.some(function (n) { return /^Refreshing/.test(n.textContent || ''); })) follow();
+    if (document.querySelector('.pbar [data-obs="status"][data-state="refreshing"]') || statuses.some(function (n) { return /^Refreshing/.test(n.textContent || ''); })) follow();
     // Confirmation for deleting kept stories: the opener only shows the region; the confirm button inside it carries the request; Cancel and Escape close it and change nothing.
     function closeConfirm(g, back) { if (!g) return; g.hidden = true; var o = document.querySelector('[data-confirm-open][aria-controls="' + g.id + '"]'); if (o) { o.setAttribute('aria-expanded', 'false'); if (back) o.focus(); } }
     document.addEventListener('click', function (e) {
@@ -182,18 +267,24 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
 // The page shown before any site has ever been built has no layout script: this small one makes it update itself (its own meta refresh covers a browser without scripts).
 export const FIRST_RUN_JS = "document.addEventListener('DOMContentLoaded',function(){function p(){fetch('/api/state',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){if(!s.pending&&!s.building)location.reload()}).catch(function(){})}setInterval(p,1500)})";
 
+// U1: Personal never shows the Public demonstration banner. Its own bar (PERSONAL_BAR) is placed by the layout on every page, at every width.
 export const BANNER = `---
-// Observable Personal's notice, shown on every page of the fictional preview. Plain text, links and one button; no cookie, nothing sent anywhere.
+// Observable Personal: the Public demonstration banner is not used. The Personal bar (PersonalBar.astro) is placed by the layout instead.
 ---
-<div class="pbar" role="region" aria-label="Observable Personal">
-<div class="wrap pbar-in">
-<strong class="pbar-id">Observable Personal</strong>
-<span class="pbar-note">Fictional preview: every story here is invented. Nothing is collected from the internet and no publisher is involved.</span>
-<span class="pbar-status meta" data-personal-status role="status">Not refreshed yet</span>
-<span class="pbar-ctl"><button type="button" class="toggle" data-personal-refresh>Refresh</button><a class="hl" href="/preferences/">Your topics</a><a class="hl" href="/subscriptions/">Subscriptions</a><a class="hl" href="/sources/">Sources</a><a class="hl" href="/live/">Reading now</a></span>
-</div>
+`;
+// The Personal bar (U1): the freshness line and the manual Refresh control. Its text is written by this computer's server when each page is served
+// (frame.mjs, fillFrame), so a page built on an earlier day still shows today's state; the words here are only what a page says before that.
+// Content-free: no story, headline or publisher wording, so it may stand in the stored shell. The markers (data-obs) are what the server fills.
+export const PERSONAL_BAR = `---
+import { SYNTHETIC } from '../lib/data';
+---
+<div class="pbar" role="region" aria-label="Observable Personal: refresh and status">
+<div class="wrap pbar-in">${BAR_INNER}</div>
+{SYNTHETIC && <p class="wrap pbar-note">Fictional preview: every story here is invented. Nothing is collected from the internet and no publisher is involved.</p>}
 </div>
 `;
+// Files the Personal copy gains (none may exist in the Public site: the build stops if one does).
+export const ADDED_FILES = { 'src/components/PersonalBar.astro': PERSONAL_BAR };
 export const REPLACED_FILES = { 'src/components/DemoBanner.astro': BANNER };
 
 // [file in the workspace, anchor that must occur exactly once, replacement]
@@ -222,7 +313,11 @@ export const PATCHES = [
   // PR #49 (second review): every other Personal surface that carried the Public claim of a scheduled morning selection, or of one briefing for every reader.
   // Personal builds its briefing on this computer when the person refreshes, from a rolling 24-hour window, shaped by their topics. (Public wording is not touched.)
   ['src/components/Menu.astro', "d: 'Selected each morning, the same for every reader'", "d: 'Built on this computer from your sources and topics'"],
-  ['src/components/Edition.astro', ' stories from overnight,', ' stories from the last 24 hours,'],
+  ['src/components/Edition.astro', '{ed.items.length} stories from overnight,', "{ed.items.length} {ed.items.length === 1 ? 'story' : 'stories'} from the last 24 hours,"],
+  // U1 refinement: counts of one are singular in the Personal copy ("1 story"). The Public files are not changed.
+  ['src/components/Edition.astro', '<span class="meta">{e.items.length} stories</span>', "<span class=\"meta\">{e.items.length} {e.items.length === 1 ? 'story' : 'stories'}</span>"],
+  ['src/pages/index.astro', '{weekday(ed.builtAt)} edition · {ed.items.length} stories</span>', "{weekday(ed.builtAt)} edition · {ed.items.length} {ed.items.length === 1 ? 'story' : 'stories'}</span>"],
+  ['src/pages/latest/index.astro', '{ids.length} stories in the last 72 hours', "{ids.length} {ids.length === 1 ? 'story' : 'stories'} in the last 72 hours"],
   ['src/components/Edition.astro', 'It is on this page every morning, normally by 07:05 UK time. You can also follow it in a feed reader.', 'It is built on this computer when you refresh. There is no daily schedule.'],
   ['src/components/Edition.astro', 'fewer than six stories met the rules this morning.', 'fewer than six stories met the rules in this edition.'],
   ['src/pages/index.astro', 'fewer than six stories met the rules this morning.', 'fewer than six stories met the rules in this edition.'],
@@ -232,17 +327,53 @@ export const PATCHES = [
   ['src/pages/about/sources/index.astro', 'Each morning the briefing takes stories published from 06:00 the previous day to 05:45, UK time. It scores them the same way,', 'The briefing is built on this computer when you refresh, from stories published in the previous 24 hours. It scores them the same way,'],
   ['src/components/Edition.astro', '{isLatest && <div class="notice ink" role="status" data-delay-notice hidden>', '{ed.shortfalls && ed.shortfalls.length > 0 && <div class="notice ink" role="status" data-shortfalls><span class="msg"><Icon name="unclear" size={16} />{ed.shortfalls.map(x => x.text).join(\' \')}</span></div>}\n{isLatest && <div class="notice ink" role="status" data-delay-notice hidden>'],
   ['src/components/Edition.astro', '<Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />', '<Headline item={i} group={g} class="hB" tag="h2" id={`bh-${k + 1}`} />\n{e.why && <p class="meta-s why" data-why={e.why.rule}>{e.why.text}</p>}'],
+  // U1: the Personal group, each entry's title and description on their own lines (the menu's two-line entry style), and no status or action in it:
+  // Refresh and its status are in the Personal bar on every page.
   ['src/components/Menu.astro', '<section aria-labelledby="mg-you">', `<section aria-labelledby="mg-personal"><h3 id="mg-personal" class="gh">Observable Personal</h3>
-<ul class="mlist">
-<li><a class="mrow" href="/live/"><span class="hl">Reading now</span><span class="meta">Sources that are read, not kept</span></a></li>
-<li><a class="mrow" href="/history/"><span class="hl">Reading history</span></a></li>
-<li><a class="mrow" href="/preferences/"><span class="hl">Your topics</span><span class="meta">More or less of a topic in your briefing</span></a></li>
-<li><a class="mrow" href="/subscriptions/"><span class="hl">Subscriptions</span></a></li>
-<li><a class="mrow" href="/sources/"><span class="hl">Sources and health</span></a></li>
+<ul class="mlist mstart">
+<li><a href="/live/"><span class="hl hE">Reading now</span><span class="meta">Stories you may read here but not keep</span></a></li>
+<li><a href="/subscriptions/"><span class="hl hE">Subscriptions</span><span class="meta">Choose the sources you follow</span></a></li>
+<li><a href="/sources/"><span class="hl hE">Sources and health</span><span class="meta">Approvals, permissions and the last refresh</span></a></li>
+<li><a href="/preferences/"><span class="hl hE">Your topics</span><span class="meta">More or less of a topic in your briefing</span></a></li>
+<li><a href="/history/"><span class="hl hE">Reading history</span><span class="meta">Stories you have opened from here</span></a></li>
 </ul>
-<p class="meta-s mt8"><button type="button" class="toggle" data-personal-refresh>Refresh now</button> <span data-personal-status>Not refreshed yet</span></p>
 </section>
 <section aria-labelledby="mg-you">`],
+  // ---- U1: the Personal frame (13 December 2026). Identity, the bar, today's date, adaptive sections and the phone navigation. ----
+  ['src/layouts/Base.astro', "import DemoBanner from '../components/DemoBanner.astro';", "import DemoBanner from '../components/DemoBanner.astro';\nimport PersonalBar from '../components/PersonalBar.astro';"],
+  ['src/layouts/Base.astro', "import { snap, SYNTHETIC, newsSections, latestEdition, sectionsById } from '../lib/data';", "import { snap, SYNTHETIC, newsSections, latestEdition, sectionsById, inSection, items as keptItems } from '../lib/data';"],
+  ['src/layouts/Base.astro', "const fullTitle = title === 'Observable' ? 'Observable — The world, in perspective' : `${title} · Observable`;", "const fullTitle = title === 'Observable' ? 'Observable Personal' : `${title} · Observable Personal`;"],
+  // Sections lead the navigation only where kept stories exist (decision D7); every section stays in the menu, with its honest empty page.
+  ['src/layouts/Base.astro', "function sectionList() { return [...newsSections].concat([sectionsById.get('history-impact')!]).filter(Boolean); }", "function sectionList() { return [...newsSections].concat([sectionsById.get('history-impact')!]).filter(Boolean).filter(s => s.id === 'history-impact' || inSection(s.id).groups.length > 0); }"],
+  ['src/layouts/Base.astro', "const quick = ['world', 'uk', 'politics', 'economy', 'ai', 'science', 'space'];", "const quick = ['world', 'uk', 'politics', 'economy', 'ai', 'science', 'space'].filter(id => inSection(id).groups.length > 0);"],
+  // The briefing card states when the edition was built, never "today" as of a build that may be days old.
+  ['src/layouts/Base.astro', "const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${latestEdition.date === snap.today ? 'today' : dateShort(latestEdition.builtAt)}` : '';", "const edLabel = latestEdition ? `${latestEdition.items.length} ${latestEdition.items.length === 1 ? 'story' : 'stories'} · built ${dateShort(latestEdition.builtAt)}, ${hm(latestEdition.builtAt)}` : '';"],
+  ['src/layouts/Base.astro', '{SYNTHETIC && <DemoBanner />}', ''],
+  // Phone: the header holds the name and today's date; Menu and Search move to the tab bar (decision D2), so neither is shown twice.
+  ['src/layouts/Base.astro', '<a id="top-menu" class="mhead-menu" href="#menu" role="button" data-menu-open="panel" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu"><Icon name="menu" />Menu</a>', ''],
+  ['src/layouts/Base.astro', '<a class="mhead-brand" href="/" aria-label="Observable, home"><Wordmark class="wm-m" /></a>', '<a class="mhead-brand" href="/" aria-label="Observable Personal, home"><Wordmark class="wm-m" /><span class="plabel">Personal</span></a><span class="mhead-date" data-obs="today-short">{dateShort(snap.generatedAt)}</span>'],
+  ['src/layouts/Base.astro', '<a id="top-search" class="mhead-search" href="/search/" data-menu-open="search" aria-haspopup="dialog"><Icon name="search" size={19} />Search</a>', ''],
+  ['src/layouts/Base.astro', '<div class="msec only-phone">', "<PersonalBar />\n<div class={quick.length ? 'msec only-phone' : 'msec only-phone msec-none'}>"],
+  ['src/layouts/Base.astro', '<div class="msec-top"><span>{dateShort(snap.generatedAt)} · Page updated {hm(updated)}</span></div>', ''],
+  // Today's date is written when the page is served (frame.mjs); the build's date is only the fallback.
+  ['src/layouts/Base.astro', '<div class="row gap-utility"><span>{dateLong(snap.generatedAt)}</span></div>', '<div class="row gap-utility"><span data-obs="today">{dateLong(snap.generatedAt)}</span></div>'],
+  ['src/layouts/Base.astro', '<span>Free to read. No account needed.</span>', '<span>Private reader · No background collection.</span>'],
+  ['src/layouts/Base.astro', '<span class="kk c-vert">This morning</span>', '<span class="kk c-vert">Your briefing</span>'],
+  ['src/layouts/Base.astro', '<span class="hl ser mast-brief">The Daily Briefing is ready</span>', '<span class="hl ser mast-brief">The Daily Briefing</span>'],
+  // The masthead says how old the KEPT stories are (a fact of this set of pages), not "page updated" as if it were live.
+  ['src/layouts/Base.astro', '<span class="row mast-upd"><span class="dot dot8" aria-hidden="true"></span>Page updated <time datetime={updated}>{hm(updated)} {zone(updated)}</time></span>', "<span class=\"row mast-upd\">{keptItems.size ? <>Kept stories as of <time datetime={updated}>{dateShort(updated)}, {hm(updated)} {zone(updated)}</time></> : 'No stories kept on this computer yet'}</span>"],
+  ['src/layouts/Base.astro', '<Wordmark /><span class="tagline">The world, in perspective.</span>', '<Wordmark /><span class="tagline"><span class="plabel">Personal</span> Your private news reader.</span>'],
+  ['src/layouts/Base.astro', '<Wordmark class="wm-c" /><span class="tagline">The world, in perspective.</span>', '<Wordmark class="wm-c" /><span class="tagline"><span class="plabel">Personal</span> Your private news reader.</span>'],
+  ['src/layouts/Base.astro', '<ul class="secl">', "{bar.every(s => s.id === 'history-impact') && <span class=\"secnone\">No news section has kept stories yet. Every section is in the menu.</span>}<ul class=\"secl\">"],
+  ['src/layouts/Base.astro', "<a href={d.href} aria-current={dest === d.name ? 'page' : undefined}><Icon name={d.icon} size={22} />{d.name}</a>", "(d.name === 'Briefing' || d.name === 'Explore') ? null : <><a href={d.href} aria-current={dest === d.name ? 'page' : undefined}><Icon name={d.icon} size={22} />{d.name}</a>{d.name === 'Saved' && <><a href=\"/search/\" data-menu-open=\"search\" aria-haspopup=\"dialog\"><Icon name=\"search\" size={22} />Search</a><a href=\"#menu\" role=\"button\" data-menu-open=\"panel\" aria-haspopup=\"dialog\" aria-expanded=\"false\" aria-controls=\"menu\"><Icon name=\"menu\" size={22} />Menu</a></>}</>"],
+  // Wording that is untrue or irrelevant for Personal (decision D6): the Public tagline, planned roundups and "this morning".
+  ['src/components/Menu.astro', '<span class="meta">Everything on Observable, in one place.</span>', '<span class="meta">Everything in Observable Personal, in one place.</span>'],
+  ['src/components/Menu.astro', '<div class="bt roundups-m">', '<div class="bt roundups-m" hidden>'],
+  ['src/components/Footer.astro', '<p class="ser italic foot-tag">The world, in perspective. Free to read, with every source linked.</p>', '<p class="ser italic foot-tag">Your private news reader. Every story links to its original source.</p>'],
+  ['src/pages/index.astro', '<span class="kk c-vert">This morning</span><span class="hE">The Daily Briefing is ready · {ed.items.length} stories</span>', '<span class="kk c-vert">Your briefing</span><span class="hE">The Daily Briefing · {ed.items.length} {ed.items.length === 1 ? \'story\' : \'stories\'}</span>'],
+  ['src/pages/index.astro', '<div class="row roundup-line"><span class="c-ink3">Specialist roundups:</span><a class="hl w6" href="/briefing/#roundups">Defence &amp; Aerospace Weekly</a><span class="c-ink3">· Space &amp; Science Weekly planned</span></div>', ''],
+  // Latest holds kept stories only: it points to Reading now for the rest, and when nothing is kept it says so (U2 brings them to the home page).
+  ['src/pages/latest/index.astro', '<Feed groupIds={ids} />', '<p class="body-s latest-ro">Stories from sources you may read here but not keep are in <a class="hl" href="/live/">Reading now</a>.</p>\n<Feed groupIds={ids} emptyText="No stories are kept on this computer yet. Stories from sources you may read but not keep are in Reading now." />\n{ids.length === 0 && <p><a class="btnk" href="/live/">Open Reading now</a></p>}'],
 ];
 
 // The Public demonstration's contact and removal pages read the Public deployment settings from outside the site folder. Personal has no
@@ -267,6 +398,7 @@ export function applyPatches(dir) {
     if (n !== 1) throw new Error(`personal patch anchor for ${file} occurs ${n} times (expected once)`);
     writeFileSync(f, s.replace(anchor, () => replacement)); done.push(file);
   }
+  for (const [f, text] of Object.entries(ADDED_FILES)) { if (existsSync(join(dir, f))) throw new Error(`personal file to add already exists: ${f}`); writeFileSync(join(dir, f), text); done.push(f); }
   for (const [f, text] of Object.entries({ ...REPLACED_FILES, ...REPLACED_PAGES })) { if (!existsSync(join(dir, f))) throw new Error(`personal page to replace is missing: ${f}`); writeFileSync(join(dir, f), text); done.push(f); }
   mkdirSync(join(dir, 'public/css'), { recursive: true }); writeFileSync(join(dir, 'public/css/personal.css'), PERSONAL_CSS); done.push('public/css/personal.css');
   writeFileSync(join(dir, 'public/js/personal.js'), PERSONAL_JS); done.push('public/js/personal.js');

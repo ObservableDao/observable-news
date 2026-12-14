@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
@@ -155,8 +155,20 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     const trail = []; page.on('console', m => trail.push(`console ${m.type()}: ${m.text().slice(0, 160)}`)); page.on('framenavigated', f => { if (f === page.mainFrame()) trail.push(`navigated ${f.url()}`); });
     page.on('request', q => { if (/\/api\//.test(q.url())) trail.push(`${q.method()} ${new URL(q.url()).pathname} at ${Date.now() - (globalThis.__rb3clicked || Date.now())}`); });
     page.on('requestfinished', q => { if (/\/api\//.test(q.url())) trail.push(`done ${q.method()} ${new URL(q.url()).pathname} at ${Date.now() - (globalThis.__rb3clicked || Date.now())}`); });
+    // U1: the real (non-preview) layout with nothing kept yet, as a reading-only home is: the frame at fixed widths, light and dark, with layout
+    // measurements (personal-frame-shots.mjs). Taken before the Refresh is pressed, so the timings below are measured exactly as before.
+    if (process.env.PERSONAL_BROWSER === '1') {
+      const { frameShots } = await import('../scripts/personal-frame-shots.mjs');
+      const fs1 = await frameShots({ browser, base: s.url, out: join(process.env.PERSONAL_REPORT_DIR || tmpdir(), 'frame'), label: `${process.env.FRAME_LABEL || 'after'}-real-empty`, pages: ['/', '/latest/', '/live/'], widths: [320, 360, 390, 768, 1024, 1280, 1440], log: l => console.log(l) });
+      assert.deepEqual(fs1.fail, [], 'the frame fits, with nothing requested outside this computer');
+      assert.equal(net.log.length, 0, 'opening pages and taking the screenshots made no publisher request');
+    }
     await page.goto(s.url + '/live/', { waitUntil: 'load' });
     assert.ok(!(await page.evaluate(() => document.body.innerText)).includes(READ));
+    // U1: Refresh is on the page itself, without opening the menu, and says it is ready
+    assert.ok(await page.locator('.pbar [data-personal-refresh]').isVisible(), 'Refresh is visible without opening the menu');
+    assert.equal(await page.locator('#menu [data-personal-refresh]').count(), 0, 'and is no longer inside the menu');
+    assert.match((await page.locator('.pbar [data-obs="short"]').innerText()).trim(), /^(Not refreshed yet|Refreshed .+)$/); assert.equal((await page.locator('.pbar [data-obs="line"]').textContent()).trim(), 'Ready to refresh.');
 
     // Press Refresh in the page itself.
     const clicked = Date.now(); globalThis.__rb3clicked = clicked;
@@ -164,9 +176,8 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     const { monitorEventLoopDelay } = await import('node:perf_hooks'); const loop = monitorEventLoopDelay({ resolution: 20 }); loop.enable();
     const answers = []; let polling = true;
     (async () => { while (polling) { const a = Date.now(); try { await state(); answers.push(`${a - clicked}:${Date.now() - a}`); } catch { answers.push(`${a - clicked}:error`); } await new Promise(r => setTimeout(r, 1000)); } })();
-    // As a person would: open the menu (a real home has no preview banner; Refresh is in the menu's "Observable Personal" section) and press it.
-    await page.locator('[data-menu-open="panel"]:visible').first().click();
-    await page.locator('#menu [data-personal-refresh]').click();
+    // As a person would: press Refresh in the Personal bar (U1: on every page, no menu to open).
+    await page.locator('.pbar [data-personal-refresh]').click();
     // Reading now updates in the browser while the Refresh is still collecting.
     let readSeenMs = null, collectingThen = null;
     while (Date.now() - clicked < 30_000) {
@@ -184,6 +195,9 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
       console.log(`RB-3 diagnostics: state ${JSON.stringify({ refreshing: st.refreshing, status: st.status, adopted: st.adopted, lastAttempt: st.lastAttempt, error: st.error })}; requests ${net.log.length}; page has a Refresh control: ${html.includes('data-personal-refresh')}; script handles it: ${/data-personal-refresh\]/.test(html)}; url ${page.url()}; errors ${JSON.stringify(errors)}`);
     }
     assert.ok(readSeenMs !== null, 'the reading-only story appeared in the browser'); assert.equal(collectingThen, true, 'while the Refresh was still collecting (progressive)');
+    // U1: the bar while the Refresh is still collecting (taken after the timing above, so it does not change it)
+    if (process.env.PERSONAL_REPORT_DIR) { const shots = join(process.env.PERSONAL_REPORT_DIR, 'frame'); mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${process.env.FRAME_LABEL || 'after'}-rb3-bar-refreshing-desktop.jpg`), type: 'jpeg', quality: 70 }); if (process.env.LOG_SHOTS) (await import('../scripts/personal-frame-shots.mjs')).logShot(join(shots, `${process.env.FRAME_LABEL || 'after'}-rb3-bar-refreshing-desktop.jpg`), 'rb3-bar-refreshing-desktop'); }
+    console.log(`FRAME RB-3 bar while collecting: ${JSON.stringify(await page.locator('.pbar [data-obs="status"]').innerText().catch(e => String(e)))} button ${JSON.stringify(await page.locator('.pbar [data-personal-refresh]').getAttribute('aria-disabled').catch(() => null))}`);
 
     // A build starts while the kept origin is still answering: it took its snapshot before the commit, so it cannot stand in for the final build.
     const earlier = s.rebuild();
@@ -192,6 +206,9 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     assert.equal((await post('/api/standing/withdraw', { sourceId: 'dropped' })).ok, true);
     while ((await state()).refreshing) await new Promise(r => setTimeout(r, 200));
     await earlier; await s.idle();
+    // U1: the bar once the Refresh has ended (one source cancelled by its withdrawal, so "partly"), as the page shows it after a reload
+    await page.goto(s.url + '/live/', { waitUntil: 'load' }); console.log(`FRAME RB-3 bar after the Refresh: ${JSON.stringify(await page.locator('.pbar [data-obs="status"]').innerText())}`);
+    if (process.env.PERSONAL_REPORT_DIR) { const f = join(process.env.PERSONAL_REPORT_DIR, 'frame', `${process.env.FRAME_LABEL || 'after'}-rb3-bar-after-desktop.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 70 }); if (process.env.LOG_SHOTS) (await import('../scripts/personal-frame-shots.mjs')).logShot(f, 'rb3-bar-after-desktop'); }
     const la = (await state()).lastAttempt;
     console.log(`TIMING ${JSON.stringify({ case: 'RB-3 standing Refresh, actual build (fictional, CI)', requests: la.requests, ...la.timings, browserReadingOnlyVisibleMs: readSeenMs })}`);
     assert.equal(la.timings.buildOutcome, 'ok', JSON.stringify(la)); assert.ok(la.timings.retainedCommitMs < la.timings.retainedReadableMs, 'committed first, readable after the build');
@@ -206,6 +223,54 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     assert.ok(genFiles.some(p => /pf_fragment/.test(p) && text(p).includes('news.example.org')), 'the search index holds it');
     const pg = await bc.newPage(); await pg.goto(s.url + '/latest/', { waitUntil: 'load' }); const latest = await pg.evaluate(() => document.body.innerText); await pg.close();
     assert.ok(latest.includes(KEPT), 'the browser shows the kept story on the generated pages');
+    // U1 refinement (finding E of the corrections, and the visual refinement of 14 December): the slim bar in each status state, in this real browser
+    // and layout. The states are put on the running session through its own fields (a test seam): collecting, a not-due press, a failed page build
+    // after a successful collection, a Refresh stopped by a retrieval record that could not be saved, and Details opened. Nothing is requested; the
+    // session is put back afterwards.
+    if (process.env.PERSONAL_BROWSER === '1') {
+      const { statusShots } = await import('../scripts/personal-frame-shots.mjs');
+      const F = await import('../src/personal/app/frame.mjs');
+      const keep = { buildProblem: s.session.buildProblem, latestAttempt: s.session.latestAttempt, attemptSaveFailed: s.session.attemptSaveFailed, refreshing: s.session.refreshing, progress: s.session.progress }, sentBefore = net.log.length;
+      const counts = o => ({ read: 0, notDue: 0, failed: 0, deferred: 0, held: 0, blocked: 0, cancelled: 0, ...o });
+      const reset = () => Object.assign(s.session, keep);
+      const states = [
+        { name: 'idle', set: reset },
+        { name: 'collecting', set: () => { reset(); s.session.refreshing = true; s.session.progress = { read: 1, eligible: 2, adopted: 0 }; } },
+        { name: 'not-due', set: () => { reset(); s.session.latestAttempt = F.attemptRecord({ at: Date.now(), counts: counts({ notDue: 2 }) }); } },
+        { name: 'build-failed', set: () => { reset(); s.session.latestAttempt = F.attemptRecord({ at: Date.now(), counts: counts({ read: 2 }) }); s.session.buildProblem = { code: 'build-failed', at: new Date().toISOString() }; } },
+        { name: 'record-not-saved', set: () => { reset(); s.session.latestAttempt = F.attemptRecord({ at: Date.now(), counts: counts({ read: 1, deferred: 1 }), reason: 'retrieval-state-write-failed' }); } },
+        { name: 'details', open: true, set: () => { reset(); s.session.latestAttempt = F.attemptRecord({ at: Date.now(), counts: counts({ read: 2, cancelled: 1 }) }); } },
+      ];
+      const rows = await statusShots({ browser, base: s.url, out: join(process.env.PERSONAL_REPORT_DIR || tmpdir(), 'frame'), label: process.env.FRAME_LABEL || 'after', states, log: l => console.log(l) });
+      reset();
+      for (const r of rows) {
+        assert.equal(r.clipped, 0, `${r.name}: nothing in the bar is clipped`); assert.ok(r.overflow <= 1, `${r.name}: no sideways scrolling`);
+        if (r.flag) assert.equal(r.flagOnScreen, true, `${r.name}: the flag is on screen`); if (r.detailsOpen) assert.equal(r.panelOnScreen, true, `${r.name}: Details is on screen`);
+        assert.equal(r.live.filter(x => x.endsWith('in-bar')).length, 1, `${r.name}: one live region in the bar`);
+      }
+      const of = n => rows.filter(r => r.state === n);
+      for (const r of of('idle')) { assert.match(r.short, /^Refreshed (\d\d:\d\d|yesterday \d\d:\d\d)$/); assert.equal(r.flag, ''); }
+      for (const r of of('collecting')) { assert.equal(r.short, 'Refreshing news…'); assert.equal(r.busy, 'true'); }
+      for (const r of of('not-due')) assert.match(r.short, /^Nothing due until /);
+      for (const r of of('build-failed')) { assert.equal(r.flag, 'Pages not updated'); assert.equal(r.flagLevel, 'warn'); assert.match(r.short, /^Refreshed /, 'the collection succeeded'); }
+      for (const r of of('record-not-saved')) assert.equal(r.flag, 'Refresh stopped: retrieval record could not be saved');
+      for (const r of of('details')) { assert.equal(r.detailsOpen, true); assert.match(r.panel, /Last successful refresh: .* 1 cancelled/); assert.match(r.panel, /Sources and health/); }
+      // Details stays open, keeps the keyboard focus and has its words changed in place when the page's status poll (every 15 s) brings a new state.
+      const dc = await browser.newContext({ viewport: { width: 390, height: 844 } }); await dc.route(u => !String(u).startsWith(s.url), r => r.abort());
+      try {
+        const dp = await dc.newPage(); await dp.goto(s.url + '/', { waitUntil: 'load' });
+        const sum = dp.locator('.pbar [data-obs="more"] summary'); await sum.focus(); await dp.keyboard.press('Enter');
+        assert.equal(await dp.locator('.pbar [data-obs="more"]').evaluate(d => d.open), true, 'Details opens from the keyboard');
+        s.session.buildProblem = { code: 'build-failed', at: new Date().toISOString() };
+        await dp.waitForFunction(() => /Pages not updated/.test(document.querySelector('.pbar [data-obs="flag"]').textContent), null, { timeout: 25_000 });
+        const after = await dp.evaluate(() => ({ open: document.querySelector('.pbar [data-obs="more"]').open, focus: document.activeElement && document.activeElement.tagName.toLowerCase(), warn: document.querySelector('.pbar [data-obs="warn"]').textContent }));
+        assert.deepEqual([after.open, after.focus], [true, 'summary'], 'the poll neither closed Details nor moved the focus'); assert.match(after.warn, /^Pages not updated: the rebuild failed\./);
+        await dp.keyboard.press('Escape'); assert.equal(await dp.locator('.pbar [data-obs="more"]').evaluate(d => d.open), false, 'Escape closes it');
+        assert.equal(await dp.evaluate(() => document.activeElement && document.activeElement.tagName.toLowerCase()), 'summary', 'and the focus stays on its control');
+        console.log(`FRAMESTATE details-poll: ${JSON.stringify(after)}`);
+      } finally { await dc.close(); reset(); }
+      assert.equal(net.log.length, sentBefore, 'no request');
+    }
     // Reading-only and withdrawn wording is in no file at all.
     const holding = files.filter(p => { const t = text(p); return t.includes(READ) || t.includes(GONE); });
     assert.deepEqual(holding, [], 'no file holds reading-only or withdrawn wording');

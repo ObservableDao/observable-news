@@ -28,7 +28,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
   const failures = [], done = [], external = [], shots = join(REPORT, 'interaction-shots'); mkdirSync(shots, { recursive: true });
   const editConfig = fn => { const c = JSON.parse(readFileSync(join(ctx.home, rel.config), 'utf8')); fn(c, id => c.sources.find(x => x.id === id)); atomicWrite(ctx, rel.config, c); };
   const withdraw = (id, purpose) => editConfig((c, get) => { const t = get(id); t.permissions[purpose] = { ...t.permissions[purpose], withdrawnAt: '2026-12-05' }; });
-  const snapshot = async (page, name) => { const f = join(shots, `${name}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 62, fullPage: false }); if (LOG.some(x => name.startsWith(x))) { const b = readFileSync(f).toString('base64'); for (let o = 0, n = 0; o < b.length; o += 3000, n++) console.log(`SHOT ${name}.jpg ${n} ${b.slice(o, o + 3000)}`); console.log(`SHOTEND ${name}.jpg ${b.length}`); } };
+  const snapshot = async (page, name) => { const f = join(shots, `${name}.jpg`); await page.screenshot({ path: f, type: 'jpeg', quality: 62, fullPage: false }); if (LOG.some(x => name.startsWith(x)) || (LOG.length && name.startsWith('ia-bar-'))) { const b = readFileSync(f).toString('base64'); for (let o = 0, n = 0; o < b.length; o += 3000, n++) console.log(`SHOT ${name}.jpg ${n} ${b.slice(o, o + 3000)}`); console.log(`SHOTEND ${name}.jpg ${b.length}`); } };
   const scenario = async (name, fn) => { const t0 = Date.now(); try { await fn(); done.push(`ok   ${name} (${Date.now() - t0} ms)`); } catch (e) { failures.push(`${name}: ${String(e && e.message || e).slice(0, 700)}`); done.push(`FAIL ${name}`); } };
   const newPage = async (view = { width: 1440, height: 900 }, scheme = 'light') => {
     const c = await browser.newContext({ viewport: view, colorScheme: scheme, reducedMotion: 'reduce' });
@@ -45,6 +45,9 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     throw last;
   };
   const text = async page => { for (let i = 0; ; i++) { try { await page.waitForLoadState('load'); return await page.evaluate(() => document.body.innerText); } catch (e) { if (i > 5 || !/Execution context was destroyed/.test(String(e && e.message))) throw e; await sleep(300); } } }; // the page reloads itself when a rebuild finishes; read again after such a reload
+  // The bar as a person reads it (U1 corrections): the state and key fact, any warning, and Details opened as they would open it.
+  // U1 refinement: the slim row's short status and flag, and the account in Details (read as text, without opening it).
+  const barText = async page => page.locator('.pbar').first().evaluate(b => [...b.querySelectorAll('[data-obs="short"], [data-obs="flag"], .pbar-panel p')].map(e => e.textContent).join(' ').replace(/\s+/g, ' '));
   const clickRefresh = async page => { const [resp] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/refresh')), page.locator('.pbar [data-personal-refresh]').click()]); await s.idle(); await sleep(300); await page.waitForLoadState('load'); return { ok: resp.status() === 200 }; };
   const keeperHeadline = 'Fictional Treasury publishes a quarterly borrowing summary';
   let page;
@@ -58,10 +61,12 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
 
     await scenario('page chrome: Personal identity, fictional notice, no Public demonstration or contact/removal links, controls without menu navigation', async () => {
       await go(page, '/'); const t = await text(page);
-      assert.match(t, /Observable Personal/); assert.match(t, /Fictional preview/); assert.doesNotMatch(t, /Demonstration|Removal requests/);
-      assert.ok(await page.locator('.pbar [data-personal-refresh]').isVisible(), 'Refresh is visible'); assert.ok(await page.locator('.pbar a[href="/subscriptions/"]').isVisible(), 'Subscriptions is visible');
+      assert.match(await page.title(), /Observable Personal/); const label = page.locator('.mast .plabel, .mast-c .plabel').first(); assert.ok(await label.isVisible(), 'the Personal label beside the wordmark (U1)'); assert.equal((await label.textContent()).trim(), 'Personal');
+      assert.match(t, /Fictional preview/); assert.doesNotMatch(t, /Demonstration|Removal requests/);
+      assert.ok(await page.locator('.pbar [data-personal-refresh]').isVisible(), 'Refresh is visible without opening the menu'); assert.equal(await page.locator('#menu a[href="/subscriptions/"]').count(), 1, 'Subscriptions is in the menu');
+      assert.equal(await page.locator('#menu [data-personal-refresh]').count(), 0, 'no Refresh inside the menu (U1)');
       assert.equal(await page.locator('footer a[href="/contact/"], footer a[href="/removal/"]').count(), 0);
-      assert.match(await page.locator('[data-personal-status]').first().innerText(), /Last successful refresh/);
+      assert.match(await barText(page), /Last successful refresh/);
       const lead = await page.evaluate(() => { const a = document.querySelector('article[aria-labelledby="lead-h"]'); return a ? { kids: a.children.length, cols: getComputedStyle(a).gridTemplateColumns.trim().split(/\s+/).length } : null; });
       if (lead && lead.kids === 1) assert.equal(lead.cols, 1, 'a lead story with no image or side column fills the width');
       await snapshot(page, 'ia-home-desktop');
@@ -70,9 +75,11 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await scenario('refresh: the minimum interval is respected and shown; a later refresh reads the sources again', async () => {
       await go(page, '/'); const n = tr.requests.length; const r = await clickRefresh(page); assert.equal(r.ok, true);
       assert.equal(tr.requests.length, n, 'a manual refresh did not override the retrieval interval');
+      await until(async () => /^Nothing due until \d\d:\d\d$/.test(await page.locator('.pbar [data-obs="short"]').innerText()), 'the bar answers the press: nothing was due');
+      assert.match(await barText(page), /No sources are due yet\. .*Next eligible refresh: today, \d\d:\d\d GMT\./); await snapshot(page, 'ia-bar-not-due-desktop');
       const st = await (await page.request.get(s.url + '/api/state')).json(); assert.ok(Object.values(st.sources).some(x => x.refresh && x.refresh.status === 'skipped' && x.refresh.nextAllowedAt));
       clock += 31 * 60_000; await go(page, '/'); await clickRefresh(page); assert.ok(tr.requests.length > n, 'the sources were read again');
-      await page.waitForLoadState('load'); assert.match(await page.locator('[data-personal-status]').first().innerText(), /Last successful refresh/);
+      await page.waitForLoadState('load'); assert.match(await barText(page), /Last successful refresh/);
     });
 
     // Save a story on the front page, then reach Saved by clicking the real navigation control (never by typing the address), reload, open the
@@ -132,7 +139,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     const openBriefing = async p => { await go(p, '/briefing/'); await p.waitForFunction(() => /The Daily Briefing/.test(document.body.innerText) && !/Updating/.test(document.title), null, { timeout: 30000 }); };
     const whys = p => p.locator('[data-why]').allInnerTexts();
     await scenario('Your topics (desktop): set more and less, the briefing carries the rule behind each story, general news stays, reset restores it', async () => {
-      await go(page, '/'); const link = page.locator('.pbar a[href="/preferences/"]'); assert.ok(await link.isVisible(), 'Your topics is in the bar');
+      await go(page, '/'); await page.locator('[data-menu-open="panel"]:visible').first().click(); const link = page.locator('#menu a[href="/preferences/"]'); await link.waitFor({ state: 'visible' }); assert.ok(await link.isVisible(), 'Your topics is in the menu');
       await Promise.all([page.waitForURL(u => u.pathname === '/preferences/'), link.click()]); await page.waitForLoadState('load');
       assert.equal((await page.locator('h1').first().innerText()).trim(), 'Your topics'); assert.equal(await page.locator('[data-topic]').count(), 7);
       await openBriefing(page); const base = await whys(page);
@@ -234,12 +241,13 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await scenario('failure and recovery: an unreadable source is reported with its reason, the others keep working, and it recovers', async () => {
       const url = 'https://sample-aero-desk.example/feed.xml', good = tr.feeds.get(url); tr.feeds.set(url, { error: 'timeout' });
       await go(page, '/'); clock += 61 * 60_000; await clickRefresh(page);
-      await until(async () => /need[s]? attention/.test(await page.locator('[data-personal-status]').first().innerText()), 'the failure on the status line');
+      await until(async () => /1 failed/.test(await barText(page)), 'the failure on the bar'); assert.equal((await page.locator('.pbar [data-obs="flag"]').innerText()).trim(), '1 source failed');
+      assert.equal(await page.locator('.pbar [data-obs="status"][data-bad]').count(), 1, 'flagged'); await snapshot(page, 'ia-bar-failure-desktop');
       await go(page, '/sources/'); const t = await text(page); assert.match(t, /Sample Aero Desk[\s\S]*Could not be read/); assert.match(t, /Working/, 'other sources work');
       await snapshot(page, 'ia-sources-failure-desktop');
       assert.equal((await go(page, '/')).status(), 200, 'the reader works with a failed source');
       tr.feeds.set(url, good); clock += 61 * 60_000; await go(page, '/'); await clickRefresh(page);
-      await until(async () => !/attention/.test(await page.locator('[data-personal-status]').first().innerText()), 'the status line recovering');
+      await until(async () => !/failed/.test(await page.locator('[data-personal-status]').first().innerText()), 'the status line recovering');
       await go(page, '/sources/'); assert.doesNotMatch(await text(page), /Could not be read/);
     });
 

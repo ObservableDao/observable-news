@@ -11,7 +11,7 @@ import { NO_ITEM_POLICY } from '../../ingest/item-policy.mjs';
 import { needsItemPolicy } from '../item-restrictions.mjs';
 import { decideStored } from '../item-level.mjs';
 import { NO_HOLDS } from '../../sources/holds.mjs';
-import { prepareBuildWorkspace } from '../../product/workspace.mjs';
+import { prepareBuildWorkspace, trackedSiteFiles } from '../../product/workspace.mjs';
 import { featureStatus } from '../permissions.mjs';
 import { FixtureTransport, rssOf } from './feeds.mjs';
 import { derivedRegister, derivedSource, opts, capsOf, purposesOf } from './register.mjs';
@@ -123,12 +123,28 @@ export const isGenerationId = id => typeof id === 'string' && GEN_ID.test(id);
 export function listGenerations(ctx) { const d = pathIn(ctx, rel.generations); return existsSync(d) ? readdirSync(d).filter(n => isGenerationId(n)) : []; }
 // The live generation, or null. The pointer file is untrusted input: its id must have the generation shape and name a real directory
 // (not a link) directly under the generations folder.
+// The presentation revision (U1 corrections, finding A): what decides how the pages LOOK, apart from what they may show. It is the Personal changes
+// to the site (patches.mjs, which holds the layout patches, the Personal bar, styles and script) and every tracked file of the site they are applied to.
+// A generation records the revision it was built with; one built with another (or none, as every generation before U1) is out of date in
+// presentation only: it stays permitted and is shown until a rebuild replaces it (server.mjs). Worked out once per program run; null when it cannot
+// be (no git), in which case nothing is rebuilt for presentation.
+const revisions = new Map();
+export function presentationRevision(repoRoot) {
+  if (revisions.has(repoRoot)) return revisions.get(repoRoot);
+  let rev = null;
+  try {
+    const h = createHash('sha256').update(readFileSync(new URL('./patches.mjs', import.meta.url)));
+    for (const f of trackedSiteFiles(repoRoot).slice().sort()) h.update(f).update('\0').update(createHash('sha256').update(readFileSync(join(repoRoot, f))).digest());
+    rev = `p-${h.digest('hex').slice(0, 20)}`;
+  } catch { rev = null; }
+  revisions.set(repoRoot, rev); return rev;
+}
 export function currentGeneration(ctx) {
   const c = readJson(ctx, rel.current, null);
   if (!c || typeof c !== 'object' || !isGenerationId(c.id)) return c && typeof c === 'object' ? { id: null } : null;
   const dir = pathIn(ctx, `${rel.generations}/${c.id}`);
   try { const st = lstatSync(dir); if (!st.isDirectory() || st.isSymbolicLink()) return { id: null }; } catch { return { id: null }; }
-  return { id: c.id, digest: String(c.digest || ''), caps: String(c.caps || ''), basis: String(c.basis || ''), validUntil: String(c.validUntil || ''), builtAt: c.builtAt || null, itemCount: Number(c.itemCount) || 0, buildId: c.buildId || null };
+  return { id: c.id, digest: String(c.digest || ''), caps: String(c.caps || ''), basis: String(c.basis || ''), validUntil: String(c.validUntil || ''), builtAt: c.builtAt || null, itemCount: Number(c.itemCount) || 0, buildId: c.buildId || null, presentation: typeof c.presentation === 'string' ? c.presentation : null };
 }
 export const generationDir = (ctx, id) => { if (!isGenerationId(id)) throw new Error('bad generation id'); return pathIn(ctx, `${rel.generations}/${id}`); };
 export function readMaps(ctx, id) { try { return isGenerationId(id) ? readJson(ctx, `build/maps/${id}.json`, null) : null; } catch { return null; } }
@@ -171,6 +187,7 @@ export async function buildGeneration(ctx, { now = Date.now(), clock = () => Dat
     try {
       reconcileStore(ctx, now);   // current permissions first: nothing disallowed can reach the new generation
       const { snap, digest, decision, basis, validUntil: until, itemCount, maps } = await personalSnapshot(ctx, { now });
+      const presentation = presentationRevision(ctx.repoRoot);   // taken before the workspace is copied: the revision these pages are built with
       const ws = prepareBuildWorkspace(ctx, { snapshot: snap });
       const patched = applyPatches(ws.dir);
       await ensureDependencies(ws.dir, runner);
@@ -189,7 +206,7 @@ export async function buildGeneration(ctx, { now = Date.now(), clock = () => Dat
         let shellFiles = 0; try { shellFiles = captureShell(ctx, tmp); } catch { shellFiles = 0; }   // the layout, apart from any story (see shell.mjs); a failure leaves the stored shell as it was
         renameSync(tmp, final);
         atomicWrite(ctx, `build/maps/${id}.json`, maps);
-        atomicWrite(ctx, rel.current, { id, digest, caps: decision, basis, validUntil: until, builtAt: new Date(now).toISOString(), buildId: snap.buildId, itemCount, treeHash: ws.treeHash });
+        atomicWrite(ctx, rel.current, { id, digest, caps: decision, basis, validUntil: until, builtAt: new Date(now).toISOString(), buildId: snap.buildId, itemCount, treeHash: ws.treeHash, ...(presentation ? { presentation } : {}) });
         // Only now does the old material go: an old generation is never reachable once the pointer has moved.
         for (const g of listGenerations(ctx)) if (g !== id) { rmSync(ctx.resolveWrite(join(gens, g)), { recursive: true, force: true }); rmSync(ctx.resolveWrite(pathIn(ctx, `build/maps/${g}.json`)), { force: true }); }
         for (const g of readdirSync(gens).filter(n => n.endsWith('.tmp'))) rmSync(join(gens, g), { recursive: true, force: true });
