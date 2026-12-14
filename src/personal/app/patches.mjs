@@ -19,7 +19,7 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .pbar-in{position:relative;display:flex;flex-wrap:nowrap;align-items:center;gap:6px 16px;min-height:44px;padding-top:4px;padding-bottom:4px}
 .pbar-meta{flex:1 1 auto;min-width:0;margin:0;color:var(--ink2)}
 .pbar-status{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 12px;text-align:right}
-.pbar-short{color:var(--ink);font-weight:600;white-space:nowrap}
+.pbar-short{color:var(--ink);font-weight:600}
 .pbar-flag{color:var(--vert);font-weight:700}
 .pbar-flag[data-level="warn"]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--ver);vertical-align:1px}
 .pbar-flag[data-level="info"]{color:var(--ink2);font-weight:600}

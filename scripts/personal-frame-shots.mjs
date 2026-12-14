@@ -105,7 +105,10 @@ export async function statusShots({ browser, base, out, label, states, log = () 
         if (st.open) { await page.locator('.pbar [data-obs="more"] summary').click(); await page.waitForTimeout(50); }
         const m = await page.evaluate(() => {
           const bar = document.querySelector('.pbar'), q = k => bar.querySelector(`[data-obs="${k}"]`), shown = e => !!e && !e.hidden && e.getClientRects().length > 0;
-          const row = bar.querySelector('.pbar-in'), clipped = [...row.querySelectorAll('.pbar-short,.pbar-flag,summary,[data-personal-refresh]')].filter(e => shown(e) && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)).length;
+          // Clipped or overlapping: any part of the row that runs off the screen, or whose boxes (every line of an inline element) cross another part's.
+          const row = bar.querySelector('.pbar-in'), parts = [...row.querySelectorAll('.pbar-short,.pbar-flag,summary,[data-personal-refresh]')].filter(shown);
+          const boxes = e => [...e.getClientRects()], cross = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+          const clipped = parts.filter((e, i) => boxes(e).some(r => r.right > innerWidth + 1 || r.left < -1) || parts.some((f, j) => j !== i && !e.contains(f) && !f.contains(e) && boxes(e).some(r => boxes(f).some(t => cross(r, t))))).length;
           const main = document.querySelector('main'), heads = main ? [...main.querySelectorAll('h1, h2, h3, .hA, .hB, .hC, .hD, .hE')].filter(e => e.getClientRects().length) : [];
           const head = document.querySelector('.mhead'), d = q('more'), panel = bar.querySelector('.pbar-panel');
           return { bar: Math.round(bar.getBoundingClientRect().height), header: Math.round((main ? main.getBoundingClientRect().top + scrollY : 0)), phoneHeader: shown(head) ? Math.round(head.getBoundingClientRect().height) : null,
