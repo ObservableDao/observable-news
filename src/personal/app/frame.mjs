@@ -111,7 +111,9 @@ const REASON_WORDS = {
   'not-known': 'the refresh state could not be read',
 };
 export const reasonWords = code => REASON_WORDS[code] || (code ? `it did not start or did not finish (${code})` : 'it did not start or did not finish');
-// One sentence for an attempt, e.g. "Refreshed 1 of 2 eligible sources; 1 failed, 1 not due yet".
+// One sentence for an attempt, e.g. "Refreshed 1 of 2 eligible sources; 1 failed, 1 not due yet". An attempt that STOPPED EARLY for a recorded reason
+// (a retrieval record that could not be saved) says so: the reason is part of the words (U1 corrections, finding B), not only of the record.
+export const stoppedEarly = a => !!(a && a.reason && a.outcome !== 'refused');
 export function attemptWords(a) {
   const c = a.counts, e = eligibleOf(c), extra = [];
   if (a.outcome !== 'not-due' && c.notDue) extra.push(`${c.notDue} not due yet`);
@@ -121,93 +123,137 @@ export function attemptWords(a) {
   if (c.held) extra.push(`${c.held} suspended or held for review`);
   if (c.blocked) extra.push(`${c.blocked} not permitted now`);
   const tail = extra.length ? `; ${extra.join(', ')}` : '';
+  const stop = stoppedEarly(a) ? `. Stopped early: ${reasonWords(a.reason)}, so nothing more was requested` : '';
   switch (a.outcome) {
-    case 'refreshed': case 'partial': return `Refreshed ${c.read} of ${plural(e, 'eligible source')}${tail}`;
-    case 'not-due': return `No sources were due, so nothing was requested${tail}`;
-    case 'unsuccessful': return `Refresh unsuccessful${tail}`;
-    case 'unavailable': return `No source could be refreshed${tail}`;
+    case 'refreshed': case 'partial': return `Refreshed ${c.read} of ${plural(e, 'eligible source')}${tail}${stop}`;
+    case 'not-due': return `No sources were due, so nothing was requested${tail}${stop}`;
+    case 'unsuccessful': return `Refresh unsuccessful${tail}${stop}`;
+    case 'unavailable': return `No source could be refreshed${tail}${stop}`;
     case 'refused': return `Refresh did not run: ${reasonWords(a.reason)}`;
-    default: return 'No source is set up for refreshing';
+    default: return `No source is set up for refreshing${stop}`;
   }
 }
 
 // ---- readiness: what a press would do now, from the persisted restrictions (never a request) ----
 // { kind, state, due, notDue, held, blocked, next (ms or null), reasons: [code], unknown?: code }
-//   state 'ready'       at least one source is due;
+//   state 'ready'       at least one source is due (preliminary: the Refresh itself plans the batches and may defer some);
 //         'not-due'     none is due, and at least one will be at `next` (its interval, back-off or origin batch period);
 //         'unavailable' none is due or will become due by waiting (suspended, held for review, not approved or not permitted);
 //         'none'        no subscribed source at all;
 //         'unknown'     the state cannot be worked out (`unknown` names why); no time is invented;
 //         'trial'       a single-use trial session.
-export function readinessFrom(perSource, { kind }) {
-  const r = { kind, state: 'none', due: 0, notDue: 0, held: 0, blocked: 0, next: null, reasons: [] };
+export function readinessFrom(perSource, { kind, estimatedRequests = null, maxRequests = null } = {}) {
+  const r = { kind, state: 'none', due: 0, notDue: 0, held: 0, blocked: 0, deferred: 0, next: null, reasons: [], mismatchRisk: 0, mayDefer: false, maxRequests };
   for (const v of Object.values(perSource)) {
+    if (v.sharedOriginMismatch) r.mismatchRisk++;
     if (v.state === 'due') r.due++;
     else if (v.state === 'not-due') { r.notDue++; const u = Date.parse(v.until); if (Number.isFinite(u) && (r.next === null || u < r.next)) r.next = u; }
     else if (v.state === 'held') r.held++;
+    else if (v.state === 'deferred') r.deferred++;
     else { r.blocked++; if (v.reason && !r.reasons.includes(v.reason)) r.reasons.push(v.reason); }
   }
-  r.state = r.due ? 'ready' : r.notDue ? (r.next === null ? 'unknown' : 'not-due') : (r.held || r.blocked) ? 'unavailable' : 'none';
+  // A source deferred past the 19th feed at its address is due, just not in the next Refresh: it keeps the state "ready".
+  r.state = r.due || r.deferred ? 'ready' : r.notDue ? (r.next === null ? 'unknown' : 'not-due') : (r.held || r.blocked) ? 'unavailable' : 'none';
   if (r.state === 'unknown') r.unknown = 'next-time-unknown';
+  r.mayDefer = Number.isInteger(estimatedRequests) && Number.isInteger(maxRequests) && estimatedRequests > maxRequests;
   return r;
 }
-const BLOCK_WORDS = { 'no-standing-approval': 'no standing approval', 'permission-not-effective': 'its permission is not in effect', 'same-origin-mismatch': 'its limits differ from others at the same address' };
-const blockWord = code => BLOCK_WORDS[code] || (/^approval-/.test(code) ? `its approval ${code.slice(9).replace(/-/g, ' ')}` : /^eligibility-not-verified/.test(code) ? 'its trial evidence could not be verified' : 'not permitted now');
+const BLOCK_WORDS = { 'no-standing-approval': 'no standing approval', 'permission-not-effective': 'its permission is not in effect', 'same-origin-mismatch': 'its limits differ from another source at the same address', 'approval-withdrawn': 'its standing approval was withdrawn', 'approval-needs-review': 'its standing approval needs review', 'approval-lapsed': 'its standing approval has lapsed', 'identifier-inactive': 'the operator identifier is not active', 'identifier-contact-url-required': 'it needs a contact URL in the operator identifier', 'identifier-monitored-contact-required': 'it needs a monitored contact route' };
+const blockWord = code => BLOCK_WORDS[code] || (/^identifier-/.test(code) ? 'the operator identifier cannot be used for it' : /^approval-/.test(code) ? `its approval ${code.slice(9).replace(/-/g, ' ')}` : /^eligibility-not-verified/.test(code) ? 'its trial evidence could not be verified' : 'not permitted now');
+const cap = t => t.replace(/^./, c => c.toUpperCase());
 
-// ---- the view the frame shows, and its HTML ----
-// `link` points to where the detail is (Sources, or Reading now while stories arrive). `alert` marks a state that needs attention.
-export function frameView({ now, refreshing = false, building = false, progress = null, adopted = 0, readiness = null, attempt = null, lastSuccess = null, trialUsed = false }) {
-  // `alert`: something needs attention (the bar is flagged); `lineAlert`: the state itself is the problem (its line is marked). A failure in the last
-  // attempt flags the bar without marking a line that only says when the next refresh is possible.
-  const sub = [], v = { line: '', sub, link: null, busy: false, alert: false, lineAlert: false, state: 'idle' };
-  const success = lastSuccess ? `Last successful refresh: ${relativeWhen(Date.parse(lastSuccess), now)}.` : 'Not refreshed successfully yet.';
+// ---- the view the frame shows ----
+// A short hierarchy (U1 corrections, finding C), the same at every width:
+//   line   the state, in a few words ("No sources are due yet.");
+//   key    the one most relevant fact, usually a time ("Next eligible refresh: today, 02:55 GMT.");
+//   warn   anything that needs attention: always shown in full, never clipped or folded away, with its link;
+//   more   everything else, in a Details disclosure (keyboard and screen-reader accessible, no script needed).
+// `alert` flags the bar; `lineAlert` marks the line itself when the state is the problem. `sub` is all of it in order, for the page script and tests.
+export function frameView({ now, refreshing = false, building = false, progress = null, adopted = 0, readiness = null, attempt = null, lastSuccess = null, trialUsed = false,
+  attemptUnsaved = false, buildProblem = null, presentationStale = false, pagesBuiltAt = null }) {
+  const v = { state: 'idle', line: '', key: '', warn: [], more: [], link: null, linkIn: null, busy: false, alert: false, lineAlert: false, sub: [] };
+  const rel = ms => relativeWhen(ms, now);
+  const success = lastSuccess ? `Last successful refresh: ${rel(Date.parse(lastSuccess))}.` : 'Not refreshed successfully yet.';
+  const done = () => { v.sub = [...v.warn, ...(v.key ? [v.key] : []), ...v.more]; return v; };
+  const sources = { href: '/sources/', text: 'See Sources' };
   if (refreshing) {
     v.busy = true; v.state = 'refreshing'; v.line = 'Refreshing your sources…';
-    if (progress && Number.isInteger(progress.eligible)) sub.push(`${progress.read} of ${plural(progress.eligible, 'eligible source')} read so far.`);
-    if (adopted > 0) { sub.push(`${plural(adopted, 'story', 'stories')} ready to read.`); v.link = { href: '/live/', text: 'Open Reading now' }; }
-    return v;
+    v.key = progress && Number.isInteger(progress.eligible) ? `${progress.read} of ${plural(progress.eligible, 'planned source')} read so far.` : 'Starting.';
+    if (adopted > 0) { v.key += ` ${plural(adopted, 'story', 'stories')} ready to read.`; v.link = { href: '/live/', text: 'Open Reading now' }; v.linkIn = 'key'; }
+    return done();
   }
-  if (building) { v.state = 'building'; v.line = 'Updating your pages…'; sub.push(success); return v; }
-  const r = readiness || { state: 'unknown', unknown: 'not-known' };
-  if (r.state === 'trial') { v.state = 'trial'; v.line = trialUsed ? 'The approved trial run has been used.' : 'Single-use trial session.'; sub.push(trialUsed ? 'A further refresh needs a new, separately approved run.' : 'Refresh runs the approved plan once.'); }
-  else if (r.state === 'ready') { v.state = 'ready'; v.line = 'Ready to refresh.'; }
-  else if (r.state === 'not-due') { v.state = 'not-due'; v.line = 'No sources are due yet.'; sub.push(`Next eligible refresh: ${relativeWhen(r.next, now)}.`); }
-  else if (r.state === 'unavailable') {
-    v.state = 'unavailable'; v.line = 'No source can be refreshed now.'; v.link = { href: '/sources/', text: 'See Sources' };
-    const parts = []; if (r.held) parts.push(`${r.held} suspended or held for review`); if (r.blocked) parts.push(`${r.blocked} not refreshable: ${r.reasons.map(blockWord).join('; ')}`);
-    sub.push(`${parts.join(', ')}.`); v.alert = v.lineAlert = r.held > 0;
-  } else if (r.state === 'none') { v.state = 'none'; v.line = 'No source is set up for refreshing.'; v.link = { href: '/subscriptions/', text: 'See Subscriptions' }; }
-  else { v.state = 'unknown'; v.line = 'Refresh status is not available.'; sub.push(`${(reasonWords(r.unknown)).replace(/^./, c => c.toUpperCase())}.`); v.alert = v.lineAlert = true; }
-  if (['ready', 'not-due'].includes(r.state) && (r.held || r.blocked)) {   // the rest are said apart: waiting for an interval is not the same as being held
-    const parts = []; if (r.held) parts.push(`${r.held} suspended or held for review`); if (r.blocked) parts.push(`${r.blocked} not refreshable now`);
-    sub.push(`${parts.join(', ').replace(/^./, c => c.toUpperCase())}.`); v.link = { href: '/sources/', text: 'See Sources' }; v.alert = r.held > 0;
+  // A failed page build is said apart from the collection, which succeeded or not on its own; it stays until a build succeeds.
+  const buildWarn = () => {
+    if (!buildProblem || building) return;
+    v.alert = true;
+    if (buildProblem.code === 'build-superseded') v.warn.push('Pages not updated: what may be shown changed while they were being rebuilt.');
+    else v.warn.push(`Pages not updated: the rebuild failed. The pages shown were built ${pagesBuiltAt ? rel(Date.parse(pagesBuiltAt)) : 'earlier'}.${presentationStale ? ' Refresh or restart to try again.' : ''}`);
+  };
+  if (building) {
+    v.state = 'building'; v.line = 'Updating your pages…';
+    if (presentationStale) v.more.push('The pages are being rebuilt with this version\'s layout, from what is kept on this computer. Nothing is requested.');
+  } else {
+    const r = readiness || { state: 'unknown', unknown: 'not-known' };
+    if (r.state === 'trial') { v.state = 'trial'; v.line = trialUsed ? 'The approved trial run has been used.' : 'Single-use trial session.'; v.key = trialUsed ? 'A further refresh needs a new, separately approved run.' : 'Refresh runs the approved plan once.'; }
+    else if (r.state === 'ready') { v.state = 'ready'; v.line = 'Ready to refresh.'; v.more.push(`${plural(r.due, 'source')} ${r.due === 1 ? 'is' : 'are'} due now.`); }
+    else if (r.state === 'not-due') { v.state = 'not-due'; v.line = 'No sources are due yet.'; v.key = `Next eligible refresh: ${rel(r.next)}.`; }
+    else if (r.state === 'unavailable') {
+      v.state = 'unavailable'; v.line = 'No source can be refreshed now.';
+      const parts = []; if (r.held) parts.push(`${r.held} suspended or held for review`); if (r.blocked) parts.push(`${r.blocked} not refreshable: ${r.reasons.map(blockWord).join('; ')}`);
+      if (r.held) { v.alert = v.lineAlert = true; v.warn.push(`${cap(parts.join(', '))}.`); v.link = sources; v.linkIn = 'warn'; } else { v.key = `${cap(parts.join(', '))}.`; v.link = sources; v.linkIn = 'more'; }
+    } else if (r.state === 'none') { v.state = 'none'; v.line = 'No source is set up for refreshing.'; v.link = { href: '/subscriptions/', text: 'See Subscriptions' }; v.linkIn = 'more'; }
+    else { v.state = 'unknown'; v.line = 'Refresh status is not available.'; v.alert = v.lineAlert = true; v.warn.push(`${cap(reasonWords(r.unknown))}.`); v.link = sources; v.linkIn = 'warn'; }
+    // What is known but not certain is said as such (finding D): readiness is preliminary; the Refresh plans and may defer.
+    if (['ready', 'not-due'].includes(r.state)) {
+      if (r.held) { v.alert = true; v.warn.push(`${plural(r.held, 'source')} suspended or held for review.`); v.link = sources; v.linkIn = 'warn'; }
+      if (r.blocked) { v.more.push(`${r.blocked} not refreshable now: ${r.reasons.map(blockWord).join('; ')}.`); if (!v.link) { v.link = sources; v.linkIn = 'more'; } }
+      if (r.deferred) v.more.push(`${plural(r.deferred, 'source')} will wait for a later refresh (more than 19 feeds at one address).`);
+      if (r.mayDefer) v.more.push(`A refresh sends at most ${r.maxRequests} requests, so some due sources may wait for a later refresh.`);
+      if (r.mismatchRisk) v.more.push(`${plural(r.mismatchRisk, 'source')} share${r.mismatchRisk === 1 ? 's' : ''} an address with a source that has different limits, so they cannot all be read in the same refresh.`);
+    }
   }
+  // An attempt older than the last success is not the latest (its successor's record could not be saved, finding B): it is not shown as "last attempt".
+  if (attempt && lastSuccess && Date.parse(lastSuccess) > Date.parse(attempt.at) + 60_000) attempt = null;
   if (attempt) {
     const a = attempt, at = Date.parse(a.at), words = attemptWords(a);
+    const problem = a.counts.failed > 0 || ['unsuccessful', 'refused'].includes(a.outcome) || stoppedEarly(a);
     const sameAsSuccess = lastSuccess && ['refreshed', 'partial'].includes(a.outcome) && Math.abs(at - Date.parse(lastSuccess)) < 10 * 60_000;
-    if (sameAsSuccess) sub.push(`Last successful refresh: ${relativeWhen(Date.parse(lastSuccess), now)}. ${words}.`);
-    else { sub.push(`Last attempt: ${relativeWhen(at, now)}. ${words}.`); sub.push(success); }
-    // A failure needs attention; a source deferred to the next refresh or cancelled by a withdrawal does not, though the detail is in Sources.
-    if (a.counts.failed > 0 || ['unsuccessful', 'refused'].includes(a.outcome)) v.alert = true;
-    if ((v.alert || a.outcome === 'partial') && !v.link) v.link = { href: '/sources/', text: 'See Sources' };
-  } else if (r.state !== 'trial') sub.push(success);
-  return v;
+    const sentence = sameAsSuccess ? `${success} ${words}.` : `Last attempt: ${rel(at)}. ${words}.`;
+    if (problem) { v.alert = true; v.warn.unshift(sentence); if (!sameAsSuccess && v.key !== success) v.more.push(success); if (!v.link || v.linkIn !== 'warn') { v.link = sources; v.linkIn = 'warn'; } }
+    else { if (!v.key) v.key = sentence; else v.more.unshift(sentence); if (!sameAsSuccess && v.key !== success) v.more.push(success); if (a.outcome === 'partial' && !v.link) { v.link = sources; v.linkIn = 'more'; } }
+    if (attemptUnsaved) v.more.push('This attempt could not be recorded on this computer: it is shown here until Observable Personal closes.');
+  } else if (v.state !== 'trial') { if (!v.key) v.key = success; else if (v.key !== success) v.more.push(success); }
+  if (!v.key && v.state === 'building') v.key = success;
+  buildWarn();
+  return done();
 }
 
-// The frame's parts as the server writes them into a page (the generated pages, the shell pages and the first-run page carry the same markers).
-export const subHtml = v => `${v.sub.map(esc).join(' ')}${v.link ? `${v.sub.length ? ' ' : ''}<a class="hl" href="${esc(v.link.href)}">${esc(v.link.text)}</a>` : ''}`;
+// ---- the frame's parts as HTML, and the fill the server applies to every page it serves ----
+const linkHtml = l => `<a class="hl" href="${esc(l.href)}">${esc(l.text)}</a>`;
+export function frameParts(v) {
+  const withLink = (texts, where) => `${texts.map(esc).join(' ')}${v.link && v.linkIn === where ? `${texts.length ? ' ' : ''}${linkHtml(v.link)}` : ''}`;
+  return { line: esc(v.line), key: withLink(v.key ? [v.key] : [], 'key'), warn: withLink(v.warn, 'warn'), more: withLink(v.more, 'more'),
+    hasWarn: v.warn.length > 0, hasMore: v.more.length > 0 || (v.link && v.linkIn === 'more') };
+}
+// Kept for the page script and older callers: the whole detail as one line.
+export const subHtml = v => { const p = frameParts(v); return [p.warn, p.key, p.more].filter(Boolean).join(' '); };
 export function fillFrame(html, v, now) {
+  const p = frameParts(v);
   return html
     .replace(/<span\b[^>]*\bdata-obs="today"[^>]*>[^<]*<\/span>/g, () => `<span data-obs="today">${esc(todayLong(now))}</span>`)
     .replace(/<span\b[^>]*\bdata-obs="today-short"[^>]*>[^<]*<\/span>/g, () => `<span class="mhead-date" data-obs="today-short">${esc(todayShort(now))}</span>`)
     .replace(/<div\b[^>]*\bdata-obs="status"[^>]*>/g, () => `<div class="pbar-status" data-obs="status" data-personal-status role="status" data-state="${esc(v.state)}"${v.alert ? ' data-bad' : ''}${v.lineAlert ? ' data-line-bad' : ''}>`)
-    .replace(/<p\b[^>]*\bdata-obs="line"[^>]*>[^<]*<\/p>/g, () => `<p class="pbar-line" data-obs="line">${esc(v.line)}</p>`)
-    .replace(/<p\b[^>]*\bdata-obs="sub"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-sub" data-obs="sub">${subHtml(v)}</p>`)
+    .replace(/<(p|span)\b[^>]*\bdata-obs="line"[^>]*>[^<]*<\/\1>/g, (m, tag) => `<${tag} class="pbar-state" data-obs="line">${p.line}</${tag}>`)
+    .replace(/<span\b[^>]*\bdata-obs="key"[^>]*>[\s\S]*?<\/span>/g, () => `<span class="pbar-key" data-obs="key">${p.key}</span>`)
+    .replace(/<p\b[^>]*\bdata-obs="warn"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-warn" data-obs="warn"${p.hasWarn ? '' : ' hidden'}>${p.warn}</p>`)
+    .replace(/<details\b[^>]*\bdata-obs="more"[^>]*>[\s\S]*?<\/details>/g, () => `<details class="pbar-more" data-obs="more"${p.hasMore ? '' : ' hidden'}><summary>Details</summary><p class="pbar-more-in">${p.more}</p></details>`)
+    .replace(/<p\b[^>]*\bdata-obs="sub"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-sub" data-obs="sub">${subHtml(v)}</p>`)   // a page made by the first U1 draft
     .replace(/<button\b[^>]*\bdata-obs="refresh"[^>]*>/g, () => `<button type="button" class="pbtn" data-personal-refresh data-obs="refresh"${v.busy ? ' aria-disabled="true"' : ''}>`)
     .replace(/<span\b[^>]*\bdata-obs="label"[^>]*>[^<]*<\/span>/g, () => `<span data-obs="label">${v.busy ? 'Refreshing…' : 'Refresh'}</span>`);
 }
 
-// The bar's markup. The Astro component in the Personal copy of the site (patches.mjs, PERSONAL_BAR) carries the same markers; this one is used
-// where no generated layout exists yet (the first-run page).
+// The bar's markup. The Astro component in the Personal copy of the site (patches.mjs, PERSONAL_BAR) carries the same markers; this one is used where
+// no generated layout of this version exists (the first-run page, and pages made before U1 until they are rebuilt).
 export const REFRESH_ICON = '<svg class="pbtn-i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-export const BAR_MARKUP = `<div class="pbar" role="region" aria-label="Observable Personal: refresh and status"><div class="wrap pbar-in"><div class="pbar-status" data-obs="status" data-personal-status><p class="pbar-line" data-obs="line">Status not known yet.</p><p class="pbar-sub" data-obs="sub"></p></div><button type="button" class="pbtn" data-personal-refresh data-obs="refresh">${REFRESH_ICON}<span data-obs="label">Refresh</span></button></div></div>`;
+export const BAR_INNER = `<div class="pbar-status" data-obs="status" data-personal-status role="status"><p class="pbar-meta"><span data-obs="today">Today</span><span class="pbar-meta-x"> · Private reader · No background collection</span></p><p class="pbar-line"><span class="pbar-state" data-obs="line">Status not known yet.</span> <span class="pbar-key" data-obs="key"></span></p><p class="pbar-warn" data-obs="warn" hidden></p><details class="pbar-more" data-obs="more" hidden><summary>Details</summary><p class="pbar-more-in"></p></details></div><button type="button" class="pbtn" data-personal-refresh data-obs="refresh">${REFRESH_ICON}<span data-obs="label">Refresh</span></button>`;
+export const BAR_MARKUP = `<div class="pbar" role="region" aria-label="Observable Personal: refresh and status"><div class="wrap pbar-in">${BAR_INNER}</div></div>`;

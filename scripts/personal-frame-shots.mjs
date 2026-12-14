@@ -87,6 +87,38 @@ export async function frameShots({ browser, base, out, label, pages = ['/', '/la
   return { rows, fail };
 }
 
+// U1 corrections (finding E): the bar in each revised status state, in a real browser. `states` is [{ name, set, open }], where `set()` puts the
+// session in that state (a test seam on the running session) and `open` opens Details first. Screenshots of the top of the page at 390 and 1280 px
+// (and 320 px dark for the warnings), each with what the bar says and its height, and whether anything in the bar is clipped.
+export async function statusShots({ browser, base, out, label, states, log = () => {}, logShots = !!process.env.LOG_SHOTS }) {
+  mkdirSync(out, { recursive: true }); const rows = [];
+  for (const st of states) {
+    await st.set();
+    for (const [w, theme] of [[390, 'light'], [1280, 'light'], ...(st.dark ? [[320, 'dark']] : [])]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: HEIGHT(w) }, colorScheme: theme, reducedMotion: 'reduce' });
+      await ctx.route(u => !String(u).startsWith(base), r => r.abort());
+      try {
+        const page = await ctx.newPage(); await page.goto(base + '/', { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready);
+        if (st.open) await page.locator('.pbar [data-obs="more"] summary').click();
+        const m = await page.evaluate(() => {
+          const bar = document.querySelector('.pbar'), q = k => document.querySelector(`.pbar [data-obs="${k}"]`), shown = e => !!e && !e.hidden && e.getClientRects().length > 0;
+          const clipped = [...bar.querySelectorAll('[data-obs]')].filter(e => shown(e) && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && getComputedStyle(e).overflow !== 'visible').length;
+          const content = document.querySelector('main'), heads = content ? [...content.querySelectorAll('h1, h2, h3, .hA, .hB, .hC, .hD, .hE')].filter(e => e.getClientRects().length) : [];
+          return { bar: Math.round(bar.getBoundingClientRect().height), line: (q('line') || {}).textContent, key: (q('key') || {}).textContent, warn: shown(q('warn')) ? q('warn').textContent : '', details: shown(q('more')), detailsOpen: !!(q('more') && q('more').open),
+            moreText: q('more') && q('more').open ? q('more').querySelector('.pbar-more-in').textContent : '', clipped, warnVisible: shown(q('warn')) ? q('warn').getBoundingClientRect().bottom <= innerHeight : null,
+            firstHeading: heads.length ? Math.round(heads[0].getBoundingClientRect().top + scrollY) : null, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, live: document.querySelectorAll('[role="status"],[role="alert"],[aria-live]').length };
+        });
+        const name = `${label}-status-${st.name}-${w}-${theme}`;
+        await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: w, height: Math.min(HEIGHT(w), Math.max(240, m.bar + 220)) } });
+        if (logShots) logShot(join(out, `${name}.jpg`), name);
+        rows.push({ name, ...m }); log(`FRAMESTATE ${name}: ${JSON.stringify(m)}`);
+      } finally { await ctx.close(); }
+    }
+  }
+  writeFileSync(join(out, `${label}-status-states.json`), JSON.stringify(rows, null, 1));
+  return rows;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const A = process.argv.slice(2), arg = n => (A.includes('--' + n) ? A[A.indexOf('--' + n) + 1] : null);
   const req = createRequire(join(arg('workspace'), 'package.json')), { chromium } = req('playwright-core');

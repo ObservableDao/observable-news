@@ -2,6 +2,7 @@
 // script. A patch whose anchor is missing stops the build, so a change to the Public layout cannot silently drop a Personal control.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { BAR_INNER } from './frame.mjs';
 
 export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;min-width:0}
 .personal-page .row{display:flex;flex-wrap:wrap;gap:12px}
@@ -15,13 +16,19 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .personal-page input[type=url]{box-sizing:border-box;max-width:100%;min-width:0;width:100%}
 .personal-page{overflow-wrap:anywhere}
 .pbar{background:var(--band);color:var(--ink);border-bottom:1px solid var(--rule);font-size:14px;line-height:1.4}
-.pbar-in{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding-top:10px;padding-bottom:10px}
+.pbar-in{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding-top:8px;padding-bottom:8px}
 .pbar-status{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:2px}
-.pbar-line{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
-.pbar-sub{margin:0;color:var(--ink2)}
-.pbar-sub a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-.pbar-status[data-line-bad] .pbar-line{color:var(--vert)}
-.pbar-status[data-bad] .pbar-sub{color:var(--ink)}
+.pbar-meta{margin:0;font-size:13px;color:var(--ink3)}
+.pbar-line{margin:0;color:var(--ink2)}
+.pbar-state{font-size:15px;font-weight:700;color:var(--ink)}
+.pbar-status[data-line-bad] .pbar-state{color:var(--vert)}
+.pbar-warn{margin:2px 0 0;padding-left:10px;border-left:3px solid var(--vert);color:var(--ink);font-weight:600}
+.pbar-warn[hidden],.pbar-more[hidden]{display:none}
+.pbar-line a,.pbar-warn a,.pbar-more a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.pbar-more{color:var(--ink2)}
+.pbar-more>summary{display:inline-flex;align-items:center;min-height:24px;cursor:pointer;font-size:13px;font-weight:600;color:var(--ink)}
+.pbar-more>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.pbar-more-in{margin:2px 0 0}
 .pbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;padding:0 20px;border:0;border-radius:0;background:var(--ink);color:var(--bg);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
 .pbtn:hover{text-decoration:underline;text-underline-offset:3px}
 .pbtn:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
@@ -31,17 +38,19 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 @keyframes pspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.pbtn[aria-disabled="true"] .pbtn-i{animation:none}}
 .pbar-note{margin:0;padding-bottom:8px;font-size:13px;color:var(--ink2)}
-.plabel{display:inline-block;font-family:'DM Sans Variable','DM Sans',system-ui,sans-serif;font-style:normal;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:1.2;color:var(--ink);border-top:2px solid var(--ver);padding-top:3px}
-.brand .plabel{align-self:center}
+.plabel{display:inline-block;font-family:'DM Sans Variable','DM Sans',system-ui,sans-serif;font-style:normal;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:1.2;color:var(--ink);border-top:2px solid var(--ver);padding-top:2px;vertical-align:baseline}
+.utility.no-phone{display:none !important}
 .secnone{flex:1 1 auto;min-width:0;padding:10px 0;font-size:14px;color:var(--ink3)}
 .msec.msec-none{display:none !important}
 .roundups-m,#roundups{display:none !important}
 .latest-ro{margin:0 0 8px}
 @media (max-width:640px){
-.pbar-in{flex-wrap:nowrap;gap:12px;padding-top:8px;padding-bottom:8px}
+.pbar-in{flex-wrap:nowrap;align-items:flex-start;gap:12px;padding-top:8px;padding-bottom:8px}
 .pbar-status{flex:1 1 auto}
-.pbar-line{font-size:14px}
-.pbar-sub{font-size:12.5px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.pbar-meta{display:none}
+.pbar-state{font-size:14px}
+.pbar-line{font-size:13px}
+.pbar-warn{font-size:13px}
 .pbtn{padding:0 14px;font-size:14px}
 .mhead .mhead-in{grid-template-columns:minmax(0,1fr) auto;height:48px;gap:12px}
 .mhead .mhead-brand{justify-self:start;justify-content:flex-start;gap:8px}
@@ -99,14 +108,25 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     var buttons = function () { return [].slice.call(document.querySelectorAll('[data-personal-refresh]')); };
     function show(t, bad) { statuses.forEach(function (n) { n.textContent = t; if (bad) n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad'); }); }
     function busyButtons(on) { buttons().forEach(function (b) { if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); var l = b.querySelector('[data-obs="label"]'); if (l) l.textContent = on ? 'Refreshing…' : 'Refresh'; }); }
+    // The bar's parts (U1 corrections): the state and its key fact, warnings in full, the rest in Details. A part is only rewritten when its words
+    // change, so a poll that finds nothing new announces nothing; an open Details stays open.
+    function fill(el, texts, link) {
+      var t = texts.join(' '), want = t + (link ? (t ? ' ' : '') + link.text : '');
+      if (el.textContent === want) return false;
+      el.textContent = t;
+      if (link) { if (t) el.appendChild(document.createTextNode(' ')); var a = document.createElement('a'); a.className = 'hl'; a.href = link.href; a.textContent = link.text; el.appendChild(a); }
+      return true;
+    }
     function renderFrame(f) {
       if (!f) return;
       bars.forEach(function (n) {
-        var line = n.querySelector('[data-obs="line"]'), sub = n.querySelector('[data-obs="sub"]');
-        var text = (f.sub || []).join(' '), was = (line ? line.textContent : '') + '|' + (sub ? sub.textContent : '');
-        if (was === f.line + '|' + text + (f.link ? (text ? ' ' : '') + f.link.text : '')) return;   // unchanged: not announced again
-        if (line) line.textContent = f.line;
-        if (sub) { sub.textContent = text; if (f.link) { if (text) sub.appendChild(document.createTextNode(' ')); var a = document.createElement('a'); a.className = 'hl'; a.href = f.link.href; a.textContent = f.link.text; sub.appendChild(a); } }
+        var q = function (k) { return n.querySelector('[data-obs="' + k + '"]'); };
+        var line = q('line'), key = q('key'), warn = q('warn'), more = q('more'), sub = q('sub'), at = function (w) { return f.link && f.linkIn === w ? f.link : null; };
+        if (line && line.textContent !== f.line) line.textContent = f.line;
+        if (key) fill(key, f.key ? [f.key] : [], at('key'));
+        if (warn) { fill(warn, f.warn || [], at('warn')); warn.hidden = !(f.warn && f.warn.length); }
+        if (more) { var mi = more.querySelector('.pbar-more-in'); if (mi) fill(mi, f.more || [], at('more')); more.hidden = !((f.more && f.more.length) || at('more')); }
+        if (sub) fill(sub, f.sub || [], f.link);   // a page made by the first U1 draft
         n.setAttribute('data-state', f.state || ''); if (f.alert) n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad'); if (f.lineAlert) n.setAttribute('data-line-bad', ''); else n.removeAttribute('data-line-bad');
       });
       if (!refreshing) busyButtons(!!f.busy);
@@ -115,8 +135,9 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     function refreshStatus() {
       fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
         renderFrame(s.frame);
-        var bad = Object.keys(s.sources || {}).filter(function (k) { return s.sources[k] && s.sources[k].error; }).length;
-        show(s.status + (s.building ? ' · rebuilding' : '') + (bad ? ' · ' + bad + (bad === 1 ? ' source needs' : ' sources need') + ' attention (see Sources)' : '') + (s.error ? ' · ' + s.error : ''), !!(bad || s.error));
+        // The page's own status line says what the server says (statusLine) and flags only what the bar flags: no count of its own that could
+        // contradict the bar (U1 corrections, finding B).
+        show(s.status + (s.building ? ' · rebuilding' : '') + (s.error ? ' · ' + s.error : ''), !!(s.error || (s.frame && s.frame.alert)));
       }).catch(function () { show('This program is not running', true); bars.forEach(function (n) { var l = n.querySelector('[data-obs="line"]'); if (l) l.textContent = 'Observable Personal is not answering.'; n.setAttribute('data-bad', ''); }); });
     }
     // A change (a topic level, a subscription, a deletion, a refresh) is sent to this computer's server and then waited for: the page keeps its own layout, says
@@ -247,13 +268,7 @@ export const PERSONAL_BAR = `---
 import { SYNTHETIC } from '../lib/data';
 ---
 <div class="pbar" role="region" aria-label="Observable Personal: refresh and status">
-<div class="wrap pbar-in">
-<div class="pbar-status" data-obs="status" data-personal-status role="status">
-<p class="pbar-line" data-obs="line">Status not known yet.</p>
-<p class="pbar-sub" data-obs="sub"></p>
-</div>
-<button type="button" class="pbtn" data-personal-refresh data-obs="refresh"><svg class="pbtn-i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-obs="label">Refresh</span></button>
-</div>
+<div class="wrap pbar-in">${BAR_INNER}</div>
 {SYNTHETIC && <p class="wrap pbar-note">Fictional preview: every story here is invented. Nothing is collected from the internet and no publisher is involved.</p>}
 </div>
 `;
@@ -332,8 +347,8 @@ export const PATCHES = [
   ['src/layouts/Base.astro', '<span class="hl ser mast-brief">The Daily Briefing is ready</span>', '<span class="hl ser mast-brief">The Daily Briefing</span>'],
   // The masthead says how old the KEPT stories are (a fact of this set of pages), not "page updated" as if it were live.
   ['src/layouts/Base.astro', '<span class="row mast-upd"><span class="dot dot8" aria-hidden="true"></span>Page updated <time datetime={updated}>{hm(updated)} {zone(updated)}</time></span>', "<span class=\"row mast-upd\">{keptItems.size ? <>Kept stories as of <time datetime={updated}>{dateShort(updated)}, {hm(updated)} {zone(updated)}</time></> : 'No stories kept on this computer yet'}</span>"],
-  ['src/layouts/Base.astro', '<Wordmark /><span class="tagline">The world, in perspective.</span>', '<Wordmark /><span class="plabel">Personal</span><span class="tagline">Your private news reader.</span>'],
-  ['src/layouts/Base.astro', '<Wordmark class="wm-c" /><span class="tagline">The world, in perspective.</span>', '<Wordmark class="wm-c" /><span class="plabel">Personal</span><span class="tagline">Your private news reader.</span>'],
+  ['src/layouts/Base.astro', '<Wordmark /><span class="tagline">The world, in perspective.</span>', '<Wordmark /><span class="tagline"><span class="plabel">Personal</span> Your private news reader.</span>'],
+  ['src/layouts/Base.astro', '<Wordmark class="wm-c" /><span class="tagline">The world, in perspective.</span>', '<Wordmark class="wm-c" /><span class="tagline"><span class="plabel">Personal</span> Your private news reader.</span>'],
   ['src/layouts/Base.astro', '<ul class="secl">', "{bar.every(s => s.id === 'history-impact') && <span class=\"secnone\">No news section has kept stories yet. Every section is in the menu.</span>}<ul class=\"secl\">"],
   ['src/layouts/Base.astro', "<a href={d.href} aria-current={dest === d.name ? 'page' : undefined}><Icon name={d.icon} size={22} />{d.name}</a>", "(d.name === 'Briefing' || d.name === 'Explore') ? null : <><a href={d.href} aria-current={dest === d.name ? 'page' : undefined}><Icon name={d.icon} size={22} />{d.name}</a>{d.name === 'Saved' && <><a href=\"/search/\" data-menu-open=\"search\" aria-haspopup=\"dialog\"><Icon name=\"search\" size={22} />Search</a><a href=\"#menu\" role=\"button\" data-menu-open=\"panel\" aria-haspopup=\"dialog\" aria-expanded=\"false\" aria-controls=\"menu\"><Icon name=\"menu\" size={22} />Menu</a></>}</>"],
   // Wording that is untrue or irrelevant for Personal (decision D6): the Public tagline, planned roundups and "this morning".

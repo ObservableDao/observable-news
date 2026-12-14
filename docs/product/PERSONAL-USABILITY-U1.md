@@ -43,6 +43,8 @@ Nothing about collection changes. Authorisation gates, approvals, request budget
 | Collecting | Refreshing your sources… | 1 of 2 eligible sources read so far. |
 | Progressive | Refreshing your sources… | 20 stories ready to read. Open Reading now |
 | Updating pages | Updating your pages… | Last successful refresh: … |
+| Pages not updated | (readiness) | Warning: Pages not updated: the rebuild failed. The pages shown were built … |
+| Stopped early | (readiness) | Warning: Last attempt: … Stopped early: the retrieval record on this computer could not be saved … |
 | Refreshed or partial | (readiness) | Last successful refresh: today, 01:55 GMT. Refreshed 1 of 2 eligible sources; 1 failed. |
 | Not due, after a press | No sources are due yet. | Last attempt: … No sources were due, so nothing was requested. |
 | Unsuccessful | (readiness) | Last attempt: … Refresh unsuccessful; 1 failed. Flagged, with a link to Sources |
@@ -52,6 +54,20 @@ Nothing about collection changes. Authorisation gates, approvals, request budget
 | Trial session | Single-use trial session. | Refresh runs the approved plan once. |
 
 The words "up to date" are never used (a source that is not due may well have new material).
+
+## Corrections after review (14 December 2026)
+
+The targeted review of draft PR #66 raised five findings. What changed:
+
+* **A. Homes made before U1.** Each generation now records the presentation revision it was built with (`presentation` in `build/current.json`: a hash of `patches.mjs` and the tracked site files). When an existing home is opened and its pages are from an older revision, or from before U1 (no revision), the server rebuilds them once in that program run, from what is kept on the computer. Nothing is requested, and no permission, approval, eligibility, interval, hold, back-off, retained story, saved link, history or preference is read for change or written. Presentation staleness is kept apart from permission invalidation: the pages stay up while the rebuild runs. If the rebuild fails, the earlier pages stay, the server puts the frame in place of the earlier notice bar and points them at its own copy of the Personal stylesheet and script (`/_personal/personal.css`, `/_personal/personal.js`), and the bar says the rebuild failed. Opening pages and polling do not retry a failed rebuild. The next Refresh or restart tries once more. An up-to-date home is not rebuilt on opening.
+* **B. Status from operational errors.** The frame now receives:
+  * a failed or superseded page build ("Pages not updated: …"), said apart from the collection, which keeps its own result;
+  * a Refresh stopped because the retrieval record could not be saved ("Stopped early: the retrieval record on this computer could not be saved, so nothing more was requested"), shown as a warning; the existing stop and no automatic recovery request are unchanged;
+  * an attempt record that could not be saved: the bar shows this session's attempt and says it was not recorded, rather than an older record as the latest. After a restart, a saved attempt older than the last success is not shown as "last attempt".
+  The page script updates each part of the bar only when its words change, so an unchanged status is not announced again. The Sources page's own status paragraph no longer adds a separate count of problems.
+* **C. Hierarchy instead of a two-line clamp.** The bar shows the state, then one key fact (usually a time), then any warning in full (never clipped or folded away, with its link), then everything else under a Details disclosure. On wider screens the date and the "Private reader · No background collection" note sit in the bar, replacing the separate date strip; Refresh stays at the right. On phones the date stays in the header.
+* **D. Readiness uses the Refresh's own planning.** The batch planning (same-origin profile check, at most 19 feeds at one address) has been moved unchanged into a function that both the Refresh and readiness call. Readiness also reports a batch whose operator identifier cannot be built, which the Refresh refuses before any request. Sources past the 19th feed at an address are said to wait for a later refresh. When the planned requests exceed the Refresh's budget, the bar says some due sources may wait. Neither case is given a time.
+* **E. Evidence** is in the PR description.
 
 ## Tests
 

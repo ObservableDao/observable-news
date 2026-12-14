@@ -223,6 +223,29 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     assert.ok(genFiles.some(p => /pf_fragment/.test(p) && text(p).includes('news.example.org')), 'the search index holds it');
     const pg = await bc.newPage(); await pg.goto(s.url + '/latest/', { waitUntil: 'load' }); const latest = await pg.evaluate(() => document.body.innerText); await pg.close();
     assert.ok(latest.includes(KEPT), 'the browser shows the kept story on the generated pages');
+    // U1 corrections (finding E): the bar in each revised status state, in this real browser and layout. The states are put on the running session
+    // through its own fields (a test seam): a failed page build after a successful collection, a Refresh stopped by a retrieval record that could not
+    // be saved, an attempt that could not be recorded, and Details opened. Nothing is requested; the session is put back afterwards.
+    if (process.env.PERSONAL_BROWSER === '1') {
+      const { statusShots } = await import('../scripts/personal-frame-shots.mjs');
+      const F = await import('../src/personal/app/frame.mjs');
+      const keep = { buildProblem: s.session.buildProblem, latestAttempt: s.session.latestAttempt, attemptSaveFailed: s.session.attemptSaveFailed }, sentBefore = net.log.length;
+      const counts = o => ({ read: 0, notDue: 0, failed: 0, deferred: 0, held: 0, blocked: 0, cancelled: 0, ...o });
+      const states = [
+        { name: 'refreshed', set: () => {} },
+        { name: 'refreshed-details', open: true, set: () => {} },
+        { name: 'build-failed', dark: true, set: () => { s.session.buildProblem = { code: 'build-failed', at: new Date().toISOString() }; } },
+        { name: 'record-not-saved', dark: true, set: () => { s.session.buildProblem = null; s.session.latestAttempt = F.attemptRecord({ at: Date.now(), counts: counts({ read: 1, deferred: 1 }), reason: 'retrieval-state-write-failed' }); } },
+        { name: 'attempt-unsaved', open: true, set: () => { s.session.latestAttempt = F.attemptRecord({ at: Date.now(), counts: counts({ read: 2 }) }); s.session.attemptSaveFailed = true; } },
+      ];
+      const rows = await statusShots({ browser, base: s.url, out: join(process.env.PERSONAL_REPORT_DIR || tmpdir(), 'frame'), label: process.env.FRAME_LABEL || 'after', states, log: l => console.log(l) });
+      Object.assign(s.session, keep);
+      for (const r of rows) { assert.equal(r.clipped, 0, `${r.name}: nothing in the bar is clipped`); assert.ok(r.overflow <= 1, `${r.name}: no sideways scrolling`); if (r.warn) assert.equal(r.warnVisible, true, `${r.name}: the warning is on screen`); }
+      assert.ok(rows.find(r => r.name.includes('build-failed')).warn.startsWith('Pages not updated: the rebuild failed.'));
+      assert.match(rows.find(r => r.name.includes('record-not-saved')).warn, /Stopped early: the retrieval record on this computer could not be saved/);
+      assert.match(rows.find(r => r.name.includes('attempt-unsaved') && r.detailsOpen).moreText, /could not be recorded on this computer/);
+      assert.equal(net.log.length, sentBefore, 'no request');
+    }
     // Reading-only and withdrawn wording is in no file at all.
     const holding = files.filter(p => { const t = text(p); return t.includes(READ) || t.includes(GONE); });
     assert.deepEqual(holding, [], 'no file holds reading-only or withdrawn wording');

@@ -314,6 +314,24 @@ function selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set,
   return cands;
 }
 
+// One batch per origin: its feeds least recently attempted first, all with the same identification requirement and limit profile, at most 19 (the
+// planning a Refresh makes after selection, moved here unchanged in the U1 corrections so the interface's readiness applies exactly the same rules).
+// A source at the same origin with a different requirement or limit profile is blocked for this Refresh; one past the 19th feed is deferred.
+function planStandingBatches(cands, set, budget) {
+  const groups = new Map();
+  for (const c of cands) { if (!groups.has(c.origin)) groups.set(c.origin, []); groups.get(c.origin).push(c); }
+  const batchesPlanned = [];
+  for (const [origin, list] of groups) {
+    list.sort((a, b) => a.lr - b.lr || (a.id < b.id ? -1 : 1));
+    const head = list[0], same = c => c.requirement === head.requirement && LIMIT_PROFILE.every(k => c.L[k] === head.L[k]);
+    const ok = [];
+    for (const c of list) { if (!same(c)) set(c.id, 'blocked', 'same-origin-mismatch'); else if (ok.length < budget.maxFeedsPerOrigin) ok.push(c); else set(c.id, 'deferred', 'more-than-19-feeds-at-this-origin'); }
+    batchesPlanned.push({ origin, feeds: ok, key: Math.min(...ok.map(c => c.lr)) });
+  }
+  batchesPlanned.sort((a, b) => a.key - b.key || (a.origin < b.origin ? -1 : 1));
+  return batchesPlanned;
+}
+
 // Read-only readiness for the interface (U1): what a press would do now, from the persisted retrieval record, the ledger, permissions and holds. It
 // sends nothing and writes nothing (unlike a Refresh, it does not record an unrecorded narrowing; approvalStatus reports the narrowed state). Returns
 // per-source { state: 'due' | 'not-due' | 'held' | 'blocked', reason, until } or { unknown: code } when it cannot be worked out.
@@ -325,11 +343,26 @@ export function standingReadiness(ctx, { now = Date.now() } = {}) {
   try { cur = currentScopes(ctx, today); user = loadUser(ctx); } catch (e) { return { unknown: 'configuration-unusable' }; }
   if (cur.unusable) return { unknown: 'configuration-unusable' };
   const out = {}, eligibleAt = new Map();
-  const set = (id, o, reason) => { out[id] = { state: o === 'not-due' ? 'not-due' : o === 'held' ? 'held' : 'blocked', reason }; };
+  const set = (id, o, reason) => { out[id] = { state: ['not-due', 'held', 'deferred'].includes(o) ? o : 'blocked', reason }; };
   const cands = selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set, eligibleAt });
-  for (const c of cands) out[c.id] = { state: 'due' };
+  const planned = planStandingBatches(cands, set, STANDING_BUDGET);   // the same planning as a Refresh: same-origin mismatches blocked, the 20th feed deferred
+  // A batch whose identifier cannot be built now is refused by a Refresh before any request (executeStandingBatch): it is reported as not refreshable.
+  const idRecord = readJson(ctx, IDENTIFIER_RECORD, null), version = programVersion();
+  for (const b of planned) {
+    let refusal = null; try { userAgentFor(idRecord, version, b.feeds[0].requirement); } catch (e) { refusal = `identifier-${e.code || 'refused'}`; }
+    for (const c of b.feeds) out[c.id] = refusal ? { state: 'blocked', reason: refusal } : { state: 'due' };
+  }
+  const usable = planned.filter(b => b.feeds.every(c => out[c.id].state === 'due'));
   for (const [id, at] of eligibleAt) if (out[id] && out[id].state === 'not-due') out[id].until = new Date(at).toISOString();
-  return { sources: out };
+  // What cannot be known in advance is said, not guessed: a source that is not due now but shares an origin with an approved source of another
+  // requirement or limit profile may be held back by the same rule when it is due; and a Refresh sends at most `maxRequests` requests (each origin's
+  // robots.txt as well), so the rest wait for a later Refresh. The interface reports these as possibilities, never as a time.
+  const approved = cur.cfg.sources.filter(sc => out[sc.id] && (['due', 'not-due', 'deferred'].includes(out[sc.id].state) || out[sc.id].reason === 'same-origin-mismatch'));
+  const profilesAt = new Map(), originOf = sc => new URL(sc.scope.feedUrls[0]).origin;
+  for (const sc of approved) { const L = (cur.scopes.get(sc.id) || {}).limits || {}, k = `${identificationOf(sc)}|${LIMIT_PROFILE.map(x => L[x]).join(',')}`; if (!profilesAt.has(originOf(sc))) profilesAt.set(originOf(sc), new Set()); profilesAt.get(originOf(sc)).add(k); }
+  for (const sc of approved) if (profilesAt.get(originOf(sc)).size > 1) out[sc.id].sharedOriginMismatch = true;
+  const estimatedRequests = usable.reduce((n, b) => n + b.feeds.length + 1, 0);
+  return { sources: out, estimatedRequests, maxRequests: STANDING_BUDGET.maxRequests };
 }
 
 // `mono` is the monotonic clock and `pressedAtMono` the moment Refresh was pressed on it: the 40 s cut-off and the 45 s deadline are measured from the
@@ -349,18 +382,7 @@ async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport,
   if (cur.unusable) throw new PlanRefused('configuration-unusable', cur.unusable);
   const user = loadUser(ctx);
   const cands = selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set });
-  // One batch per origin: its feeds least recently attempted first, all with the same identification requirement and limit profile, at most 19.
-  const groups = new Map();
-  for (const c of cands) { if (!groups.has(c.origin)) groups.set(c.origin, []); groups.get(c.origin).push(c); }
-  const batchesPlanned = [];
-  for (const [origin, list] of groups) {
-    list.sort((a, b) => a.lr - b.lr || (a.id < b.id ? -1 : 1));
-    const head = list[0], same = c => c.requirement === head.requirement && LIMIT_PROFILE.every(k => c.L[k] === head.L[k]);
-    const ok = [];
-    for (const c of list) { if (!same(c)) set(c.id, 'blocked', 'same-origin-mismatch'); else if (ok.length < budget.maxFeedsPerOrigin) ok.push(c); else set(c.id, 'deferred', 'more-than-19-feeds-at-this-origin'); }
-    batchesPlanned.push({ origin, feeds: ok, key: Math.min(...ok.map(c => c.lr)) });
-  }
-  batchesPlanned.sort((a, b) => a.key - b.key || (a.origin < b.origin ? -1 : 1));
+  const batchesPlanned = planStandingBatches(cands, set, budget);
   // For the interface's progress only (U1): how many sources this Refresh will try to read. A count; it changes nothing that follows.
   if (typeof onPlan === 'function') { try { onPlan({ eligible: batchesPlanned.reduce((n, b) => n + b.feeds.length, 0) }); } catch { /* reporting only */ } }
   for (let i = 0; i < batchesPlanned.length; i++) {

@@ -113,7 +113,8 @@ test('FR-U1-3 every Refresh state of the bar, with no invented time and no "up t
   const none = F.readinessFrom({}, { kind: 'standing' });
   const noTime = F.readinessFrom({ a: { state: 'not-due' } }, { kind: 'standing' });
   const attempt = o => F.attemptRecord({ at: now, counts: { read: 0, notDue: 0, failed: 0, deferred: 0, held: 0, blocked: 0, cancelled: 0, ...o } });
-  const v = o => { const x = F.frameView({ now, lastSuccess: success, ...o }); return { ...x, text: `${x.line} ${F.subHtml(x)}` }; };
+  // Each state is read as the bar shows it: the line, its key fact, the warnings shown in full, and the rest under Details (U1 corrections, finding C).
+  const v = o => { const x = F.frameView({ now, lastSuccess: success, ...o }); const p = F.frameParts(x); return { ...x, p, text: `${x.line} ${F.subHtml(x)}` }; };
   const cases = {
     ready: v({ readiness: ready }), notDue: v({ readiness: notDue }), held: v({ readiness: held }), blocked: v({ readiness: blocked }), none: v({ readiness: none }), unknown: v({ readiness: noTime }),
     collecting: v({ refreshing: true, progress: { read: 1, eligible: 2 } }), progressive: v({ refreshing: true, progress: { read: 1, eligible: 2 }, adopted: 20 }), building: v({ building: true }),
@@ -122,26 +123,31 @@ test('FR-U1-3 every Refresh state of the bar, with no invented time and no "up t
     unsuccessful: v({ readiness: ready, attempt: attempt({ failed: 1 }) }), refused: v({ readiness: ready, attempt: F.attemptRecord({ at: now, refused: 'collection-lock-ambiguous' }) }),
     trial: v({ readiness: { kind: 'trial', state: 'trial' } }), trialUsed: v({ readiness: { kind: 'trial', state: 'trial' }, trialUsed: true }), never: v({ readiness: ready, lastSuccess: null }),
   };
-  assert.match(cases.ready.text, /^Ready to refresh\. Last successful refresh: today, 01:55 GMT\.$/); assert.equal(cases.ready.alert, false);
-  assert.match(cases.notDue.text, /^No sources are due yet\. Next eligible refresh: today, 02:55 GMT\. Last successful refresh: today, 01:55 GMT\.$/, 'the EARLIEST time any source becomes due'); assert.equal(cases.notDue.alert, false, 'waiting for an interval is not a problem');
-  assert.match(cases.held.text, /^No source can be refreshed now\. 1 suspended or held for review\. Last successful refresh/); assert.equal(cases.held.alert, true); assert.match(cases.held.text, /href="\/sources\/"/);
-  assert.match(cases.blocked.text, /1 not refreshable: no standing approval/);
-  assert.match(cases.none.text, /^No source is set up for refreshing\./);
-  assert.match(cases.unknown.text, /^Refresh status is not available\. The next eligible time cannot be worked out/); assert.doesNotMatch(cases.unknown.text, /Next eligible refresh:/, 'no time is invented');
-  assert.equal(cases.collecting.busy, true); assert.match(cases.collecting.text, /^Refreshing your sources… 1 of 2 eligible sources read so far\.$/);
-  assert.match(cases.progressive.text, /20 stories ready to read\. <a class="hl" href="\/live\/">Open Reading now<\/a>/);
-  assert.match(cases.building.text, /^Updating your pages… Last successful refresh/);
-  assert.match(cases.refreshed.text, /Last successful refresh: today, 01:55 GMT\. Refreshed 2 of 2 eligible sources\./); assert.equal(cases.refreshed.alert, false);
-  assert.match(cases.partial.text, /Last attempt: today, 02:10 GMT\. Refreshed 1 of 2 eligible sources; 1 failed\. Last successful refresh: today, 01:55 GMT\./); assert.equal(cases.partial.alert, true);
-  assert.equal(cases.partial.lineAlert, false, 'a failure in the last attempt does not mark the line that says when the next refresh is'); assert.equal(cases.held.lineAlert, true); assert.equal(cases.unknown.lineAlert, true);
-  assert.match(cases.withdrawn.text, /Refreshed 2 of 3 eligible sources; 1 cancelled\./); assert.equal(cases.withdrawn.alert, false, 'a source cancelled by its withdrawal is not a failure'); assert.match(cases.withdrawn.text, /See Sources/);
-  assert.match(cases.deferred.text, /1 deferred to the next refresh/); assert.equal(cases.deferred.alert, false);
-  assert.match(cases.pressNotDue.text, /^No sources are due yet\. Next eligible refresh: today, 02:55 GMT\. Last attempt: today, 02:10 GMT\. No sources were due, so nothing was requested\. Last successful refresh/); assert.equal(cases.pressNotDue.alert, false);
-  assert.match(cases.unsuccessful.text, /Last attempt: today, 02:10 GMT\. Refresh unsuccessful; 1 failed\./); assert.equal(cases.unsuccessful.alert, true);
-  assert.match(cases.refused.text, /Refresh did not run: an earlier collection lock could not be proved abandoned/); assert.equal(cases.refused.alert, true);
-  assert.match(cases.trial.text, /^Single-use trial session\. Refresh runs the approved plan once\.$/); assert.match(cases.trialUsed.text, /^The approved trial run has been used\./);
-  assert.match(cases.never.text, /Not refreshed successfully yet\./);
-  for (const [k, x] of Object.entries(cases)) { assert.doesNotMatch(x.text, /up to date/i, `${k}: no "up to date" claim`); assert.doesNotMatch(x.text, /UTC/, `${k}: London time`); assert.equal(x.busy, k === 'collecting' || k === 'progressive', k); }
+  const c = cases;
+  assert.equal(c.ready.line, 'Ready to refresh.'); assert.equal(c.ready.key, 'Last successful refresh: today, 01:55 GMT.'); assert.deepEqual(c.ready.warn, []); assert.deepEqual(c.ready.more, ['1 source is due now.']); assert.equal(c.ready.alert, false);
+  assert.equal(c.notDue.line, 'No sources are due yet.'); assert.equal(c.notDue.key, 'Next eligible refresh: today, 02:55 GMT.', 'the EARLIEST time any source becomes due'); assert.deepEqual(c.notDue.more, ['Last successful refresh: today, 01:55 GMT.']); assert.equal(c.notDue.alert, false, 'waiting for an interval is not a problem');
+  assert.equal(c.held.line, 'No source can be refreshed now.'); assert.deepEqual(c.held.warn, ['1 suspended or held for review.']); assert.match(c.held.p.warn, /href="\/sources\/"/); assert.equal(c.held.alert, true); assert.equal(c.held.lineAlert, true);
+  assert.equal(c.blocked.key, '1 not refreshable: no standing approval.'); assert.equal(c.blocked.alert, false); assert.match(c.blocked.p.more, /See Sources/);
+  assert.equal(c.none.line, 'No source is set up for refreshing.');
+  assert.equal(c.unknown.line, 'Refresh status is not available.'); assert.match(c.unknown.warn[0], /^The next eligible time cannot be worked out/); assert.doesNotMatch(c.unknown.text, /Next eligible refresh:/, 'no time is invented'); assert.equal(c.unknown.lineAlert, true);
+  assert.equal(c.collecting.busy, true); assert.equal(c.collecting.line, 'Refreshing your sources…'); assert.equal(c.collecting.key, '1 of 2 planned sources read so far.');
+  assert.match(c.progressive.p.key, /20 stories ready to read\. <a class="hl" href="\/live\/">Open Reading now<\/a>/);
+  assert.equal(c.building.line, 'Updating your pages…'); assert.match(c.building.key, /^Last successful refresh/);
+  assert.equal(c.refreshed.key, 'Next eligible refresh: today, 02:55 GMT.'); assert.deepEqual(c.refreshed.more, ['Last successful refresh: today, 01:55 GMT. Refreshed 2 of 2 eligible sources.']); assert.equal(c.refreshed.alert, false);
+  assert.deepEqual(c.partial.warn, ['Last attempt: today, 02:10 GMT. Refreshed 1 of 2 eligible sources; 1 failed.'], 'a failure is shown in full, not folded away'); assert.match(c.partial.p.warn, /See Sources/); assert.equal(c.partial.alert, true);
+  assert.equal(c.partial.lineAlert, false, 'a failure in the last attempt does not mark the line that says when the next refresh is'); assert.equal(c.partial.key, 'Next eligible refresh: today, 02:55 GMT.');
+  assert.deepEqual(c.withdrawn.warn, []); assert.match(c.withdrawn.more[0], /Refreshed 2 of 3 eligible sources; 1 cancelled\./); assert.equal(c.withdrawn.alert, false, 'a source cancelled by its withdrawal is not a failure'); assert.match(c.withdrawn.p.more, /See Sources/);
+  assert.match(c.deferred.text, /1 deferred to the next refresh/); assert.equal(c.deferred.alert, false);
+  assert.equal(c.pressNotDue.key, 'Next eligible refresh: today, 02:55 GMT.'); assert.equal(c.pressNotDue.more[0], 'Last attempt: today, 02:10 GMT. No sources were due, so nothing was requested.'); assert.equal(c.pressNotDue.alert, false);
+  assert.match(c.unsuccessful.warn[0], /^Last attempt: today, 02:10 GMT\. Refresh unsuccessful; 1 failed\.$/); assert.equal(c.unsuccessful.alert, true);
+  assert.match(c.refused.warn[0], /Refresh did not run: an earlier collection lock could not be proved abandoned/); assert.equal(c.refused.alert, true);
+  assert.equal(c.trial.line, 'Single-use trial session.'); assert.equal(c.trial.key, 'Refresh runs the approved plan once.'); assert.equal(c.trialUsed.line, 'The approved trial run has been used.');
+  assert.equal(c.never.key, 'Not refreshed successfully yet.');
+  for (const [k, x] of Object.entries(cases)) {
+    assert.doesNotMatch(x.text, /up to date/i, `${k}: no "up to date" claim`); assert.doesNotMatch(x.text, /UTC/, `${k}: London time`); assert.equal(x.busy, k === 'collecting' || k === 'progressive', k);
+    assert.ok(x.line && (x.key || x.warn.length), `${k}: a state and either its key fact or a warning are always visible`);
+    if (x.alert) assert.ok(x.warn.length || x.lineAlert, `${k}: whatever flags the bar is visible without opening Details`);
+  }
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -159,7 +165,7 @@ test('FR-U1-4 every served page carries today\'s date and the frame: generated p
     try {
       const r = await get(s, '/'); assert.equal(r.status, 503); assert.ok(barOf(r.text), 'the bar is on the first-run page'); assert.match(r.text, /data-personal-refresh/); assert.match(r.text, /\/_personal\/personal\.js/);
       assert.equal((await get(s, '/_personal/personal.js')).text, PERSONAL_JS);
-      assert.match(plain(barOf(r.text)), /^(Ready to refresh\.|Updating your pages…) Not refreshed successfully yet\.$/);
+      assert.match(plain(barOf(r.text)), /(Ready to refresh\.|Updating your pages…) Not refreshed successfully yet\./); assert.doesNotMatch(plain(barOf(r.text)), /yet\..*Not refreshed successfully yet/, 'said once');
     } finally { await s.close(); }
   }
   const failing = { astro: false };
@@ -248,7 +254,7 @@ test('FR-U1-6 a standing session: opening, navigating, waiting past the eligible
     const r1 = await post(s, '/api/refresh'); await s.idle();
     assert.equal(r1.attempt.outcome, 'refreshed', JSON.stringify(r1.attempt)); assert.equal(r1.attempt.counts.read, 2); const sent = net.log.length; assert.ok(sent >= 2);
     st = await state(s); assert.equal(st.frame.state, 'not-due'); const lr = Math.max(...Object.values(readFetchState(h.ctx).sources).map(x => x.lastRequestAt || 0));
-    assert.match(st.frame.sub[0], new RegExp(`^Next eligible refresh: (today|tomorrow), ${F.clockTime(Math.min(...Object.values(readFetchState(h.ctx).sources).map(x => x.lastRequestAt)) + 3600_000)}\\.$`));
+    assert.match(st.frame.key, new RegExp(`^Next eligible refresh: (today|tomorrow), ${F.clockTime(Math.min(...Object.values(readFetchState(h.ctx).sources).map(x => x.lastRequestAt)) + 3600_000)}\\.$`));
     assert.ok(lr > 0);
     // pressing again before then sends nothing and is recorded as "not due", never as a failure
     clock.t += 10 * 60_000; const r2 = await post(s, '/api/refresh'); await s.idle();
@@ -257,10 +263,10 @@ test('FR-U1-6 a standing session: opening, navigating, waiting past the eligible
     // a back-off at one origin that ends after its interval: the next eligible time is the latest end that applies to that source
     const until = clock.t + 3 * 3600_000; const fs0 = readFetchState(h.ctx); fs0.origins['https://one.example'] = { ...(fs0.origins['https://one.example'] || {}), blockedUntil: until };
     fs0.origins['https://two.example'] = { ...(fs0.origins['https://two.example'] || {}), blockedUntil: until + 600_000 }; atomicWrite(h.ctx, FETCH_STATE_FILE, fs0);
-    st = await state(s); assert.match(st.frame.sub[0], new RegExp(`^Next eligible refresh: (today|tomorrow), ${F.clockTime(until)}\\.$`), JSON.stringify(st.frame));
+    st = await state(s); assert.match(st.frame.key, new RegExp(`^Next eligible refresh: (today|tomorrow), ${F.clockTime(until)}\\.$`), JSON.stringify(st.frame));
     // a hold on one source: said apart from waiting, and pointing to Sources
     const fs1 = readFetchState(h.ctx); fs1.sources.alpha = { ...fs1.sources.alpha, hold: { code: 'suspended-http-403', httpStatus: 403, at: new Date(clock.t).toISOString() } }; atomicWrite(h.ctx, FETCH_STATE_FILE, fs1);
-    st = await state(s); assert.match(st.frame.sub.join(' '), /1 suspended or held for review\./); assert.equal(st.frame.alert, true);
+    st = await state(s); assert.deepEqual(st.frame.warn, ['1 source suspended or held for review.'], 'a hold is a warning, shown in full'); assert.equal(st.frame.alert, true); assert.match(st.frame.key, /^Next eligible refresh/, 'the other source still has its time');
     // an unreadable retrieval record: no time is invented, and nothing rewrites the file
     writeFileSync(join(h.home, FETCH_STATE_FILE), '{ not json'); const m0 = statSync(join(h.home, FETCH_STATE_FILE)).mtimeMs;
     st = await state(s); assert.equal(st.frame.state, 'unknown'); assert.equal(st.frame.line, 'Refresh status is not available.'); assert.match(st.frame.sub.join(' '), /retrieval record on this computer cannot be read/); assert.doesNotMatch(st.frame.sub.join(' '), /Next eligible/);
@@ -306,7 +312,8 @@ test('FR-U1-7 the Personal copy of the layout: the bar on every page, phone tabs
   // Latest points to Reading now
   assert.match(rd('src/pages/latest/index.astro'), /href="\/live\/">Reading now<\/a>/);
   // the bar: content-free, the frame's markers, an accessible name, 44 px targets, and no motion under reduced motion
-  for (const m of ['data-obs="status"', 'data-obs="line"', 'data-obs="sub"', 'data-obs="refresh"', 'data-obs="label"', 'role="status"', 'aria-label="Observable Personal: refresh and status"']) assert.ok(PERSONAL_BAR.includes(m), m);
+  for (const m of ['data-obs="status"', 'data-obs="today"', 'data-obs="line"', 'data-obs="key"', 'data-obs="warn"', 'data-obs="more"', '<summary>Details</summary>', 'data-obs="refresh"', 'data-obs="label"', 'role="status"', 'aria-label="Observable Personal: refresh and status"']) assert.ok(PERSONAL_BAR.includes(m), m);
+  assert.doesNotMatch(PERSONAL_CSS, /line-clamp/, 'nothing in the bar is clipped (U1 corrections, finding C)');
   assert.match(PERSONAL_CSS, /\.pbtn\{[^}]*min-height:44px;min-width:44px/); assert.match(PERSONAL_CSS, /@media \(prefers-reduced-motion:reduce\)\{\.pbtn\[aria-disabled="true"\] \.pbtn-i\{animation:none\}\}/);
   assert.match(PERSONAL_CSS, /\.pbtn:focus-visible\{outline:3px solid var\(--focus\)/);
   assert.match(PERSONAL_CSS, /@media \(max-width:359px\)\{\.mhead \.mhead-date\{display:none\}\}/, 'below 360 px the date gives way to the name and label (they collided at 320 px in CI screenshots)');
