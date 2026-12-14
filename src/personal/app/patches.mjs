@@ -29,7 +29,7 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .pbar-more>summary::-webkit-details-marker{display:none}
 .pbar-more>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .pbar-panel{position:absolute;z-index:60;top:100%;right:40px;width:min(440px,calc(100vw - 32px));box-sizing:border-box;max-height:70vh;overflow:auto;margin-top:1px;padding:12px 16px;background:var(--bg);color:var(--ink2);border:1px solid var(--rule);border-top:2px solid var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.12);font-size:14px;text-align:left}
-.pbar-panel p{margin:0 0 6px}
+.pbar-panel p{margin:0 0 6px;white-space:pre-line}
 .pbar-panel p:last-child{margin-bottom:0}
 .pbar-state{color:var(--ink);font-weight:700}
 .pbar-warn{padding-left:10px;border-left:3px solid var(--vert);color:var(--ink);font-weight:600}
@@ -114,7 +114,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     // The bar's parts (U1 corrections): the state and its key fact, warnings in full, the rest in Details. A part is only rewritten when its words
     // change, so a poll that finds nothing new announces nothing; an open Details stays open.
     function fill(el, texts, link) {
-      var t = texts.join(' '), want = t + (link ? (t ? ' ' : '') + link.text : '');
+      var t = texts.join('\n'), want = t + (link ? (t ? ' ' : '') + link.text : '');
       if (el.textContent === want) return false;
       el.textContent = t;
       if (link) { if (t) el.appendChild(document.createTextNode(' ')); var a = document.createElement('a'); a.className = 'hl'; a.href = link.href; a.textContent = link.text; el.appendChild(a); }

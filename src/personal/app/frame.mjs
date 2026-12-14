@@ -264,7 +264,8 @@ export function frameView({ now, refreshing = false, building = false, progress 
 // ---- the frame's parts as HTML, and the fill the server applies to every page it serves ----
 const linkHtml = l => `<a class="hl" href="${esc(l.href)}">${esc(l.text)}</a>`;
 export function frameParts(v) {
-  const withLink = (texts, where) => `${texts.map(esc).join(' ')}${v.link && v.linkIn === where ? `${texts.length ? ' ' : ''}${linkHtml(v.link)}` : ''}`;
+  // Each item of Details on its own line (the panel keeps line breaks), so a list of facts is not one run-on paragraph.
+  const withLink = (texts, where) => `${texts.map(esc).join('\n')}${v.link && v.linkIn === where ? `${texts.length ? ' ' : ''}${linkHtml(v.link)}` : ''}`;
   return { line: esc(v.line), key: withLink(v.key ? [v.key] : [], 'key'), warn: withLink(v.warn, 'warn'), more: withLink(v.more, 'more'),
     hasWarn: v.warn.length > 0, hasMore: v.more.length > 0 || (v.link && v.linkIn === 'more'), hasKey: !!v.key || (v.link && v.linkIn === 'key'),
     short: esc(v.short || ''), flag: esc(v.flag || '') };

@@ -10,23 +10,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   281,
+   265,
    1356,
    2044
   ],
   "h1Box": [
    124,
-   348,
+   332,
    737,
    92
   ],
   "over": 0,
   "buttons": 30,
-  "links": 117
+  "links": 118
  },
  "briefing|desktop|light": {
   "h1": "The Daily Briefing",
@@ -39,23 +39,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    1466
   ],
   "h1Box": [
    124,
-   357,
+   341,
    434,
    57
   ],
   "over": 0,
   "buttons": 13,
-  "links": 94
+  "links": 95
  },
  "saved|desktop|light": {
   "h1": "Saved stories",
@@ -68,23 +68,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    333
   ],
   "h1Box": [
    124,
-   303,
+   286,
    297,
    57
   ],
   "over": 0,
   "buttons": 7,
-  "links": 75
+  "links": 76
  },
  "subscriptions|desktop|light": {
   "h1": "Subscriptions",
@@ -97,23 +97,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    2335
   ],
   "h1Box": [
    124,
-   303,
+   286,
    321,
    57
   ],
   "over": 0,
   "buttons": 51,
-  "links": 74
+  "links": 75
  },
  "topics|desktop|light": {
   "h1": "Your topics",
@@ -126,23 +126,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    865
   ],
   "h1Box": [
    124,
-   303,
+   286,
    266,
    57
   ],
   "over": 0,
   "buttons": 28,
-  "links": 75
+  "links": 76
  },
  "sources|desktop|light": {
   "h1": "Sources and health",
@@ -155,23 +155,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    1372
   ],
   "h1Box": [
    124,
-   303,
+   286,
    437,
    57
   ],
   "over": 0,
   "buttons": 7,
-  "links": 74
+  "links": 75
  },
  "history|desktop|light": {
   "h1": "Reading history",
@@ -184,23 +184,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    452
   ],
   "h1Box": [
    124,
-   303,
+   286,
    371,
    57
   ],
   "over": 0,
   "buttons": 8,
-  "links": 74
+  "links": 75
  },
  "reading-now|desktop|light": {
   "h1": "Reading now",
@@ -213,23 +213,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    959
   ],
   "h1Box": [
    124,
-   303,
+   286,
    307,
    57
   ],
   "over": 0,
   "buttons": 16,
-  "links": 83
+  "links": 84
  },
  "home|desktop|dark": {
   "h1": "Sample: Fictional frigate completes sea trials off the Northern Isles",
@@ -242,23 +242,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   281,
+   265,
    1356,
    2044
   ],
   "h1Box": [
    124,
-   348,
+   332,
    737,
    92
   ],
   "over": 0,
   "buttons": 30,
-  "links": 117
+  "links": 118
  },
  "briefing|desktop|dark": {
   "h1": "The Daily Briefing",
@@ -271,23 +271,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    1466
   ],
   "h1Box": [
    124,
-   357,
+   341,
    434,
    57
   ],
   "over": 0,
   "buttons": 13,
-  "links": 94
+  "links": 95
  },
  "saved|desktop|dark": {
   "h1": "Saved stories",
@@ -300,23 +300,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    333
   ],
   "h1Box": [
    124,
-   303,
+   286,
    297,
    57
   ],
   "over": 0,
   "buttons": 7,
-  "links": 75
+  "links": 76
  },
  "subscriptions|desktop|dark": {
   "h1": "Subscriptions",
@@ -329,23 +329,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    2335
   ],
   "h1Box": [
    124,
-   303,
+   286,
    321,
    57
   ],
   "over": 0,
   "buttons": 51,
-  "links": 74
+  "links": 75
  },
  "topics|desktop|dark": {
   "h1": "Your topics",
@@ -358,23 +358,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    865
   ],
   "h1Box": [
    124,
-   303,
+   286,
    266,
    57
   ],
   "over": 0,
   "buttons": 28,
-  "links": 75
+  "links": 76
  },
  "sources|desktop|dark": {
   "h1": "Sources and health",
@@ -387,23 +387,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    1372
   ],
   "h1Box": [
    124,
-   303,
+   286,
    437,
    57
   ],
   "over": 0,
   "buttons": 7,
-  "links": 74
+  "links": 75
  },
  "history|desktop|dark": {
   "h1": "Reading history",
@@ -416,23 +416,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    523
   ],
   "h1Box": [
    124,
-   303,
+   286,
    371,
    57
   ],
   "over": 0,
   "buttons": 8,
-  "links": 74
+  "links": 75
  },
  "reading-now|desktop|dark": {
   "h1": "Reading now",
@@ -445,23 +445,23 @@
    84,
    0,
    1356,
-   87
+   71
   ],
   "main": [
    84,
-   235,
+   218,
    1356,
    959
   ],
   "h1Box": [
    124,
-   303,
+   286,
    307,
    57
   ],
   "over": 0,
   "buttons": 16,
-  "links": 83
+  "links": 84
  },
  "home|phone|light": {
   "h1": "Sample: Fictional frigate completes sea trials off the Northern Isles",
@@ -474,23 +474,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   311,
+   299,
    390,
    4123
   ],
   "h1Box": [
    16,
-   346,
+   334,
    358,
    150
   ],
   "over": 0,
   "buttons": 30,
-  "links": 117
+  "links": 118
  },
  "briefing|phone|light": {
   "h1": "The Daily Briefing",
@@ -503,23 +503,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    2733
   ],
   "h1Box": [
    16,
-   315,
+   303,
    358,
    39
   ],
   "over": 0,
   "buttons": 13,
-  "links": 94
+  "links": 95
  },
  "saved|phone|light": {
   "h1": "Saved stories",
@@ -532,23 +532,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    447
   ],
   "h1Box": [
    16,
-   313,
+   301,
    201,
    39
   ],
   "over": 0,
   "buttons": 7,
-  "links": 75
+  "links": 76
  },
  "subscriptions|phone|light": {
   "h1": "Subscriptions",
@@ -561,23 +561,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    3108
   ],
   "h1Box": [
    16,
-   313,
+   301,
    218,
    39
   ],
   "over": 0,
   "buttons": 51,
-  "links": 74
+  "links": 75
  },
  "topics|phone|light": {
   "h1": "Your topics",
@@ -590,23 +590,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    1421
   ],
   "h1Box": [
    16,
-   313,
+   301,
    180,
    39
   ],
   "over": 0,
   "buttons": 28,
-  "links": 75
+  "links": 76
  },
  "sources|phone|light": {
   "h1": "Sources and health",
@@ -619,23 +619,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    1855
   ],
   "h1Box": [
    16,
-   313,
+   301,
    297,
    39
   ],
   "over": 0,
   "buttons": 7,
-  "links": 74
+  "links": 75
  },
  "history|phone|light": {
   "h1": "Reading history",
@@ -648,23 +648,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    615
   ],
   "h1Box": [
    16,
-   313,
+   301,
    252,
    39
   ],
   "over": 0,
   "buttons": 8,
-  "links": 74
+  "links": 75
  },
  "reading-now|phone|light": {
   "h1": "Reading now",
@@ -677,23 +677,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    1857
   ],
   "h1Box": [
    16,
-   313,
+   301,
    208,
    39
   ],
   "over": 0,
   "buttons": 16,
-  "links": 83
+  "links": 84
  },
  "home|phone|dark": {
   "h1": "Sample: Fictional frigate completes sea trials off the Northern Isles",
@@ -706,23 +706,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   311,
+   299,
    390,
    4123
   ],
   "h1Box": [
    16,
-   346,
+   334,
    358,
    150
   ],
   "over": 0,
   "buttons": 30,
-  "links": 117
+  "links": 118
  },
  "briefing|phone|dark": {
   "h1": "The Daily Briefing",
@@ -735,23 +735,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    2733
   ],
   "h1Box": [
    16,
-   315,
+   303,
    358,
    39
   ],
   "over": 0,
   "buttons": 13,
-  "links": 94
+  "links": 95
  },
  "saved|phone|dark": {
   "h1": "Saved stories",
@@ -764,23 +764,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    447
   ],
   "h1Box": [
    16,
-   313,
+   301,
    201,
    39
   ],
   "over": 0,
   "buttons": 7,
-  "links": 75
+  "links": 76
  },
  "subscriptions|phone|dark": {
   "h1": "Subscriptions",
@@ -793,23 +793,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    3108
   ],
   "h1Box": [
    16,
-   313,
+   301,
    218,
    39
   ],
   "over": 0,
   "buttons": 51,
-  "links": 74
+  "links": 75
  },
  "topics|phone|dark": {
   "h1": "Your topics",
@@ -822,23 +822,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    1421
   ],
   "h1Box": [
    16,
-   313,
+   301,
    180,
    39
   ],
   "over": 0,
   "buttons": 28,
-  "links": 75
+  "links": 76
  },
  "sources|phone|dark": {
   "h1": "Sources and health",
@@ -851,23 +851,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    1855
   ],
   "h1Box": [
    16,
-   313,
+   301,
    297,
    39
   ],
   "over": 0,
   "buttons": 7,
-  "links": 74
+  "links": 75
  },
  "history|phone|dark": {
   "h1": "Reading history",
@@ -880,23 +880,23 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    615
   ],
   "h1Box": [
    16,
-   313,
+   301,
    252,
    39
   ],
   "over": 0,
   "buttons": 8,
-  "links": 74
+  "links": 75
  },
  "reading-now|phone|dark": {
   "h1": "Reading now",
@@ -909,22 +909,22 @@
    0,
    49,
    390,
-   105
+   93
   ],
   "main": [
    0,
-   245,
+   233,
    390,
    1857
   ],
   "h1Box": [
    16,
-   313,
+   301,
    208,
    39
   ],
   "over": 0,
   "buttons": 16,
-  "links": 83
+  "links": 84
  }
 }
