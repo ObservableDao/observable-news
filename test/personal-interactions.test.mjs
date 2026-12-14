@@ -47,7 +47,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
   const text = async page => { for (let i = 0; ; i++) { try { await page.waitForLoadState('load'); return await page.evaluate(() => document.body.innerText); } catch (e) { if (i > 5 || !/Execution context was destroyed/.test(String(e && e.message))) throw e; await sleep(300); } } }; // the page reloads itself when a rebuild finishes; read again after such a reload
   // The bar as a person reads it (U1 corrections): the state and key fact, any warning, and Details opened as they would open it.
   // U1 refinement: the slim row's short status and flag, and the account in Details (read as text, without opening it).
-  const barText = async page => page.locator('.pbar').first().evaluate(b => `${b.querySelector('[data-obs="status"]').textContent} ${b.querySelector('.pbar-panel').textContent}`.replace(/\s+/g, ' '));
+  const barText = async page => page.locator('.pbar').first().evaluate(b => [...b.querySelectorAll('[data-obs="short"], [data-obs="flag"], .pbar-panel p')].map(e => e.textContent).join(' ').replace(/\s+/g, ' '));
   const clickRefresh = async page => { const [resp] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/refresh')), page.locator('.pbar [data-personal-refresh]').click()]); await s.idle(); await sleep(300); await page.waitForLoadState('load'); return { ok: resp.status() === 200 }; };
   const keeperHeadline = 'Fictional Treasury publishes a quarterly borrowing summary';
   let page;
