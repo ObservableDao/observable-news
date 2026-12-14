@@ -46,7 +46,8 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
   };
   const text = async page => { for (let i = 0; ; i++) { try { await page.waitForLoadState('load'); return await page.evaluate(() => document.body.innerText); } catch (e) { if (i > 5 || !/Execution context was destroyed/.test(String(e && e.message))) throw e; await sleep(300); } } }; // the page reloads itself when a rebuild finishes; read again after such a reload
   // The bar as a person reads it (U1 corrections): the state and key fact, any warning, and Details opened as they would open it.
-  const barText = async page => { const sum = page.locator('.pbar [data-obs="more"]:not([hidden]) summary'); if (await sum.count() && !(await page.locator('.pbar [data-obs="more"]').evaluate(d => d.open))) await sum.click(); return page.locator('.pbar [data-personal-status]').innerText(); };
+  // U1 refinement: the slim row's short status and flag, and the account in Details (read as text, without opening it).
+  const barText = async page => page.locator('.pbar').first().evaluate(b => `${b.querySelector('[data-obs="status"]').textContent} ${b.querySelector('.pbar-panel').textContent}`.replace(/\s+/g, ' '));
   const clickRefresh = async page => { const [resp] = await Promise.all([page.waitForResponse(r => r.url().endsWith('/api/refresh')), page.locator('.pbar [data-personal-refresh]').click()]); await s.idle(); await sleep(300); await page.waitForLoadState('load'); return { ok: resp.status() === 200 }; };
   const keeperHeadline = 'Fictional Treasury publishes a quarterly borrowing summary';
   let page;
@@ -74,8 +75,8 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await scenario('refresh: the minimum interval is respected and shown; a later refresh reads the sources again', async () => {
       await go(page, '/'); const n = tr.requests.length; const r = await clickRefresh(page); assert.equal(r.ok, true);
       assert.equal(tr.requests.length, n, 'a manual refresh did not override the retrieval interval');
-      await until(async () => /^No sources are due yet\./.test(await page.locator('.pbar [data-obs="line"]').innerText()), 'the bar says no source is due');
-      assert.match(await page.locator('.pbar [data-obs="key"]').innerText(), /Next eligible refresh: today, \d\d:\d\d GMT\./); await snapshot(page, 'ia-bar-not-due-desktop');
+      await until(async () => /^Nothing due until \d\d:\d\d$/.test(await page.locator('.pbar [data-obs="short"]').innerText()), 'the bar answers the press: nothing was due');
+      assert.match(await barText(page), /No sources are due yet\. .*Next eligible refresh: today, \d\d:\d\d GMT\./); await snapshot(page, 'ia-bar-not-due-desktop');
       const st = await (await page.request.get(s.url + '/api/state')).json(); assert.ok(Object.values(st.sources).some(x => x.refresh && x.refresh.status === 'skipped' && x.refresh.nextAllowedAt));
       clock += 31 * 60_000; await go(page, '/'); await clickRefresh(page); assert.ok(tr.requests.length > n, 'the sources were read again');
       await page.waitForLoadState('load'); assert.match(await barText(page), /Last successful refresh/);
@@ -240,7 +241,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
     await scenario('failure and recovery: an unreadable source is reported with its reason, the others keep working, and it recovers', async () => {
       const url = 'https://sample-aero-desk.example/feed.xml', good = tr.feeds.get(url); tr.feeds.set(url, { error: 'timeout' });
       await go(page, '/'); clock += 61 * 60_000; await clickRefresh(page);
-      await until(async () => /1 failed/.test(await page.locator('[data-personal-status]').first().innerText()), 'the failure on the status line');
+      await until(async () => /1 failed/.test(await barText(page)), 'the failure on the bar'); assert.equal((await page.locator('.pbar [data-obs="flag"]').innerText()).trim(), '1 source failed');
       assert.equal(await page.locator('.pbar [data-obs="status"][data-bad]').count(), 1, 'flagged'); await snapshot(page, 'ia-bar-failure-desktop');
       await go(page, '/sources/'); const t = await text(page); assert.match(t, /Sample Aero Desk[\s\S]*Could not be read/); assert.match(t, /Working/, 'other sources work');
       await snapshot(page, 'ia-sources-failure-desktop');

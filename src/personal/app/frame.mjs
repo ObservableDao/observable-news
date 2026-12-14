@@ -34,6 +34,12 @@ export function relativeWhen(ms, now) {
   const word = days === 0 ? 'today' : days === -1 ? 'yesterday' : days === 1 ? 'tomorrow' : null;
   return word ? `${word}, ${a.hour}:${a.minute} ${zoneOf(ms)}` : londonWhen(ms);
 }
+// The compact time on the bar (U1 refinement, 14 December): "01:06" today, "yesterday 22:07", or "5 Dec 22:07". The zone is given in Details.
+export function shortWhen(ms, now) {
+  const a = londonParts(ms), b = londonParts(now);
+  const days = Math.round((Date.parse(`${a.dayKey}T12:00:00Z`) - Date.parse(`${b.dayKey}T12:00:00Z`)) / 86_400_000), hm = `${a.hour}:${a.minute}`;
+  return days === 0 ? hm : days === -1 ? `yesterday ${hm}` : `${a.day} ${a.month.slice(0, 3)} ${hm}`;
+}
 
 // ---- the most recent attempt: classification, words, and the persisted record ----
 export const COUNT_KEYS = ['read', 'notDue', 'failed', 'deferred', 'held', 'blocked', 'cancelled'];
@@ -169,12 +175,39 @@ const cap = t => t.replace(/^./, c => c.toUpperCase());
 //   warn   anything that needs attention: always shown in full, never clipped or folded away, with its link;
 //   more   everything else, in a Details disclosure (keyboard and screen-reader accessible, no script needed).
 // `alert` flags the bar; `lineAlert` marks the line itself when the state is the problem. `sub` is all of it in order, for the page script and tests.
+// U1 refinement (14 December): the bar itself shows only `short` (the last successful refresh time, or what is happening now) and, when something
+// needs attention, `flag` (a few words, never clipped); everything above is the content of the Details disclosure (`details`, in reading order).
+export const NOT_DUE_NOTICE_MS = 90_000;
 export function frameView({ now, refreshing = false, building = false, progress = null, adopted = 0, readiness = null, attempt = null, lastSuccess = null, trialUsed = false,
   attemptUnsaved = false, buildProblem = null, presentationStale = false, pagesBuiltAt = null }) {
-  const v = { state: 'idle', line: '', key: '', warn: [], more: [], link: null, linkIn: null, busy: false, alert: false, lineAlert: false, sub: [] };
+  const v = { state: 'idle', line: '', key: '', warn: [], more: [], link: null, linkIn: null, busy: false, alert: false, lineAlert: false, sub: [], short: '', flag: '', flagLevel: '', details: [] };
   const rel = ms => relativeWhen(ms, now);
   const success = lastSuccess ? `Last successful refresh: ${rel(Date.parse(lastSuccess))}.` : 'Not refreshed successfully yet.';
-  const done = () => { v.sub = [...v.warn, ...(v.key ? [v.key] : []), ...v.more]; return v; };
+  const done = () => { v.sub = [...v.warn, ...(v.key ? [v.key] : []), ...v.more]; compact(); return v; };
+  // The compact bar. A not-due press is answered on the bar for a short while ("Nothing due until 02:55"); after that the bar shows the last
+  // successful refresh again. Flags, most important first; one is shown, with how many more Details holds.
+  const compact = () => {
+    const a = attempt, rd = readiness, pressedRecently = a && a.outcome === 'not-due' && now - Date.parse(a.at) >= 0 && now - Date.parse(a.at) < NOT_DUE_NOTICE_MS;
+    v.short = v.state === 'refreshing' ? 'Refreshing news…' : v.state === 'building' ? 'Updating pages…' : v.state === 'trial' ? (trialUsed ? 'Trial run used' : 'Trial session')
+      : pressedRecently ? (rd && Number.isFinite(rd.next) ? `Nothing due until ${shortWhen(rd.next, now)}` : 'Nothing due yet')
+      : lastSuccess ? `Refreshed ${shortWhen(Date.parse(lastSuccess), now)}` : 'Not refreshed yet';
+    const flags = [];
+    if (buildProblem && !building) flags.push('Pages not updated');
+    if (a && v.state !== 'refreshing') {
+      if (a.outcome === 'refused') flags.push('Refresh did not run');
+      else if (a.reason === 'retrieval-state-write-failed') flags.push('Refresh stopped: retrieval record could not be saved');
+      else if (stoppedEarly(a)) flags.push('Refresh stopped early');
+      else if (a.outcome === 'unsuccessful') flags.push('Refresh failed');
+      else if (a.counts && a.counts.failed > 0) flags.push(`${plural(a.counts.failed, 'source')} failed`);
+    }
+    if (rd && rd.held && v.state !== 'refreshing') flags.push(`${plural(rd.held, 'source')} held for review`);
+    if (v.state === 'unknown') flags.push('Refresh status unavailable');
+    v.flagLevel = flags.length ? 'warn' : '';
+    if (!flags.length && v.state === 'unavailable') { flags.push('No source can be refreshed now'); v.flagLevel = 'info'; }
+    if (!flags.length && v.state === 'none') { flags.push('No sources set up'); v.flagLevel = 'info'; }
+    v.flag = flags.length ? `${flags[0]}${flags.length > 1 ? ` (${flags.length - 1} more in Details)` : ''}` : '';
+    v.details = [v.line, ...v.warn, ...(v.key ? [v.key] : []), ...v.more].filter(Boolean);
+  };
   const sources = { href: '/sources/', text: 'See Sources' };
   if (refreshing) {
     v.busy = true; v.state = 'refreshing'; v.line = 'Refreshing your sources…';
@@ -233,7 +266,8 @@ const linkHtml = l => `<a class="hl" href="${esc(l.href)}">${esc(l.text)}</a>`;
 export function frameParts(v) {
   const withLink = (texts, where) => `${texts.map(esc).join(' ')}${v.link && v.linkIn === where ? `${texts.length ? ' ' : ''}${linkHtml(v.link)}` : ''}`;
   return { line: esc(v.line), key: withLink(v.key ? [v.key] : [], 'key'), warn: withLink(v.warn, 'warn'), more: withLink(v.more, 'more'),
-    hasWarn: v.warn.length > 0, hasMore: v.more.length > 0 || (v.link && v.linkIn === 'more') };
+    hasWarn: v.warn.length > 0, hasMore: v.more.length > 0 || (v.link && v.linkIn === 'more'), hasKey: !!v.key || (v.link && v.linkIn === 'key'),
+    short: esc(v.short || ''), flag: esc(v.flag || '') };
 }
 // Kept for the page script and older callers: the whole detail as one line.
 export const subHtml = v => { const p = frameParts(v); return [p.warn, p.key, p.more].filter(Boolean).join(' '); };
@@ -242,11 +276,13 @@ export function fillFrame(html, v, now) {
   return html
     .replace(/<span\b[^>]*\bdata-obs="today"[^>]*>[^<]*<\/span>/g, () => `<span data-obs="today">${esc(todayLong(now))}</span>`)
     .replace(/<span\b[^>]*\bdata-obs="today-short"[^>]*>[^<]*<\/span>/g, () => `<span class="mhead-date" data-obs="today-short">${esc(todayShort(now))}</span>`)
-    .replace(/<div\b[^>]*\bdata-obs="status"[^>]*>/g, () => `<div class="pbar-status" data-obs="status" data-personal-status role="status" data-state="${esc(v.state)}"${v.alert ? ' data-bad' : ''}${v.lineAlert ? ' data-line-bad' : ''}>`)
+    .replace(/<div\b[^>]*\bdata-obs="status"[^>]*>/g, () => `<div class="pbar-status" data-obs="status" data-personal-status role="status" data-state="${esc(v.state)}"${v.flagLevel === 'warn' ? ' data-bad' : ''}>`)
+    .replace(/<span\b[^>]*\bdata-obs="short"[^>]*>[^<]*<\/span>/g, () => `<span class="pbar-short" data-obs="short">${p.short}</span>`)
+    .replace(/<span\b[^>]*\bdata-obs="flag"[^>]*>[^<]*<\/span>/g, () => `<span class="pbar-flag" data-obs="flag"${v.flagLevel ? ` data-level="${v.flagLevel}"` : ' hidden'}>${p.flag}</span>`)
     .replace(/<(p|span)\b[^>]*\bdata-obs="line"[^>]*>[^<]*<\/\1>/g, (m, tag) => `<${tag} class="pbar-state" data-obs="line">${p.line}</${tag}>`)
-    .replace(/<span\b[^>]*\bdata-obs="key"[^>]*>[\s\S]*?<\/span>/g, () => `<span class="pbar-key" data-obs="key">${p.key}</span>`)
+    .replace(/<(p|span)\b[^>]*\bdata-obs="key"[^>]*>[\s\S]*?<\/\1>/g, (m, tag) => `<${tag} class="pbar-key" data-obs="key"${p.hasKey ? '' : ' hidden'}>${p.key}</${tag}>`)
     .replace(/<p\b[^>]*\bdata-obs="warn"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-warn" data-obs="warn"${p.hasWarn ? '' : ' hidden'}>${p.warn}</p>`)
-    .replace(/<details\b[^>]*\bdata-obs="more"[^>]*>[\s\S]*?<\/details>/g, () => `<details class="pbar-more" data-obs="more"${p.hasMore ? '' : ' hidden'}><summary>Details</summary><p class="pbar-more-in">${p.more}</p></details>`)
+    .replace(/<p\b[^>]*\bdata-obs="moretext"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-more-in" data-obs="moretext"${p.hasMore ? '' : ' hidden'}>${p.more}</p>`)
     .replace(/<p\b[^>]*\bdata-obs="sub"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-sub" data-obs="sub">${subHtml(v)}</p>`)   // a page made by the first U1 draft
     .replace(/<button\b[^>]*\bdata-obs="refresh"[^>]*>/g, () => `<button type="button" class="pbtn" data-personal-refresh data-obs="refresh"${v.busy ? ' aria-disabled="true"' : ''}>`)
     .replace(/<span\b[^>]*\bdata-obs="label"[^>]*>[^<]*<\/span>/g, () => `<span data-obs="label">${v.busy ? 'Refreshing…' : 'Refresh'}</span>`);
@@ -255,5 +291,8 @@ export function fillFrame(html, v, now) {
 // The bar's markup. The Astro component in the Personal copy of the site (patches.mjs, PERSONAL_BAR) carries the same markers; this one is used where
 // no generated layout of this version exists (the first-run page, and pages made before U1 until they are rebuilt).
 export const REFRESH_ICON = '<svg class="pbtn-i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-export const BAR_INNER = `<div class="pbar-status" data-obs="status" data-personal-status role="status"><p class="pbar-meta"><span data-obs="today">Today</span><span class="pbar-meta-x"> · Private reader · No background collection</span></p><p class="pbar-line"><span class="pbar-state" data-obs="line">Status not known yet.</span> <span class="pbar-key" data-obs="key"></span></p><p class="pbar-warn" data-obs="warn" hidden></p><details class="pbar-more" data-obs="more" hidden><summary>Details</summary><p class="pbar-more-in"></p></details></div><button type="button" class="pbtn" data-personal-refresh data-obs="refresh">${REFRESH_ICON}<span data-obs="label">Refresh</span></button>`;
+// The bar (U1 refinement): one slim row. On wider screens it is the masthead's utility strip (today's date and "Private reader" on the left); on a phone
+// it sits under the compact wordmark. The live region holds only the short status and its flag; the full account is in Details, which opens over
+// the page below the row and is changed by the page script only where its words change (it stays open and keeps focus across polls).
+export const BAR_INNER = `<p class="pbar-meta"><span data-obs="today">Today</span><span class="pbar-meta-x"> · Private reader · No background collection</span></p><div class="pbar-status" data-obs="status" data-personal-status role="status"><span class="pbar-short" data-obs="short">Not refreshed yet</span><span class="pbar-flag" data-obs="flag" hidden></span></div><details class="pbar-more" data-obs="more"><summary>Details<span class="sr"> about refreshing</span></summary><div class="pbar-panel"><p class="pbar-state" data-obs="line">Status not known yet.</p><p class="pbar-warn" data-obs="warn" hidden></p><p class="pbar-key" data-obs="key" hidden></p><p class="pbar-more-in" data-obs="moretext" hidden></p><p class="pbar-src"><a class="hl" href="/sources/">Sources and health</a></p></div></details><button type="button" class="pbtn" data-personal-refresh data-obs="refresh">${REFRESH_ICON}<span data-obs="label">Refresh</span></button>`;
 export const BAR_MARKUP = `<div class="pbar" role="region" aria-label="Observable Personal: refresh and status"><div class="wrap pbar-in">${BAR_INNER}</div></div>`;

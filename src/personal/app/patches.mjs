@@ -15,23 +15,26 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .personal-page .saved-row>*{min-width:0;max-width:100%}
 .personal-page input[type=url]{box-sizing:border-box;max-width:100%;min-width:0;width:100%}
 .personal-page{overflow-wrap:anywhere}
-.pbar{background:var(--band);color:var(--ink);border-bottom:1px solid var(--rule);font-size:14px;line-height:1.4}
-.pbar-in{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding-top:8px;padding-bottom:8px}
-.pbar-status{flex:1 1 320px;min-width:0}
-.pbar-meta{margin:0 0 2px;font-size:13px;color:var(--ink3)}
-.pbar-line{display:inline;margin:0;color:var(--ink2)}
-.pbar-state{font-size:15px;font-weight:700;color:var(--ink)}
-.pbar-status[data-line-bad] .pbar-state{color:var(--vert)}
-.pbar-warn{margin:4px 0 2px;padding-left:10px;border-left:3px solid var(--vert);color:var(--ink);font-weight:600}
-.pbar-status .pbar-warn[hidden],.pbar-status .pbar-more[hidden]{display:none}
-.pbar-line a,.pbar-warn a,.pbar-more a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-.pbar-more{color:var(--ink2)}
-.pbar-more:not([open]){display:inline;margin-left:.5em}
-.pbar-warn:not([hidden])+.pbar-more:not([open]){margin-left:0}
-.pbar-more>summary{display:inline-flex;align-items:center;min-height:24px;cursor:pointer;font-size:13px;font-weight:600;color:var(--ink)}
+.pbar{background:var(--bg);color:var(--ink2);border-bottom:1px solid var(--rule);font-size:13px;line-height:1.4}
+.pbar-in{position:relative;display:flex;flex-wrap:nowrap;align-items:center;gap:6px 16px;min-height:44px;padding-top:4px;padding-bottom:4px}
+.pbar-meta{flex:1 1 auto;min-width:0;margin:0;color:var(--ink2)}
+.pbar-status{flex:0 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 12px;text-align:right}
+.pbar-short{color:var(--ink);font-weight:600;white-space:nowrap}
+.pbar-flag{color:var(--vert);font-weight:700}
+.pbar-flag[data-level="warn"]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--ver);vertical-align:1px}
+.pbar-flag[data-level="info"]{color:var(--ink2);font-weight:600}
+.pbar-flag[hidden],.pbar-panel [hidden]{display:none}
+.pbar-more{flex:none}
+.pbar-more>summary{display:inline-flex;align-items:center;min-height:32px;padding:0 2px;cursor:pointer;list-style:none;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.pbar-more>summary::-webkit-details-marker{display:none}
 .pbar-more>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.pbar-more-in{margin:2px 0 0}
-.pbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;padding:0 20px;border:0;border-radius:0;background:var(--ink);color:var(--bg);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.pbar-panel{position:absolute;z-index:60;top:100%;right:40px;width:min(440px,calc(100vw - 32px));box-sizing:border-box;max-height:70vh;overflow:auto;margin-top:1px;padding:12px 16px;background:var(--bg);color:var(--ink2);border:1px solid var(--rule);border-top:2px solid var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.12);font-size:14px;text-align:left}
+.pbar-panel p{margin:0 0 6px}
+.pbar-panel p:last-child{margin-bottom:0}
+.pbar-state{color:var(--ink);font-weight:700}
+.pbar-warn{padding-left:10px;border-left:3px solid var(--vert);color:var(--ink);font-weight:600}
+.pbar-panel a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.pbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;min-width:44px;padding:0 14px;border:0;border-radius:0;background:var(--ink);color:var(--bg);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .pbtn:hover{text-decoration:underline;text-underline-offset:3px}
 .pbtn:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .pbtn[aria-disabled="true"]{opacity:.75;cursor:progress;text-decoration:none}
@@ -47,13 +50,11 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .roundups-m,#roundups{display:none !important}
 .latest-ro{margin:0 0 8px}
 @media (max-width:640px){
-.pbar-in{flex-wrap:nowrap;align-items:flex-start;gap:12px;padding-top:8px;padding-bottom:8px}
-.pbar-status{flex:1 1 auto}
+.pbar-in{gap:4px 10px;min-height:48px}
 .pbar-meta{display:none}
-.pbar-state{font-size:14px}
-.pbar-line{font-size:13px}
-.pbar-warn{font-size:13px}
-.pbtn{padding:0 14px;font-size:14px}
+.pbar-status{flex:1 1 auto;justify-content:flex-start;text-align:left}
+.pbar-panel{left:16px;right:16px;width:auto}
+.pbtn{padding:0 12px;min-height:40px}
 .mhead .mhead-in{grid-template-columns:minmax(0,1fr) auto;height:48px;gap:12px}
 .mhead .mhead-brand{justify-self:start;justify-content:flex-start;gap:8px}
 .mhead .mhead-brand .plabel{font-size:11px}
@@ -122,17 +123,25 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     function renderFrame(f) {
       if (!f) return;
       bars.forEach(function (n) {
-        var q = function (k) { return n.querySelector('[data-obs="' + k + '"]'); };
-        var line = q('line'), key = q('key'), warn = q('warn'), more = q('more'), sub = q('sub'), at = function (w) { return f.link && f.linkIn === w ? f.link : null; };
+        var bar = n.closest('.pbar') || document, q = function (k) { return bar.querySelector('[data-obs="' + k + '"]'); };
+        var short = q('short'), flag = q('flag'), line = q('line'), key = q('key'), warn = q('warn'), more = q('moretext'), sub = q('sub'), at = function (w) { return f.link && f.linkIn === w ? f.link : null; };
+        // The live region holds only the short status and its flag: each is rewritten only when its words change, so a poll announces nothing new.
+        if (short && short.textContent !== (f.short || '')) short.textContent = f.short || '';
+        if (flag) { if (flag.textContent !== (f.flag || '')) flag.textContent = f.flag || ''; flag.hidden = !f.flag; if (f.flagLevel) flag.setAttribute('data-level', f.flagLevel); else flag.removeAttribute('data-level'); }
+        // Details: its text is changed in place; the disclosure itself, its open state and the focus inside it are never touched.
         if (line && line.textContent !== f.line) line.textContent = f.line;
-        if (key) fill(key, f.key ? [f.key] : [], at('key'));
         if (warn) { fill(warn, f.warn || [], at('warn')); warn.hidden = !(f.warn && f.warn.length); }
-        if (more) { var mi = more.querySelector('.pbar-more-in'); if (mi) fill(mi, f.more || [], at('more')); more.hidden = !((f.more && f.more.length) || at('more')); }
+        if (key) { fill(key, f.key ? [f.key] : [], at('key')); key.hidden = !(f.key || at('key')); }
+        if (more) { fill(more, f.more || [], at('more')); more.hidden = !((f.more && f.more.length) || at('more')); }
         if (sub) fill(sub, f.sub || [], f.link);   // a page made by the first U1 draft
-        n.setAttribute('data-state', f.state || ''); if (f.alert) n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad'); if (f.lineAlert) n.setAttribute('data-line-bad', ''); else n.removeAttribute('data-line-bad');
+        n.setAttribute('data-state', f.state || ''); if (f.flagLevel === 'warn') n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad');
       });
       if (!refreshing) busyButtons(!!f.busy);
     }
+    // Escape closes an open Details and returns focus to its control.
+    document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; var d = e.target.closest && e.target.closest('.pbar details[open]'); if (d) { d.open = false; var su = d.querySelector('summary'); if (su) su.focus(); } });
+    // A page update waits while Details is open, as it does for an open question, so reading it is never interrupted.
+    function holding() { return document.querySelector('[data-confirm]:not([hidden])') || document.querySelector('.pbar details[open]'); }
     var refreshing = false;
     function refreshStatus() {
       fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
@@ -140,7 +149,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
         // The page's own status line says what the server says (statusLine) and flags only what the bar flags: no count of its own that could
         // contradict the bar (U1 corrections, finding B).
         show(s.status + (s.building ? ' · rebuilding' : '') + (s.error ? ' · ' + s.error : ''), !!(s.error || (s.frame && s.frame.alert)));
-      }).catch(function () { show('This program is not running', true); bars.forEach(function (n) { var l = n.querySelector('[data-obs="line"]'); if (l) l.textContent = 'Observable Personal is not answering.'; n.setAttribute('data-bad', ''); }); });
+      }).catch(function () { show('This program is not running', true); bars.forEach(function (n) { var b = n.closest('.pbar') || document, l = b.querySelector('[data-obs="short"]'), g = b.querySelector('[data-obs="flag"]'); if (l) l.textContent = 'Not answering'; if (g) { g.textContent = 'Observable Personal is not running'; g.hidden = false; g.setAttribute('data-level', 'warn'); } n.setAttribute('data-bad', ''); }); });
     }
     // A change (a topic level, a subscription, a deletion, a refresh) is sent to this computer's server and then waited for: the page keeps its own layout, says
     // what is happening, switches to the new state by itself when the rebuilt pages are ready, and says plainly when something did not work. Nothing here
@@ -159,7 +168,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
           fails = 0;
           if (!s.pending && !s.building && inflight === 0) {
             // A reload replaces the document and so closes any open confirmation, and a click on its button can then be lost. The update is held while a question is open and applied as soon as it is answered or cancelled.
-            if (document.querySelector('[data-confirm]:not([hidden])')) { busy(false); say('The page has been updated. It refreshes once you confirm or cancel the question.'); setTimeout(poll, 300); return; }
+            if (holding()) { busy(false); say(document.querySelector('[data-confirm]:not([hidden])') ? 'The page has been updated. It refreshes once you confirm or cancel the question.' : 'The page has been updated. It refreshes when you close Details.'); setTimeout(poll, 300); return; }
             say('Ready. Showing the updated page.'); location.reload(); return;
           }
           if (s.error && !s.building && s.pending && inflight === 0) { waiting = false; busy(false); say(s.error + ' Reload the page to try again.', true); return; }
@@ -184,7 +193,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     document.addEventListener('click', function (e) {
       var r = e.target.closest && e.target.closest('[data-personal-refresh]'); if (!r) return;
       // Manual only (decision D3): one Refresh at a time, and the control says so while it runs; the server refuses a second one as well.
-      e.preventDefault(); if (refreshing || r.getAttribute('aria-disabled') === 'true') return; refreshing = true; busyButtons(true); show('Refreshing now'); say('Refreshing your sources…'); follow();
+      e.preventDefault(); if (refreshing || r.getAttribute('aria-disabled') === 'true') return; refreshing = true; busyButtons(true); show('Refreshing now'); [].slice.call(document.querySelectorAll('.pbar [data-obs="short"]')).forEach(function (x) { x.textContent = 'Refreshing news…'; }); say('Refreshing your sources…'); follow();
       var done = function () { refreshing = false; busyButtons(false); following = false; };
       api('/api/refresh', {}).then(function (j) {
         done();
@@ -211,7 +220,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
           }
           sawRefreshing = true;
           show(s.status); renderFrame(s.frame);
-          if (location.pathname === '/live/' && typeof s.adopted === 'number' && s.adopted > seen && !document.querySelector('[data-confirm]:not([hidden])')) { following = false; location.reload(); return; }
+          if (location.pathname === '/live/' && typeof s.adopted === 'number' && s.adopted > seen && !holding()) { following = false; location.reload(); return; }
           setTimeout(step, 1000);
         }).catch(function () { setTimeout(step, 2000); });
       })();
@@ -304,7 +313,11 @@ export const PATCHES = [
   // PR #49 (second review): every other Personal surface that carried the Public claim of a scheduled morning selection, or of one briefing for every reader.
   // Personal builds its briefing on this computer when the person refreshes, from a rolling 24-hour window, shaped by their topics. (Public wording is not touched.)
   ['src/components/Menu.astro', "d: 'Selected each morning, the same for every reader'", "d: 'Built on this computer from your sources and topics'"],
-  ['src/components/Edition.astro', ' stories from overnight,', ' stories from the last 24 hours,'],
+  ['src/components/Edition.astro', '{ed.items.length} stories from overnight,', "{ed.items.length} {ed.items.length === 1 ? 'story' : 'stories'} from the last 24 hours,"],
+  // U1 refinement: counts of one are singular in the Personal copy ("1 story"). The Public files are not changed.
+  ['src/components/Edition.astro', '<span class="meta">{e.items.length} stories</span>', "<span class=\"meta\">{e.items.length} {e.items.length === 1 ? 'story' : 'stories'}</span>"],
+  ['src/pages/index.astro', '{weekday(ed.builtAt)} edition · {ed.items.length} stories</span>', "{weekday(ed.builtAt)} edition · {ed.items.length} {ed.items.length === 1 ? 'story' : 'stories'}</span>"],
+  ['src/pages/latest/index.astro', '{ids.length} stories in the last 72 hours', "{ids.length} {ids.length === 1 ? 'story' : 'stories'} in the last 72 hours"],
   ['src/components/Edition.astro', 'It is on this page every morning, normally by 07:05 UK time. You can also follow it in a feed reader.', 'It is built on this computer when you refresh. There is no daily schedule.'],
   ['src/components/Edition.astro', 'fewer than six stories met the rules this morning.', 'fewer than six stories met the rules in this edition.'],
   ['src/pages/index.astro', 'fewer than six stories met the rules this morning.', 'fewer than six stories met the rules in this edition.'],
@@ -334,7 +347,7 @@ export const PATCHES = [
   ['src/layouts/Base.astro', "function sectionList() { return [...newsSections].concat([sectionsById.get('history-impact')!]).filter(Boolean); }", "function sectionList() { return [...newsSections].concat([sectionsById.get('history-impact')!]).filter(Boolean).filter(s => s.id === 'history-impact' || inSection(s.id).groups.length > 0); }"],
   ['src/layouts/Base.astro', "const quick = ['world', 'uk', 'politics', 'economy', 'ai', 'science', 'space'];", "const quick = ['world', 'uk', 'politics', 'economy', 'ai', 'science', 'space'].filter(id => inSection(id).groups.length > 0);"],
   // The briefing card states when the edition was built, never "today" as of a build that may be days old.
-  ['src/layouts/Base.astro', "const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${latestEdition.date === snap.today ? 'today' : dateShort(latestEdition.builtAt)}` : '';", "const edLabel = latestEdition ? `${latestEdition.items.length} stories · built ${dateShort(latestEdition.builtAt)}, ${hm(latestEdition.builtAt)}` : '';"],
+  ['src/layouts/Base.astro', "const edLabel = latestEdition ? `${latestEdition.items.length} stories · ${latestEdition.date === snap.today ? 'today' : dateShort(latestEdition.builtAt)}` : '';", "const edLabel = latestEdition ? `${latestEdition.items.length} ${latestEdition.items.length === 1 ? 'story' : 'stories'} · built ${dateShort(latestEdition.builtAt)}, ${hm(latestEdition.builtAt)}` : '';"],
   ['src/layouts/Base.astro', '{SYNTHETIC && <DemoBanner />}', ''],
   // Phone: the header holds the name and today's date; Menu and Search move to the tab bar (decision D2), so neither is shown twice.
   ['src/layouts/Base.astro', '<a id="top-menu" class="mhead-menu" href="#menu" role="button" data-menu-open="panel" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu"><Icon name="menu" />Menu</a>', ''],
@@ -357,7 +370,7 @@ export const PATCHES = [
   ['src/components/Menu.astro', '<span class="meta">Everything on Observable, in one place.</span>', '<span class="meta">Everything in Observable Personal, in one place.</span>'],
   ['src/components/Menu.astro', '<div class="bt roundups-m">', '<div class="bt roundups-m" hidden>'],
   ['src/components/Footer.astro', '<p class="ser italic foot-tag">The world, in perspective. Free to read, with every source linked.</p>', '<p class="ser italic foot-tag">Your private news reader. Every story links to its original source.</p>'],
-  ['src/pages/index.astro', '<span class="kk c-vert">This morning</span><span class="hE">The Daily Briefing is ready · {ed.items.length} stories</span>', '<span class="kk c-vert">Your briefing</span><span class="hE">The Daily Briefing · {ed.items.length} stories</span>'],
+  ['src/pages/index.astro', '<span class="kk c-vert">This morning</span><span class="hE">The Daily Briefing is ready · {ed.items.length} stories</span>', '<span class="kk c-vert">Your briefing</span><span class="hE">The Daily Briefing · {ed.items.length} {ed.items.length === 1 ? \'story\' : \'stories\'}</span>'],
   ['src/pages/index.astro', '<div class="row roundup-line"><span class="c-ink3">Specialist roundups:</span><a class="hl w6" href="/briefing/#roundups">Defence &amp; Aerospace Weekly</a><span class="c-ink3">· Space &amp; Science Weekly planned</span></div>', ''],
   // Latest holds kept stories only: it points to Reading now for the rest, and when nothing is kept it says so (U2 brings them to the home page).
   ['src/pages/latest/index.astro', '<Feed groupIds={ids} />', '<p class="body-s latest-ro">Stories from sources you may read here but not keep are in <a class="hl" href="/live/">Reading now</a>.</p>\n<Feed groupIds={ids} emptyText="No stories are kept on this computer yet. Stories from sources you may read but not keep are in Reading now." />\n{ids.length === 0 && <p><a class="btnk" href="/live/">Open Reading now</a></p>}'],

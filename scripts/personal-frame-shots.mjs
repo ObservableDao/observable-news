@@ -31,7 +31,7 @@ const MEASURE = () => {
     refreshVisible: !!r && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth + 1, refreshSize: r ? [Math.round(r.width), Math.round(r.height)] : null,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     today: (document.querySelector('[data-obs="today"]') || document.querySelector('[data-obs="today-short"]') || {}).textContent || null,
-    barLine: (document.querySelector('.pbar [data-obs="line"]') || {}).textContent || null,
+    barLine: (document.querySelector('.pbar [data-obs="short"]') || {}).textContent || null,
   };
 };
 
@@ -87,31 +87,39 @@ export async function frameShots({ browser, base, out, label, pages = ['/', '/la
   return { rows, fail };
 }
 
-// U1 corrections (finding E): the bar in each revised status state, in a real browser. `states` is [{ name, set, open }], where `set()` puts the
-// session in that state (a test seam on the running session) and `open` opens Details first. Screenshots of the top of the page at 390 and 1280 px
-// (and 320 px dark for the warnings), each with what the bar says and its height, and whether anything in the bar is clipped.
-export async function statusShots({ browser, base, out, label, states, log = () => {}, logShots = !!process.env.LOG_SHOTS }) {
+// U1 refinement (14 December): the slim bar in each status state, in a real browser. `states` is [{ name, set, open }], where `set()` puts the session
+// in that state (a test seam on the running session) and `open` opens Details first. Each state is taken at 1280 px and 390 px in light and dark, at
+// 320 px, and at 200% zoom (1280 x 900 at 200% = 640 x 450 CSS px), from the top of the page, with what the bar says, its height, where the first
+// heading of the content starts, whether anything in the bar is clipped, and the live regions on the page.
+export const STATUS_VIEWS = [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark'], [320, 'light'], ['zoom200', 'light']];
+export async function statusShots({ browser, base, out, label, states, log = () => {}, logShots = !!process.env.LOG_SHOTS, views = STATUS_VIEWS }) {
   mkdirSync(out, { recursive: true }); const rows = [];
   for (const st of states) {
     await st.set();
-    for (const [w, theme] of [[390, 'light'], [1280, 'light'], ...(st.dark ? [[320, 'dark']] : [])]) {
-      const ctx = await browser.newContext({ viewport: { width: w, height: HEIGHT(w) }, colorScheme: theme, reducedMotion: 'reduce' });
+    for (const [w, theme] of views) {
+      const zoom = w === 'zoom200', vp = zoom ? { width: 640, height: 450 } : { width: w, height: HEIGHT(w) };
+      const ctx = await browser.newContext({ viewport: vp, colorScheme: theme, reducedMotion: 'reduce', ...(zoom ? { deviceScaleFactor: 2 } : {}) });
       await ctx.route(u => !String(u).startsWith(base), r => r.abort());
       try {
-        const page = await ctx.newPage(); await page.goto(base + '/', { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready);
-        if (st.open) await page.locator('.pbar [data-obs="more"] summary').click();
+        const page = await ctx.newPage(); await page.goto(base + (st.path || '/'), { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready);
+        if (st.open) { await page.locator('.pbar [data-obs="more"] summary').click(); await page.waitForTimeout(50); }
         const m = await page.evaluate(() => {
-          const bar = document.querySelector('.pbar'), q = k => document.querySelector(`.pbar [data-obs="${k}"]`), shown = e => !!e && !e.hidden && e.getClientRects().length > 0;
-          const clipped = [...bar.querySelectorAll('[data-obs]')].filter(e => shown(e) && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && getComputedStyle(e).overflow !== 'visible').length;
-          const content = document.querySelector('main'), heads = content ? [...content.querySelectorAll('h1, h2, h3, .hA, .hB, .hC, .hD, .hE')].filter(e => e.getClientRects().length) : [];
-          return { bar: Math.round(bar.getBoundingClientRect().height), line: (q('line') || {}).textContent, key: (q('key') || {}).textContent, warn: shown(q('warn')) ? q('warn').textContent : '', details: shown(q('more')), detailsOpen: !!(q('more') && q('more').open),
-            moreText: q('more') && q('more').open ? q('more').querySelector('.pbar-more-in').textContent : '', clipped, warnVisible: shown(q('warn')) ? q('warn').getBoundingClientRect().bottom <= innerHeight : null,
-            firstHeading: heads.length ? Math.round(heads[0].getBoundingClientRect().top + scrollY) : null, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, live: [...document.querySelectorAll('[role="status"],[role="alert"],[aria-live]')].map(e => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]}[${e.getAttribute('role') || ''}${e.getAttribute('aria-live') ? ` live=${e.getAttribute('aria-live')}` : ''}]${e.closest('.pbar') ? ' in-bar' : ''}`) };
+          const bar = document.querySelector('.pbar'), q = k => bar.querySelector(`[data-obs="${k}"]`), shown = e => !!e && !e.hidden && e.getClientRects().length > 0;
+          const row = bar.querySelector('.pbar-in'), clipped = [...row.querySelectorAll('.pbar-short,.pbar-flag,summary,[data-personal-refresh]')].filter(e => shown(e) && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1)).length;
+          const main = document.querySelector('main'), heads = main ? [...main.querySelectorAll('h1, h2, h3, .hA, .hB, .hC, .hD, .hE')].filter(e => e.getClientRects().length) : [];
+          const head = document.querySelector('.mhead'), d = q('more'), panel = bar.querySelector('.pbar-panel');
+          return { bar: Math.round(bar.getBoundingClientRect().height), header: Math.round((main ? main.getBoundingClientRect().top + scrollY : 0)), phoneHeader: shown(head) ? Math.round(head.getBoundingClientRect().height) : null,
+            short: (q('short') || {}).textContent, flag: shown(q('flag')) ? q('flag').textContent : '', flagLevel: shown(q('flag')) ? q('flag').getAttribute('data-level') : '', flagOnScreen: shown(q('flag')) ? q('flag').getBoundingClientRect().bottom <= innerHeight : null,
+            detailsOpen: !!(d && d.open), panel: d && d.open ? panel.textContent.replace(/\s+/g, ' ').trim() : '', panelOnScreen: d && d.open ? panel.getBoundingClientRect().right <= innerWidth + 1 && panel.getBoundingClientRect().left >= -1 : null,
+            busy: (document.querySelector('.pbar [data-personal-refresh]') || {}).getAttribute ? document.querySelector('.pbar [data-personal-refresh]').getAttribute('aria-disabled') : null,
+            clipped, firstHeading: heads.length ? Math.round(heads[0].getBoundingClientRect().top + scrollY) : null, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            live: [...document.querySelectorAll('[role="status"],[role="alert"],[aria-live]')].map(e => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]}[${e.getAttribute('role') || ''}${e.getAttribute('aria-live') ? ` live=${e.getAttribute('aria-live')}` : ''}]${e.closest('.pbar') ? ' in-bar' : ''}`) };
         });
         const name = `${label}-status-${st.name}-${w}-${theme}`;
-        await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: w, height: Math.min(HEIGHT(w), Math.max(240, m.bar + 220)) } });
+        const clipH = Math.min(vp.height, Math.max(220, (m.detailsOpen ? 330 : 0) + m.bar + (vp.width <= 420 ? 200 : 170)));
+        await page.screenshot({ path: join(out, `${name}.jpg`), type: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: vp.width, height: clipH } });
         if (logShots) logShot(join(out, `${name}.jpg`), name);
-        rows.push({ name, ...m }); log(`FRAMESTATE ${name}: ${JSON.stringify(m)}`);
+        rows.push({ name, state: st.name, width: w, theme, ...m }); log(`FRAMESTATE ${name}: ${JSON.stringify(m)}`);
       } finally { await ctx.close(); }
     }
   }

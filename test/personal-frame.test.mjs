@@ -51,7 +51,9 @@ const post = (s, path, body = {}) => new Promise((ok, bad) => {
   q.on('error', bad); q.end(JSON.stringify(body));
 });
 const state = async s => JSON.parse((await get(s, '/api/state')).text);
-const barOf = html => { const m = html.match(/<div class="pbar-status"[^>]*>[\s\S]*?<\/div>/); return m ? m[0] : null; };
+// The whole bar: the slim row (date, short status, flag, Details and its content, Refresh). U1 refinement: the full account is inside Details.
+const barOf = html => { const m = html.match(/<div class="pbar" role="region"[\s\S]*?<\/button>/); return m ? m[0] : null; };
+const shortOf = html => { const m = html.match(/<span class="pbar-short" data-obs="short">([^<]*)<\/span>/); return m ? m[1] : null; };
 const plain = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -311,10 +313,12 @@ test('FR-U1-7 the Personal copy of the layout: the bar on every page, phone tabs
   assert.doesNotMatch(personal, /data-personal-refresh|data-personal-status/); assert.match(menu, /<div class="bt roundups-m" hidden>/); assert.match(PERSONAL_CSS, /\.roundups-m,#roundups\{display:none !important\}/);
   // Latest points to Reading now
   assert.match(rd('src/pages/latest/index.astro'), /href="\/live\/">Reading now<\/a>/);
-  // the bar: content-free, the frame's markers, an accessible name, 44 px targets, and no motion under reduced motion
-  for (const m of ['data-obs="status"', 'data-obs="today"', 'data-obs="line"', 'data-obs="key"', 'data-obs="warn"', 'data-obs="more"', '<summary>Details</summary>', 'data-obs="refresh"', 'data-obs="label"', 'role="status"', 'aria-label="Observable Personal: refresh and status"']) assert.ok(PERSONAL_BAR.includes(m), m);
+  // the bar: content-free, the frame's markers, an accessible name, comfortable targets, and no motion under reduced motion
+  for (const m of ['data-obs="status"', 'data-obs="today"', 'data-obs="short"', 'data-obs="flag"', 'data-obs="line"', 'data-obs="key"', 'data-obs="warn"', 'data-obs="more"', 'data-obs="moretext"', '<summary>Details<span class="sr"> about refreshing</span></summary>', 'data-obs="refresh"', 'data-obs="label"', 'role="status"', 'aria-label="Observable Personal: refresh and status"']) assert.ok(PERSONAL_BAR.includes(m), m);
+  // the live region holds only the short status and its flag (the Details text is not announced on every change)
+  const live = PERSONAL_BAR.match(/<div class="pbar-status"[^>]*role="status"[^>]*>([\s\S]*?)<\/div>/); assert.ok(live); assert.doesNotMatch(live[1], /data-obs="(line|key|warn|moretext)"/);
   assert.doesNotMatch(PERSONAL_CSS, /line-clamp/, 'nothing in the bar is clipped (U1 corrections, finding C)');
-  assert.match(PERSONAL_CSS, /\.pbtn\{[^}]*min-height:44px;min-width:44px/); assert.match(PERSONAL_CSS, /@media \(prefers-reduced-motion:reduce\)\{\.pbtn\[aria-disabled="true"\] \.pbtn-i\{animation:none\}\}/);
+  assert.match(PERSONAL_CSS, /\.pbtn\{[^}]*min-height:36px;min-width:44px/, 'U1 refinement: a slim row; the target stays well above the 24 px minimum'); assert.match(PERSONAL_CSS, /\.pbtn\{padding:0 12px;min-height:40px\}/, 'and 40 px on a phone'); assert.match(PERSONAL_CSS, /@media \(prefers-reduced-motion:reduce\)\{\.pbtn\[aria-disabled="true"\] \.pbtn-i\{animation:none\}\}/);
   assert.match(PERSONAL_CSS, /\.pbtn:focus-visible\{outline:3px solid var\(--focus\)/);
   assert.match(PERSONAL_CSS, /@media \(max-width:359px\)\{\.mhead \.mhead-date\{display:none\}\}/, 'below 360 px the date gives way to the name and label (they collided at 320 px in CI screenshots)');
   assert.ok(PATCHES.every(p => !/[\r\n]/.test(p[1])), 'no anchor spans a line');
@@ -344,4 +348,55 @@ test('FR-U1-9 grant and renew say what a standing approval now does, without pro
     assert.doesNotMatch(x.text, /does not use standing approvals yet|next press|next refresh will/i);
   }
   const head = readFileSync(join(REPO_ROOT, 'src/personal/app/cli-real.mjs'), 'utf8'); assert.doesNotMatch(head, /Refresh does not use them yet|Refresh does not use standing approvals yet/);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+test('FR-U1-10 the compact bar (U1 refinement): a short status and one flag on the bar, everything else in Details; not-due feedback; counts of one are singular', () => {
+  const now = at('2026-12-14T01:30:00Z'), success = '2026-12-14T01:06:00Z';
+  const notDue = F.readinessFrom({ a: { state: 'not-due', until: '2026-12-14T02:06:00Z' } }, { kind: 'standing' }), ready = F.readinessFrom({ a: { state: 'due' } }, { kind: 'standing' });
+  const counts = o => ({ read: 0, notDue: 0, failed: 0, deferred: 0, held: 0, blocked: 0, cancelled: 0, ...o });
+  const v = o => F.frameView({ now, lastSuccess: success, readiness: notDue, ...o });
+  // the principal text is the last successful refresh, never "No sources are due yet"
+  const idle = v({}); assert.equal(idle.short, 'Refreshed 01:06'); assert.equal(idle.flag, ''); assert.equal(idle.flagLevel, ''); assert.deepEqual(idle.details, ['No sources are due yet.', 'Next eligible refresh: today, 02:06 GMT.', 'Last successful refresh: today, 01:06 GMT.']);
+  assert.equal(v({ readiness: ready }).short, 'Refreshed 01:06'); assert.equal(v({ lastSuccess: null, readiness: ready }).short, 'Not refreshed yet');
+  assert.equal(F.shortWhen(at('2026-12-13T22:07:00Z'), now), 'yesterday 22:07'); assert.equal(F.shortWhen(at('2026-12-05T12:00:00Z'), now), '5 Dec 12:00'); assert.equal(F.shortWhen(at('2026-07-01T11:00:00Z'), at('2026-07-01T12:00:00Z')), '12:00', 'London time in summer');
+  assert.equal(v({ refreshing: true, progress: { read: 1, eligible: 2 } }).short, 'Refreshing news…'); assert.equal(v({ building: true }).short, 'Updating pages…');
+  // a not-due press: answered on the bar for 90 s, with the time it becomes due; then the bar shows the last success again
+  const press = F.attemptRecord({ at: now - 20_000, counts: counts({ notDue: 1 }) });
+  const fb = v({ attempt: press }); assert.equal(fb.short, 'Nothing due until 02:06'); assert.equal(fb.flag, ''); assert.equal(fb.alert, false);
+  assert.equal(F.frameView({ now: now + 2 * 60_000, lastSuccess: success, readiness: notDue, attempt: press }).short, 'Refreshed 01:06');
+  assert.equal(v({ attempt: press, readiness: F.readinessFrom({ a: { state: 'not-due' } }, { kind: 'standing' }) }).short, 'Nothing due yet', 'no time is invented');
+  // warnings: a few words on the bar, the full account first in Details; collection success and page build failure stay apart
+  const built = v({ attempt: F.attemptRecord({ at: at(success), counts: counts({ read: 2 }) }), buildProblem: { code: 'build-failed' }, pagesBuiltAt: success });
+  assert.equal(built.short, 'Refreshed 01:06'); assert.equal(built.flag, 'Pages not updated'); assert.equal(built.flagLevel, 'warn'); assert.match(built.details[1], /^Pages not updated: the rebuild failed\./);
+  assert.match(built.details.join(' '), /Refreshed 2 of 2 eligible sources\./, 'the collection is reported as the success it was');
+  const stopped = v({ attempt: F.attemptRecord({ at: at(success), counts: counts({ read: 1, deferred: 1 }), reason: 'retrieval-state-write-failed' }) });
+  assert.equal(stopped.flag, 'Refresh stopped: retrieval record could not be saved'); assert.match(stopped.details.join(' '), /Stopped early: the retrieval record on this computer could not be saved, so nothing more was requested/);
+  const both = v({ attempt: F.attemptRecord({ at: at(success), counts: counts({ read: 1, failed: 1 }) }), buildProblem: { code: 'build-failed' } });
+  assert.equal(both.flag, 'Pages not updated (1 more in Details)', 'a second warning is counted, never dropped');
+  assert.equal(v({ attempt: F.attemptRecord({ at: now - 60_000, refused: 'collection-lock-ambiguous' }) }).flag, 'Refresh did not run');
+  assert.equal(v({ attempt: F.attemptRecord({ at: now - 60_000, counts: counts({ failed: 2 }) }) }).flag, 'Refresh failed');
+  assert.equal(v({ attempt: F.attemptRecord({ at: at(success), counts: counts({ read: 2, failed: 1 }) }) }).flag, '1 source failed');
+  assert.equal(v({ readiness: F.readinessFrom({ a: { state: 'held' }, b: { state: 'not-due', until: '2026-12-14T02:06:00Z' } }, { kind: 'standing' }) }).flag, '1 source held for review');
+  const cancelled = v({ attempt: F.attemptRecord({ at: at(success), counts: counts({ read: 2, cancelled: 1 }) }) }); assert.equal(cancelled.flag, '', 'a withdrawal is not a warning'); assert.match(cancelled.details.join(' '), /1 cancelled/);
+  const unknown = v({ readiness: { state: 'unknown', unknown: 'retrieval-state-unreadable' } }); assert.equal(unknown.flag, 'Refresh status unavailable'); assert.equal(unknown.flagLevel, 'warn');
+  const none = v({ readiness: F.readinessFrom({ a: { state: 'blocked', reason: 'no-standing-approval' } }, { kind: 'standing' }) }); assert.equal(none.flag, 'No source can be refreshed now'); assert.equal(none.flagLevel, 'info');
+  // the bar as served: the short status and flag in the live region, the account in Details
+  const html = F.fillFrame(F.BAR_INNER, built, now);
+  assert.match(html, /<div class="pbar-status" data-obs="status" data-personal-status role="status" data-state="not-due" data-bad><span class="pbar-short" data-obs="short">Refreshed 01:06<\/span><span class="pbar-flag" data-obs="flag" data-level="warn">Pages not updated<\/span><\/div>/);
+  assert.match(html, /<details class="pbar-more" data-obs="more"><summary>Details<span class="sr"> about refreshing<\/span><\/summary><div class="pbar-panel"><p class="pbar-state" data-obs="line">No sources are due yet\.<\/p><p class="pbar-warn" data-obs="warn">Pages not updated: the rebuild failed/);
+  assert.match(F.fillFrame(F.BAR_INNER, idle, now), /<span class="pbar-flag" data-obs="flag" hidden><\/span>/);
+  for (const x of [idle, fb, built, stopped, both]) { assert.ok(x.short.length <= 32, x.short); assert.ok(x.flag.length <= 60, x.flag); assert.doesNotMatch(`${x.short} ${x.flag}`, /up to date|UTC/i); }
+  // the page script: the live region is rewritten only when its words change; Details is never closed or rebuilt by a poll; a page update waits while it is open
+  assert.match(PERSONAL_JS, /if \(short && short\.textContent !== \(f\.short \|\| ''\)\) short\.textContent = f\.short \|\| '';/);
+  assert.doesNotMatch(PERSONAL_JS.slice(PERSONAL_JS.indexOf('function renderFrame'), PERSONAL_JS.indexOf('// Escape closes')), /\.open\s*=|innerHTML|removeChild|focus\(/, 'renderFrame never touches the disclosure or the focus');
+  assert.match(PERSONAL_JS, /function holding\(\) \{ return document\.querySelector\('\[data-confirm\]:not\(\[hidden\]\)'\) \|\| document\.querySelector\('\.pbar details\[open\]'\); \}/);
+  // "1 story", not "1 stories", in the Personal copy; the Public files are untouched
+  const dir = mkdtempSync(join(tmpdir(), 'obs-u1-ws-')); cpSync(join(REPO_ROOT, 'site'), dir, { recursive: true, filter: f => !f.includes('node_modules') && !f.includes(`${join('site', 'dist')}`) });
+  const files = ['src/layouts/Base.astro', 'src/pages/index.astro', 'src/components/Edition.astro', 'src/pages/latest/index.astro'], before = files.map(f => readFileSync(join(REPO_ROOT, 'site', f), 'utf8'));
+  applyPatches(dir);
+  const all = files.map(f => readFileSync(join(dir, f), 'utf8')).join('\n');
+  assert.doesNotMatch(all, /\.length\} stories/, 'every count of stories in these files chooses story or stories');
+  assert.equal((all.match(/=== 1 \? 'story' : 'stories'/g) || []).length, 7);
+  files.forEach((f, i) => assert.equal(readFileSync(join(REPO_ROOT, 'site', f), 'utf8'), before[i], `Public ${f} unchanged`));
 });

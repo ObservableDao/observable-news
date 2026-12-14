@@ -69,6 +69,26 @@ The targeted review of draft PR #66 raised five findings. What changed:
 * **D. Readiness uses the Refresh's own planning.** The batch planning (same-origin profile check, at most 19 feeds at one address) has been moved unchanged into a function that both the Refresh and readiness call. Readiness also reports a batch whose operator identifier cannot be built, which the Refresh refuses before any request. Sources past the 19th feed at an address are said to wait for a later refresh. When the planned requests exceed the Refresh's budget, the bar says some due sources may wait. Neither case is given a time.
 * **E. Evidence** is in the PR description.
 
+## Visual refinement (14 December 2026)
+
+After reviewing the screenshots at `d540a6a`, Dream asked for the status area to be less prominent, so that Observable reads as a news reader rather than a monitoring dashboard. The accepted corrections A to D are unchanged.
+
+* **One slim row.** On wider screens the bar takes the place of the masthead's utility strip. On the left are today's date and "Private reader · No background collection". On the right are the short status, a **Details** control and **Refresh** (36 px tall, at least 44 px wide). On a phone the row sits under the compact Personal wordmark and holds the short status, Details and Refresh (40 px). The editorial masthead is unchanged.
+* **Short status.** In normal states it is the time of the last successful refresh: "Refreshed 01:06", "Refreshed yesterday 22:07", or "Refreshed 5 Dec 12:00" (Europe/London; the zone is given in Details). Other short states:
+  * "Not refreshed yet" before any success.
+  * "Refreshing news…" while collecting.
+  * "Updating pages…" while the pages are being rebuilt.
+  * For 90 seconds after a press that found nothing due: "Nothing due until 02:55", or "Nothing due yet" when no time can be worked out. No request is made.
+
+  "No sources are due yet" is no longer the main message. It is the first line of Details.
+* **Flag.** When something needs attention, a few words appear beside the short status with a vermilion marker: "Pages not updated", "Refresh stopped: retrieval record could not be saved", "Refresh stopped early", "Refresh did not run", "Refresh failed", "1 source failed", "1 source held for review" or "Refresh status unavailable". If there is more than one problem, the flag counts the rest ("(1 more in Details)"). Nothing is clipped or dropped. A failed page build after a successful collection still shows "Refreshed 01:06" with the flag "Pages not updated".
+* **Details** is a native disclosure that opens over the page below the row. It holds the state, every warning in full, the next eligible refresh, the last attempt with its counts, build status and cancellations, and a link to Sources and health.
+  * The status poll changes only the words inside it: it never closes Details or moves the focus.
+  * A page update waits while Details is open, as it does for an open question.
+  * Escape closes Details and leaves the focus on its control.
+* **Screen readers.** The live region (`role=status`) holds only the short status and the flag, each rewritten only when its words change. Details text is not announced on every change.
+* **Wording.** "1 stories" now reads "1 story" in the Personal copy (Briefing link, masthead, edition pages, Latest). The Public files are unchanged.
+
 ## Tests
 
 * `test/personal-frame.test.mjs` FR-U1-1 to FR-U1-9: London times across both clock changes; every attempt outcome and strict validation; every bar state with no invented time; the frame on generated pages built days earlier, on dynamic pages, 404, the updating page after a failed build and the first-run page; a not-due press making no request (preview and standing); opening, navigating, waiting past the eligible time and polling making no request; the next eligible time from a persisted back-off; holds; an unreadable retrieval record (no time, file untouched); restart; older and malformed health files; the layout patches and the Public files untouched; WCAG AA contrast of the bar in both themes from the site's tokens; grant and renew wording.
