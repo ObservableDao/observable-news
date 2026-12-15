@@ -183,6 +183,7 @@ test('RN-U2-8 the Personal copy of the site: two home markers and no reading-onl
   // finding 1: the grid has two children, the feed column and the aside
   const grid = latest.slice(latest.indexOf('<div class="grid g-84">') + '<div class="grid g-84">'.length, latest.lastIndexOf('</div>'));
   assert.match(grid.trim(), /^<div class="stack gap18 latest-main">[\s\S]*<Feed [\s\S]*<\/div>\s*<FeedAside \/>$/, 'the note, the feed and the button are one column; the aside is the other');
+  assert.match(latest, /\{ids\.length \? <Feed groupIds=\{ids\} \/> : <div class="empty" data-latest-none>/, 'with nothing kept, one empty state instead of an empty feed and its filters');
   // finding 4
   for (const [f, t] of [['index', index], ['latest', latest], ['menu', menu]]) assert.ok(!/Live feed|as it arrives/.test(t), `${f}: no "live feed" wording`);
   assert.match(latest, /<span class="kk c-vert">Kept stories<\/span>/); assert.match(latest, /This page changes when you refresh\./); assert.match(index, /<span class="meta-s">Kept stories<\/span>/);

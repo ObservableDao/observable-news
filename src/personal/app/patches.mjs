@@ -85,7 +85,7 @@ html.obs-applying main{opacity:.6;transition:opacity .2s}
 .ro-list{list-style:none;margin:0;padding:0}
 .ro-item{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;padding:16px 0;border-bottom:1px solid var(--rule)}
 .ro-item>*{grid-column:1;min-width:0}
-.ro-item>.ro-save{grid-column:2;grid-row:1;align-self:start}
+.ro-item>.ro-save{grid-column:2;grid-row:1 / span 4;align-self:start}
 .ro-h{font-size:22px;font-weight:700;line-height:1.15}
 .ro-big .ro-h{font-size:28px;line-height:1.1}
 .ro-h a{color:var(--ink);text-decoration:none}
@@ -515,7 +515,7 @@ export const PATCHES = [
   // Latest holds kept stories only: it points to Reading now for the rest, and when nothing is kept it says so. U2 (finding 1): the note, the feed and
   // the button are ONE column of the page's two-column grid. As three separate children, the note took the wide column and the feed was pushed into
   // the narrow right-hand one.
-  ['src/pages/latest/index.astro', '<Feed groupIds={ids} />', '<div class="stack gap18 latest-main">\n<p class="body-s latest-ro">Stories from sources you may read here but not keep are in <a class="hl" href="/live/">Reading now</a> and on the front page.</p>\n<Feed groupIds={ids} emptyText="No stories are kept on this computer yet. Stories from sources you may read but not keep are in Reading now and on the front page." />\n{ids.length === 0 && <p><a class="btnk" href="/live/">Open Reading now</a></p>}\n</div>'],
+  ['src/pages/latest/index.astro', '<Feed groupIds={ids} />', '<div class="stack gap18 latest-main">\n<p class="body-s latest-ro">Stories from sources you may read here but not keep are in <a class="hl" href="/live/">Reading now</a> and on the front page.</p>\n{ids.length ? <Feed groupIds={ids} /> : <div class="empty" data-latest-none><h2 class="hB">No kept stories yet</h2><p class="body">No stories are kept on this computer yet. Stories from sources you may read but not keep are in Reading now and on the front page.</p><a class="btnk" href="/live/">Open Reading now</a></div>}\n</div>'],
   // U2 (finding 4): no "live feed" in Personal. Nothing arrives by itself: the lists change when the person refreshes.
   ['src/pages/latest/index.astro', '<span class="kk c-vert row gap7"><span class="dot dot8" aria-hidden="true"></span>Live feed</span>', '<span class="kk c-vert">Kept stories</span>'],
   ['src/pages/latest/index.astro', 'Every story as it arrives. When several outlets report the same thing, we group them so you can compare the coverage.', 'The stories kept on this computer, newest first. This page changes when you refresh. When several outlets report the same thing, they are grouped so you can compare the coverage.'],
