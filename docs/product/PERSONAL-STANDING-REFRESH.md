@@ -4,7 +4,7 @@ Design: "Observable Personal: standing approvals PR 2, everyday Refresh design",
 
 > **Corrected after the targeted review of PR #65 (12 December 2026), and after the final targeted review (13 December 2026: findings A to C, reproduced against `548bebb`).** Findings A to F were reproduced against head `7acf4c8` and corrected in the same PR. The sections below describe the corrected behaviour; "Superseded statements" at the end lists what earlier text said that is no longer true.
 
-This PR adds the everyday Refresh: pressing Refresh in a standing session collects the sources that have an active standing approval, within a fixed budget, and shows each origin's stories as soon as that origin is finished. There is still no background collection, no automatic retry and no scheduler. Nothing runs unless Refresh is pressed.
+This PR adds the everyday Refresh: pressing Refresh in a standing session collects the sources that have an active standing approval, within a fixed budget, and shows each origin's stories as soon as that origin is finished. There is still no background collection, no automatic retry and no scheduler. Nothing runs unless Refresh is pressed, or (since 15 December 2026, and only if Dream turns it on) a standing session is started with Refresh on open, which counts as one press at the start of that session (`PERSONAL-REFRESH-ON-OPEN.md`).
 
 ## Two sessions
 

@@ -59,14 +59,16 @@ export function fictionalNetwork(routes = () => ({})) {
 // between. `elapsed` (the steps taken) is the simulated MONOTONIC clock: it is what the seam's `mono` reads. `wallOffset()` moves the wall clock the
 // run reads on its own, as setting the computer's clock would (timers, like real ones, are not affected). Simulated time only moves forward across the Refreshes of one process.
 let simulatedUntil = 0;
-export async function simulateStanding(ctx, net, { budget, onBatch, registerAbort, signal, during, after = 60_000, pressedBeforeMs = 0, transportFactory, wallOffset = () => 0 } = {}) {
+// The wall-clock moment the next simulated Refresh starts at (simulateStanding's T0), so a test can compare readiness with that Refresh at the same moment.
+export const nextSimulatedStart = (after = 60_000) => Math.max(Date.now(), simulatedUntil + after);
+export async function simulateStanding(ctx, net, { budget, onBatch, registerAbort, signal, during, after = 60_000, pressedBeforeMs = 0, transportFactory, wallOffset = () => 0, onlyApprovals = null } = {}) {
   const T0 = Math.max(Date.now(), simulatedUntil + after);
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
   const marks = { batches: [] };
   let elapsed = 0; net.mono = () => elapsed;
   try {
     let done = false, out, err;
-    const p = __runStandingForTests(ctx, { now: () => Date.now() + wallOffset(), mono: () => elapsed, pressedAtMono: -pressedBeforeMs, transportFactory: transportFactory || net.factory, budget, signal, registerAbort,
+    const p = __runStandingForTests(ctx, { now: () => Date.now() + wallOffset(), mono: () => elapsed, pressedAtMono: -pressedBeforeMs, transportFactory: transportFactory || net.factory, budget, signal, registerAbort, onlyApprovals,
       onBatch: async res => { marks.batches.push({ at: elapsed, origin: res.standing.origin, sources: res.sources, transient: res.takeTransient().length, stored: res.retainedCount, res }); if (onBatch) await onBatch(res); } })
       .then(r => { out = r; }, e => { err = e; }).finally(() => { done = true; });
     while (!done) {

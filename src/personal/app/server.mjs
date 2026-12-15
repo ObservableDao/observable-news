@@ -11,13 +11,14 @@ import { loadConfig, loadStore, loadUser, saveUser, loadHealth, atomicWrite, rel
 import { refresh, reconcileStore, persistStore, isoDate } from './refresh.mjs';
 import { adoptTransient, adoptRun } from './transient-handoff.mjs';
 import { acquireCollectionLock, holdsCollection } from './collection-lock.mjs';
+import { disableRefreshOnOpen, REFRESH_ON_OPEN_FILE } from './refresh-on-open.mjs';
 import { STANDING_FILE, STANDING_MARKER, standingContentAuthorised, withdrawStanding, readLedger, currentRecord, approvalStatus, currentScopes } from './standing-ledger.mjs';
 import { buildGeneration, retireGenerations, currentGeneration, generationDir, readMaps, readTaxonomy, realRunner, presentationRevision } from './build.mjs';
 import { categoryFor, kickerHtml, sectionIndex } from './category.mjs';
 import { decisionDigest } from './decision.mjs';
 import { readShellTemplate, readShellAsset, verifyStoredShell, MAIN_MARK } from './shell.mjs';
 import { FIRST_RUN_JS, PERSONAL_JS, PERSONAL_CSS } from './patches.mjs';
-import { frameView, fillFrame, attemptWords, readinessFrom, readLastAttempt, readLastSuccess, attemptRecord, countsFromOutcomes, countsFromStatuses, londonWhen, todayLong, shortWhen, BAR_MARKUP } from './frame.mjs';
+import { refreshOnOpenView, ROO_OFF_BUTTON, frameView, fillFrame, attemptWords, readinessFrom, readLastAttempt, readLastSuccess, attemptRecord, countsFromOutcomes, countsFromStatuses, londonWhen, todayLong, shortWhen, BAR_MARKUP } from './frame.mjs';
 import { renderReadingNow, readingSignature, itemKey, slotHtml, countWords, SLOT_RE, VARIANTS, LABEL_PAGE } from './reading-now.mjs';
 import { intervalWait } from './refresh.mjs';
 import { opts, derivedSource } from './register.mjs';
@@ -55,7 +56,7 @@ export async function startServer(ctx, opts = {}) { return serve(ctx, { ...opts,
 // results it produced itself, for this home. This module does not import the run entry, so the preview and the command line cannot reach it.
 export async function __serveRealSession(ctx, opts = {}) { return serve(ctx, { ...opts, mode: 'real' }); }
 
-async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness = null, sessionMode = null, mode, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {}, attemptWriter = null, presentation = undefined } = {}) {
+async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness = null, refreshOnOpen = null, sessionMode = null, mode, now = () => Date.now(), autoStart = true, onStop = null, builder = buildGeneration, runner = realRunner, log = () => {}, attemptWriter = null, presentation = undefined } = {}) {
   try { verifyStoredShell(ctx, { remove: true }); } catch { /* a shell that cannot be read is simply not used */ }   // runtime safeguard: a stored shell that holds anything this program holds is removed before any page is served
   const real = mode === 'real';
   if (real) {
@@ -74,7 +75,9 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     // U1 corrections (finding B): what the frame needs beyond health.json. `buildProblem`: the last build failed (content-free code and time), cleared by
     // the next successful build. `latestAttempt`: this session's newest attempt record, shown even if saving it failed (`attemptSaveFailed`).
     // `presentationTried`: the presentation revision a rebuild was already started for in this run (finding A), so a failure is not retried on every request.
-    buildProblem: null, latestAttempt: null, attemptSaveFailed: false, presentationTried: null };
+    buildProblem: null, latestAttempt: null, attemptSaveFailed: false, presentationTried: null,
+    // Refresh on open: what this session did with its one opening Refresh (null until the command line asks; then 'started', 'skipped' or 'not-started').
+    opening: null };
   const presentationNow = presentation !== undefined ? presentation : presentationRevision(ctx.repoRoot);
   let boundPort = 0;
   const allowedHosts = () => new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
@@ -195,10 +198,10 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     }
   }
   async function giveBackCollection(l) { if (!l) return; try { await l.release(); } catch { /* the next contender proves it gone */ } session.lockOwnerId = null; }
-  async function doRealRefresh() {
+  async function doRealRefresh(only = null) {
     if (closed) return { status: 'closed' };
     if (session.refreshing) return { status: 'already-refreshing' };
-    if (sessionMode === 'standing') return doStandingRefresh();
+    if (sessionMode === 'standing') return doStandingRefresh(only);
     session.refreshing = true; const pressedAt = now();
     const taken = await takeCollection();
     if (taken.refused) { session.refreshing = false; return { status: taken.refused }; }
@@ -245,7 +248,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
   //   retainedCommitMs     the first commit of kept stories (written, not yet readable);
   //   retainedReadableMs   the moment the build that includes them succeeded;
   //   collectionMs, buildMs, buildOutcome ('ok', 'failed', 'superseded' or 'not-needed'), totalMs.
-  async function doStandingRefresh() {
+  async function doStandingRefresh(only = null) {
     session.refreshing = true; const pressedMono = performance.now(), since = () => Math.round(performance.now() - pressedMono);
     const taken = await takeCollection();
     if (taken.refused) { session.refreshing = false; return { status: taken.refused }; }
@@ -253,7 +256,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     const marks = { readingFirst: null, readingLast: null, retainedCommit: null, retainedReadable: null }; let stored = 0, adopted = 0;
     session.progress = { read: 0, batches: 0, adopted: 0 }; invalidate();
     try {
-      const sum = await runStanding({ signal: stop.signal, pressedAt: pressedMono, registerAbort: f => { session.abortSource = f; }, onPlan: p => { if (session.progress && Number.isInteger(p && p.eligible)) { session.progress = { ...session.progress, eligible: p.eligible }; invalidate(); } }, onBatch: async b => {
+      const sum = await runStanding({ signal: stop.signal, pressedAt: pressedMono, ...(only ? { onlyApprovals: only } : {}), registerAbort: f => { session.abortSource = f; }, onPlan: p => { if (session.progress && Number.isInteger(p && p.eligible)) { session.progress = { ...session.progress, eligible: p.eligible }; invalidate(); } }, onBatch: async b => {
         ownRuns.add(b);
         let n = 0; try { n = adoptStandingBatch(b); } catch (e) { logSafe(`hand-over refused: ${e.code || 'error'}`); }
         const read = Object.values(b.sources || {}).filter(v => v && v.status === 'ok').length;
@@ -319,25 +322,53 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
   }
   // Every press of Refresh, whatever its outcome, leaves a small content-free record of the attempt in health.json (U1, decision D9): when it was,
   // what came of it (counts per outcome class) and, if it did not run or stopped early, a fixed reason code. Nothing else in health.json changes.
-  async function doRefresh() {
+  // `trigger` 'open' and `only` (approval ids) come only from openingRefresh below, never from a page: the HTTP route always presses.
+  async function doRefresh(trigger = 'press', only = null) {
     if (session.refreshing) return { status: 'already-refreshing' };
-    const r = await refreshOnce();
+    const r = await refreshOnce(only);
     if (r && !['already-refreshing', 'closed'].includes(r.status)) {
-      const rec = attemptOf(r); await recordAttempt(rec);
+      const rec = attemptOf(r, trigger); await recordAttempt(rec);
       if (session.presentationTried && liveGenerationId() && (currentGeneration(ctx) || {}).presentation !== presentationNow) { session.presentationTried = null; invalidate(); }   // a failed layout upgrade is tried again
       return { ...r, attempt: rec, words: attemptWords(rec) };
     }
     return r;
   }
   const REFUSED = ['another-collection-running', 'collection-lock-ambiguous', 'collection-lock-refused', 'unsupported-filesystem', 'no-approved-run'];
-  function attemptOf(r) {
+  function attemptOf(r, trigger = 'press') {
     const at = now();
-    if (REFUSED.includes(r.status)) return attemptRecord({ at, refused: r.status });
-    if (r.status === 'superseded') return attemptRecord({ at, refused: 'superseded' });
-    if (r.outcomes) return attemptRecord({ at, counts: countsFromOutcomes(r.outcomes), reason: r.persistenceFailure ? 'retrieval-state-write-failed' : null });
-    if (r.sources && Object.keys(r.sources).length) return attemptRecord({ at, counts: countsFromStatuses(r.sources) });
-    if (['error', 'failed'].includes(r.status)) return attemptRecord({ at, refused: r.code || 'error' });
-    return attemptRecord({ at, counts: null });
+    if (REFUSED.includes(r.status)) return attemptRecord({ at, refused: r.status, trigger });
+    if (r.status === 'superseded') return attemptRecord({ at, refused: 'superseded', trigger });
+    if (r.outcomes) return attemptRecord({ at, counts: countsFromOutcomes(r.outcomes), reason: r.persistenceFailure ? 'retrieval-state-write-failed' : null, trigger });
+    if (r.sources && Object.keys(r.sources).length) return attemptRecord({ at, counts: countsFromStatuses(r.sources), trigger });
+    if (['error', 'failed'].includes(r.status)) return attemptRecord({ at, refused: r.code || 'error', trigger });
+    return attemptRecord({ at, counts: null, trigger });
+  }
+  // Refresh on open: the one Refresh a standing session makes because it was started, asked for once by the command line (cli-real.mjs start) as soon
+  // as the session listens. It is an ordinary Refresh (doRefresh, every gate, the collection lock), narrowed to the approvals the setting covers, read
+  // afresh here; nothing here waits, repeats or retries. A second call, a call in a trial or preview session, or a call with the setting off does nothing.
+  // `skip` (start --no-refresh): this session makes no opening Refresh; the setting is unchanged.
+  async function openingRefresh({ skip = false } = {}) {
+    if (!real || sessionMode !== 'standing' || typeof refreshOnOpen !== 'function') return { status: 'not-a-standing-session' };
+    if (session.opening !== null) return { status: 'already-used' };
+    if (skip) { session.opening = 'skipped'; invalidate(); return { status: 'skipped' }; }
+    let st; try { st = refreshOnOpen(now()); } catch (e) { st = { state: 'unknown', covered: [], code: e.code || 'error' }; }
+    if (st.state !== 'on' || !st.covered.length) { session.opening = 'not-started'; invalidate(); return { status: st.state === 'on' ? 'nothing-covered' : st.state, code: st.code || null }; }
+    if (closed) { session.opening = 'not-started'; return { status: 'closed' }; }
+    session.opening = 'started'; invalidate();
+    const r = await doRefresh('open', st.covered.map(c => c.approvalId));
+    if (r && r.status === 'already-refreshing') { session.opening = 'not-started'; invalidate(); }   // a Refresh was already running: this one did not happen
+    return r;
+  }
+  // Read from the files on each use, cached while every input (the setting and everything sig() covers) is unchanged.
+  let rooCache = null;
+  function rooNow(t) {
+    if (!real || typeof refreshOnOpen !== 'function') return null;
+    let key; try { const r = statSync(pathIn(ctx, REFRESH_ON_OPEN_FILE)); key = `${sig()}|${r.mtimeMs}:${r.size}`; } catch { key = `${sig()}|x`; }
+    let st;
+    if (rooCache && rooCache.key === key) st = rooCache.st;
+    else { try { st = refreshOnOpen(t); } catch (e) { st = { state: 'unknown', covered: [], uncovered: [] }; } rooCache = { key, st }; }
+    if (sessionMode === 'trial') return st.state === 'on' ? { session: 'trial' } : null;
+    return { state: st.state, covered: st.covered.length, uncovered: st.uncovered.length, session: session.opening };
   }
   // The record is kept in memory as well (finding B): if saving it fails, the frame still shows THIS attempt (and says it was not saved), never an older
   // record from health.json as if it were the latest. The refresh itself is unaffected; nothing is retried.
@@ -347,8 +378,8 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     catch (e) { session.attemptSaveFailed = true; logSafe(`the attempt record could not be saved: ${e.code || 'error'}`); }
     readyCache = null;
   }
-  async function refreshOnce() {
-    if (real) return doRealRefresh();
+  async function refreshOnce(only = null) {
+    if (real) return doRealRefresh(only);
     if (session.refreshing) return { status: 'already-refreshing' };
     session.refreshing = true;
     try {
@@ -445,7 +476,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     const presentationStale = !!(g && g.id && presentationNow && g.presentation !== presentationNow);
     return frameView({ now: t, refreshing: session.refreshing, building: session.building, progress: p && Number.isInteger(p.eligible) ? p : null, adopted: (p && p.adopted) || 0,
       readiness: readinessNow(t), attempt, lastSuccess: readLastSuccess(health), trialUsed: real && sessionMode === 'trial' && !!session.lastAttempt,
-      attemptUnsaved: session.attemptSaveFailed && attempt === mine, buildProblem: session.buildProblem, presentationStale, pagesBuiltAt: g && g.builtAt });
+      attemptUnsaved: session.attemptSaveFailed && attempt === mine, buildProblem: session.buildProblem, presentationStale, pagesBuiltAt: g && g.builtAt, roo: rooNow(t) });
   }
   // A page from a generation built before U1 (finding A), served while its rebuild runs or after one failed: the current stylesheet and script, and the
   // frame in place of the earlier notice bar (replaced, never doubled; inserted after <body> if there is none).
@@ -610,7 +641,8 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
         const control = ap && ap.withdrawable ? `${confirmOpener(`confirm-wd-${i}`, 'Withdraw standing approval')}<div class="confirm" id="confirm-wd-${i}" role="group" aria-labelledby="confirm-wd-${i}-h" data-confirm hidden><p class="hl hC" id="confirm-wd-${i}-h">Withdraw the standing approval for ${esc(s.name)}?</p><p class="body-s">Refresh stops collecting this source, and a request to it in progress is cancelled. Its reading-only stories leave Reading now. Kept stories, saved links and notes stay. Granting again is done at the command line.</p><div class="row gap16"><button type="button" class="btnk" data-api="/api/standing/withdraw" data-body="${esc(JSON.stringify({ sourceId: s.id }))}">Withdraw</button><button type="button" class="toggle" data-confirm-cancel>Cancel</button></div></div>` : '';
         return `<li class="saved-row"><div class="stack gap2"><span class="hl hD">${esc(s.name)}</span><span class="meta">${state}</span>${ap ? `<span class="meta-s" data-standing="${esc(ap.state)}">${esc(ap.text)}</span>` : ''}<span>${sourceChips(s, O)}</span></div>${control}</li>`;
       });
-      return shell(st, 'Sources and health', `${status}<p class="body-s" data-explain="sources">Each line shows what a source's rules allow here. <b>Keeps: yes</b> means its headlines and links may stay on this computer for a limited time and are then removed. A source that does not say so is read while this program runs and is never stored.</p><ul class="stack gap16">${rows.join('')}</ul>`);
+      const rv = refreshOnOpenView(rooNow(now())), rooBlock = rv ? `<p class="body-s" id="refresh-on-open"><span data-roo-page>${esc(rv.text)}</span>${rv.canTurnOff ? ` ${ROO_OFF_BUTTON.replace('pbar-roo-off', 'roo-off')}` : ''}</p>` : '';
+      return shell(st, 'Sources and health', `${status}${rooBlock}<p class="body-s" data-explain="sources">Each line shows what a source's rules allow here. <b>Keeps: yes</b> means its headlines and links may stay on this computer for a limited time and are then removed. A source that does not say so is read while this program runs and is never stored.</p><ul class="stack gap16">${rows.join('')}</ul>`);
     }
     return null;
   }
@@ -685,6 +717,10 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
         try { await withdrawStanding(ctx, id, { by: 'app' }); } catch (e) { return json(res, 409, { ok: false, error: e.code || 'refused' }); }
         if (typeof session.abortSource === 'function') session.abortSource(id);
         invalidate(); return json(res, 200, { ok: true });
+      }
+      case '/api/refresh-on-open/disable': {   // Refresh on open: turned off from the page (token required, as every POST). Nothing can turn it on here.
+        if (!real) return json(res, 409, { ok: false, error: 'not-a-real-session' });
+        try { const r = await disableRefreshOnOpen(ctx); invalidate(); return json(res, 200, { ok: true, changed: r.changed }); } catch (e) { return json(res, 409, { ok: false, error: e.code || 'refused' }); }
       }
       case '/api/stop': json(res, 200, { ok: true }); setTimeout(() => (onStop ? onStop() : shutdown()), 20); return;
       default: return deny(res, 404, 'not-found');
@@ -786,7 +822,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     adoptTransient: (fetchedIds, items) => { const n = adoptTransient(session, fetchedIds, items); invalidate(); return n; },
     // An approved run's result (P5C, not started): the one-shot hand-over, adopted once, re-decided whenever the state is recomputed, never written. Returns a count.
     adoptRun: result => { const n = real ? adoptOwnRun(result) : adoptRun(session, result); invalidate(); return n; },
-    refresh: doRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
+    refresh: () => doRefresh(), openingRefresh, rebuild: () => scheduleBuild({ force: true }), reconcile,
     idle: async () => { while (session.refreshing || buildPromise || followUp) await (buildPromise || followUp || new Promise(r => setTimeout(r, 10))); },
     close: shutdown,   // closing stops a run in flight and ends every reading-only story
   };

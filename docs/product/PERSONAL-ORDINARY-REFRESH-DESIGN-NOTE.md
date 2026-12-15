@@ -19,7 +19,7 @@ Replace "approve each run" with "approve each source's standing refresh terms", 
 | Validity | A standing approval with an expiry (for example 90 days) and a hash of the source's reviewed terms | In date, and the hash still matches the configuration; any change to the source's terms, address or permissions voids it |
 | Cessation | A switch per source and a global stop | robots.txt read first each time; 401/403/410/451, a removed feed or a disallow stops that source until reviewed |
 
-**Initiation stays with the person.** A refresh happens only when Dream presses Refresh (or opens the program, if Dream chooses that as "pressing Refresh"). Nothing runs in the background, on a timer, or when the program is closed.
+**Initiation stays with the person.** A refresh happens only when Dream presses Refresh (or opens the program, if Dream chooses that as "pressing Refresh"). Nothing runs in the background, on a timer, or when the program is closed. (15 December 2026: the "opens the program" choice is Refresh on open, off by default and turned on only by Dream at the command line; `PERSONAL-REFRESH-ON-OPEN.md`.)
 
 **Audit.** Each refresh writes the same content-free run record as today: time, standing-approval hash, request count, per-source status, the identifier used. No wording.
 

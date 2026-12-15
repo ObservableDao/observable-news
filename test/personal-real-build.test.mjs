@@ -347,3 +347,30 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     await s.close();
   }
 });
+
+test('RB-ROO Refresh on open with the ACTUAL build and a real browser: start makes one Refresh; the first window shows it and its stories in place; pages, tabs and windows request nothing; Turn off works from the keyboard', { skip: !ON, timeout: 900_000 }, async () => {
+  installNetworkGuard();
+  const { standingHome, source, fictionalNetwork, cli } = await import('./standing-refresh-support.mjs');
+  const { startCli } = await import('./refresh-on-open-support.mjs');
+  const { rooBrowserChecks } = await import('./refresh-on-open-browser-support.mjs');
+  const { REFRESH_ON_OPEN_FILE } = await import('../src/personal/app/refresh-on-open.mjs');
+  const h = await standingHome([source('alpha', { host: 'one.example' }), source('beta', { host: 'two.example' })]);
+  const on = await cli(['refresh-on-open', '--home', h.home, '--enable'], { ask: async () => 'enable' }); assert.equal(on.r.recorded, true, on.text);
+  // The pages first (a session started with --no-refresh: the actual build from the empty store, no request), so the browser below sees real pages.
+  const n0 = fictionalNetwork(), pre = await startCli(h, n0, ['--no-refresh'], { runner: null });
+  try { const t0 = Date.now(); while (!currentGeneration(h.ctx) && Date.now() - t0 < 600_000) await new Promise(r => setTimeout(r, 500)); await pre.s.idle(); } finally { await pre.down(); }
+  assert.ok(currentGeneration(h.ctx), 'the actual build produced the pages'); assert.equal(n0.log.length, 0, 'start --no-refresh requested nothing');
+  // Then `start` with Refresh on open on, against slow fictional servers, and the browser at once.
+  const net = fictionalNetwork(() => ({ latencyMs: 1500 })), st = await startCli(h, net, [], { runner: null });
+  let browser = null;
+  try {
+    const pw = createRequire(join(h.home, 'build/site/package.json'))('playwright-core');
+    const executablePath = process.env.CHROME_PATH || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
+    browser = await pw.chromium.launch({ executablePath, channel: executablePath ? undefined : 'chrome', args: ['--no-sandbox'] });
+    const done = await rooBrowserChecks({ browser, base: st.s.url, s: st.s, net, opening: st.opening, settingExists: () => existsSync(join(h.home, REFRESH_ON_OPEN_FILE)), storyText: 'Fictional story from one.example',
+      out: join(process.env.PERSONAL_REPORT_DIR || tmpdir(), 'frame'), label: `${process.env.FRAME_LABEL || 'after'}-roo`, log: l => console.log(l) });
+    assert.equal(done.length, 4);
+    assert.equal(net.log.length, 4, 'one Refresh in all: two feeds and two robots.txt');
+    assert.match(st.text, /^Refresh on open: refreshed 2 of 2 eligible sources\.$/m);
+  } finally { if (browser) await browser.close(); await st.down(); }
+});
