@@ -29,6 +29,12 @@ The existing standing approvals were given for presses ("Future manual refreshes
 * The opening Refresh covers an approval only if its id is in `confirmedApprovals`. An id gets there in one of two ways:
   * it was listed when Dream typed `enable`;
   * it was granted or renewed at the command line while the setting was on. The grant text then said so before the source id was typed.
+* Coverage is bound to the consent displayed. Before the source id is typed, the grant text reads the setting once and says whether it is on. The approval is then added only to that same setting, and only if it is still in force when the approval is recorded. This is checked under the standing-approvals lock by matching `enabledAt`. The cases:
+  * shown off: never covered, even if Refresh on open was turned on while the confirmation was pending;
+  * shown on, then turned off while pending: not covered, and the setting stays off;
+  * shown on, then turned off and on again while pending: not covered, because the new setting did not list it.
+
+  In the last two cases the command line says the approval is not covered (review of PR #69; RO-14, RO-15).
 * An approval recorded any other way is not collected on open until the setting is confirmed again. That includes earlier approvals, renewals made while the setting was off, and approvals made outside the command line. Details and `start` say how many such sources there are.
 * The new grant and renew wording is "Future refreshes you start may collect this source… With Refresh on open turned on, starting Observable counts as starting one."
 
@@ -54,7 +60,7 @@ These four states are kept apart:
 
 ## Tests
 
-`test/personal-refresh-on-open.test.mjs` covers the proposal's acceptance tests 1 to 13:
+`test/personal-refresh-on-open.test.mjs` covers the proposal's acceptance tests 1 to 13, plus RO-14 and RO-15 (consent bound to the displayed setting):
 * RO-1 to RO-12, on the offline seams through the command line's `start`;
 * RO-13, start, stop and kill in separate processes on each runner, including the abandoned-lock recovery;
 * RO-5 is also covered by FR-U1-D1 to D5, which run with the trigger "open".

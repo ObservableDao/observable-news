@@ -307,3 +307,49 @@ test('RO-13 start, stop and kill in separate processes on this runner: stop canc
     assert.equal((await inspectCollectionLock(h2.ctx)).state, 'free');
   } finally { await st.down(); }
 });
+
+// Review of PR #69 (15 December 2026): coverage is bound to the consent actually displayed. A grant or renewal shown while Refresh on open was off
+// is never covered, even if it is turned on while the confirmation is pending; one shown while it was on is covered only if that same setting is
+// still in force when the approval is recorded (a disable, or a disable and re-enable, while pending leaves it uncovered).
+test('RO-14 a grant or renewal is covered only by the Refresh on open setting its confirmation displayed, whatever changes while it is pending', async () => {
+  const sources = [source('alpha', { host: 'one.example' }), source('beta', { host: 'two.example' }), source('gamma', { host: 'three.example' }), source('delta', { host: 'four.example' })];
+  const h = await standingHome(sources, { grant: ['alpha'] });
+  const roo = () => readRefreshOnOpen(h.ctx), covers = id => { const r = readLedger(h.ctx).ledger.approvals.find(x => x.sourceId === id && x.supersededBy === null); const s = roo(); return s.state === 'on' && s.confirmed.has(r.id); };
+  // Shown OFF; turned on (by a separate, typed confirmation) while pending; then confirmed: not covered, and the opening Refresh does not request it.
+  const a = await cli(['grant', '--home', h.home, '--source', 'beta'], { ask: async () => { assert.equal((await enable(h)).r.recorded, true); return 'beta'; } });
+  assert.match(a.text, /Refresh on open is off: confirming does not make starting Observable collect this source\./, 'the confirmation said off');
+  assert.equal(a.r.recorded, true); assert.equal(a.r.refreshOnOpen, false); assert.doesNotMatch(a.text, /Refresh on open covers this approval/);
+  assert.equal(roo().state, 'on'); assert.equal(covers('beta'), false, 'an approval shown as excluded is not covered by a setting turned on while it was pending');
+  const net = fictionalNetwork(), st = await startCli(h, net);
+  try { await st.opening; await st.s.idle(); assert.deepEqual(feedsAsked(net), ['one.example'], 'beta is not collected on open'); } finally { await st.down(); }
+  // The same for a renewal shown OFF.
+  await cli(['refresh-on-open', '--home', h.home, '--disable']);
+  const b = await cli(['renew', '--home', h.home, '--source', 'alpha'], { ask: async () => { await enable(h); return 'alpha'; } });
+  assert.match(b.text, /Refresh on open is off: confirming does not make/); assert.equal(b.r.refreshOnOpen, false); assert.equal(covers('alpha'), false, 'the renewal is not covered');
+  // Shown ON; turned off while pending: not covered, and the setting is not recreated.
+  const c = await cli(['grant', '--home', h.home, '--source', 'gamma'], { ask: async () => { await cli(['refresh-on-open', '--home', h.home, '--disable']); return 'gamma'; } });
+  assert.match(c.text, /Refresh on open is on: confirming also lets starting Observable count as one Refresh for this source\./, 'the confirmation said on');
+  assert.equal(c.r.refreshOnOpen, false); assert.equal(roo().state, 'off', 'turning off while pending stays off'); assert.equal(existsSync(join(h.home, REFRESH_ON_OPEN_FILE)), false);
+  assert.match(c.text, /Refresh on open changed while this was open, so this approval is not covered\./);
+  // Shown ON; turned off and on again while pending: a different setting, which did not list this approval: not covered.
+  await enable(h);
+  const d = await cli(['grant', '--home', h.home, '--source', 'delta'], { ask: async () => { await cli(['refresh-on-open', '--home', h.home, '--disable']); await new Promise(r => setTimeout(r, 5)); await enable(h); return 'delta'; } });
+  assert.match(d.text, /Refresh on open is on: confirming also lets/); assert.equal(d.r.refreshOnOpen, false); assert.equal(roo().state, 'on'); assert.equal(covers('delta'), false, 'not covered by the re-enabled setting');
+  // Control: shown ON and unchanged while pending: covered.
+  await cli(['withdraw', '--home', h.home, '--source', 'delta']);
+  const e = await cli(['grant', '--home', h.home, '--source', 'delta'], { ask: async () => 'delta' });
+  assert.equal(e.r.refreshOnOpen, true); assert.match(e.text, /Refresh on open covers this approval\./); assert.equal(covers('delta'), true);
+});
+
+test('RO-15 coverGrantedApproval adds an approval only to the exact setting the confirmation displayed, checked under the lock', async () => {
+  const { coverGrantedApproval } = await import('../src/personal/app/refresh-on-open.mjs');
+  const h = await two(), id = 'f'.repeat(24);
+  assert.equal(await coverGrantedApproval(h.ctx, id, { shown: { state: 'off' } }), false, 'nothing to add to when none is on');
+  await enable(h); const shown = readRefreshOnOpen(h.ctx);
+  assert.equal(await coverGrantedApproval(h.ctx, id, { shown: { state: 'off' } }), false, 'shown off: never added, even though it is on now');
+  assert.equal(await coverGrantedApproval(h.ctx, id, { shown: { state: 'on', enabledAt: '2020-01-01T00:00:00.000Z' } }), false, 'shown a different setting: not added');
+  assert.equal(await coverGrantedApproval(h.ctx, id), false, 'no displayed setting: not added');
+  assert.equal(readRefreshOnOpen(h.ctx).confirmed.has(id), false);
+  assert.equal(await coverGrantedApproval(h.ctx, id, { shown }), true, 'the displayed setting, still in force: added');
+  assert.equal(readRefreshOnOpen(h.ctx).confirmed.has(id), true);
+});

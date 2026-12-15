@@ -93,12 +93,14 @@ export function confirmEnable(ctx, prepared, typed, { now = Date.now() } = {}) {
   });
 }
 
-// A grant or renewal made at the command line while the setting is on: its text said that starting Observable counts as a Refresh, so its id is added.
-// An unreadable or absent record is left alone (nothing is turned on by a grant). Returns whether the id was added.
-export function coverGrantedApproval(ctx, approvalId) {
-  if (!ID.test(String(approvalId))) return Promise.resolve(false);
+// A grant or renewal made at the command line: its id is added only to the setting its confirmation DISPLAYED (`shown`, read when the text was
+// shown, before the source id was typed), and only if that same setting is still in force now, under the standing-approvals lock. Conservative:
+// shown off (or unreadable, or nothing shown) is never added, even if Refresh on open was turned on while the confirmation was pending; shown on, then
+// turned off, or turned off and on again (a different setting, with a different enabledAt), is not added. Nothing is ever turned on here.
+export function coverGrantedApproval(ctx, approvalId, { shown = null } = {}) {
+  if (!ID.test(String(approvalId)) || !shown || shown.state !== 'on' || !iso(shown.enabledAt)) return Promise.resolve(false);
   return withLock(ctx, 'standing', async () => {
-    const s = readRefreshOnOpen(ctx); if (s.state !== 'on') return false;
+    const s = readRefreshOnOpen(ctx); if (s.state !== 'on' || s.enabledAt !== shown.enabledAt) return false;
     if (s.confirmed.has(approvalId)) return true;
     atomicWrite(ctx, REFRESH_ON_OPEN_FILE, { enabledAt: s.enabledAt, confirmedApprovals: [...s.confirmed, approvalId] });
     return true;
@@ -116,8 +118,7 @@ export function disableRefreshOnOpen(ctx) {
   });
 }
 
-// One line for the grant and renew text (the grant wording itself is in cli-real.mjs).
-export const grantCoverLine = ctx => {
-  const s = readRefreshOnOpen(ctx);
-  return s.state === 'on' ? 'Refresh on open is on: confirming also lets starting Observable count as one Refresh for this source.' : 'Refresh on open is off: confirming does not make starting Observable collect this source.';
-};
+// One line for the grant and renew text (the grant wording itself is in cli-real.mjs), from the setting as read when the text is shown.
+export const grantCoverLine = shown => (shown && shown.state === 'on'
+  ? 'Refresh on open is on: confirming also lets starting Observable count as one Refresh for this source.'
+  : 'Refresh on open is off: confirming does not make starting Observable collect this source.');

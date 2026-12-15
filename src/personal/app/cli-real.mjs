@@ -209,15 +209,17 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const ctx = open(), id = flag('source'); if (!id) throw new Error('--source ID is required');
       let prepared = prepareGrant(ctx, id, { now: now(), mode: cmd });
       for (let round = 0; round < 3; round++) {
-        out(`${prepared.text}\n\nIf you confirm, future refreshes you start may collect this source while its standing approval is active and its retrieval conditions are satisfied. With Refresh on open turned on, starting Observable counts as starting one. ${grantCoverLine(ctx)}\n\nNothing is recorded yet. ${cmd === 'renew' ? 'Renewing never resets the terms evidence age.' : ''} To ${cmd} exactly the scope above, type the source id; anything else cancels.`);
+        // Refresh on open: the setting as shown in this text is the consent; coverage is decided against exactly this, never re-read after the answer.
+        const shownRoo = readRefreshOnOpen(ctx);
+        out(`${prepared.text}\n\nIf you confirm, future refreshes you start may collect this source while its standing approval is active and its retrieval conditions are satisfied. With Refresh on open turned on, starting Observable counts as starting one. ${grantCoverLine(shownRoo)}\n\nNothing is recorded yet. ${cmd === 'renew' ? 'Renewing never resets the terms evidence age.' : ''} To ${cmd} exactly the scope above, type the source id; anything else cancels.`);
         const typed = String(await ask(`Type ${id} to ${cmd} scope ${prepared.code}: `) || '').trim();
         if (typed !== id) { out('Cancelled. Nothing was recorded.'); return { recorded: false }; }
         try {
-          const coverShown = readRefreshOnOpen(ctx).state === 'on';   // what the text above said
+          const coverShown = shownRoo.state === 'on';   // what the text above said, as it was shown
           const r = await confirmGrant(ctx, prepared, typed, { now: now() });
-          // Refresh on open: the text above said starting Observable would count as a Refresh for this source, so this approval is covered.
-          let covered = false; if (coverShown) { try { covered = await coverGrantedApproval(ctx, r.id); } catch { covered = false; } }
-          out(`Recorded: standing approval ${r.id} for ${id}, scope code ${scopeCode(r.digest)}.\nFuture refreshes you start may collect this source while its standing approval is active and its retrieval conditions are satisfied. With Refresh on open turned on, starting Observable counts as starting one.${coverShown ? (covered ? ' Refresh on open covers this approval.' : ' Refresh on open could not record this approval, so it is not covered until you confirm again (refresh-on-open --enable).') : ''} Nothing has been requested.`);
+          // Refresh on open: covered only by the setting the text above displayed, and only if that same setting is still in force (refresh-on-open.mjs).
+          let covered = false; if (coverShown) { try { covered = await coverGrantedApproval(ctx, r.id, { shown: shownRoo }); } catch { covered = false; } }
+          out(`Recorded: standing approval ${r.id} for ${id}, scope code ${scopeCode(r.digest)}.\nFuture refreshes you start may collect this source while its standing approval is active and its retrieval conditions are satisfied. With Refresh on open turned on, starting Observable counts as starting one.${coverShown ? (covered ? ' Refresh on open covers this approval.' : ' Refresh on open changed while this was open, so this approval is not covered. To include it: refresh-on-open --enable.') : ''} Nothing has been requested.`);
           return { recorded: true, ...r, refreshOnOpen: covered };
         } catch (e) {
           if (e.code === 'scope-changed-while-open') { out('The reviewed record changed while this was open. Nothing was recorded. This is the scope now:'); prepared = e.prepared; continue; }
