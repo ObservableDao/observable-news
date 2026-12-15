@@ -6,7 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, cpSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { initPreviewHome, loadStore, PREVIEW_PACK, PREVIEW_FEEDS } from '../src/personal/app/home.mjs';
 import { previewTransport } from '../src/personal/app/feeds.mjs';
@@ -16,7 +17,7 @@ import { applyPatches, PERSONAL_JS } from '../src/personal/app/patches.mjs';
 import { renderReadingNow, readingSignature, slotHtml, SLOT_RE, LEAD_MAX, BAND_MAX, LABEL_SHORT, LABEL_PAGE } from '../src/personal/app/reading-now.mjs';
 
 installNetworkGuard();
-const ROOT = join(new URL('.', import.meta.url).pathname, '..');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const pack = () => JSON.parse(readFileSync(PREVIEW_PACK, 'utf8')), feeds = () => JSON.parse(readFileSync(PREVIEW_FEEDS, 'utf8'));
 // The stand-in build writes the home page as the patched index.astro renders it: the "nothing kept" marker when no story is kept, otherwise the
@@ -173,7 +174,7 @@ test('RN-U2-7 Save link keeps only the link, says "Saved" with aria-pressed, and
 });
 
 test('RN-U2-8 the Personal copy of the site: two home markers and no reading-only content in the build; Latest is one feed column; Search and Menu have different jobs; the Menu no longer hides the focused button; no "live feed"', () => {
-  const dir = join(mkdtempSync(join(tmpdir(), 'obs-u2-site-')), 'site'); cpSync(join(ROOT, 'site'), dir, { recursive: true, filter: p => !p.includes('node_modules') && !p.includes(`${'/'}dist`) });
+  const dir = join(mkdtempSync(join(tmpdir(), 'obs-u2-site-')), 'site'); cpSync(join(ROOT, 'site'), dir, { recursive: true, filter: p => !/[\\/](node_modules|dist)([\\/]|$)/.test(p) });
   const before = { latest: readFileSync(join(ROOT, 'site/src/pages/latest/index.astro'), 'utf8'), js: readFileSync(join(ROOT, 'site/public/js/site.js'), 'utf8'), menu: readFileSync(join(ROOT, 'site/src/components/Menu.astro'), 'utf8') };
   applyPatches(dir);
   const rd = f => readFileSync(join(dir, f), 'utf8'), index = rd('src/pages/index.astro'), latest = rd('src/pages/latest/index.astro'), menu = rd('src/components/Menu.astro'), base = rd('src/layouts/Base.astro'), js = rd('public/js/site.js'), search = rd('src/pages/search/index.astro');
