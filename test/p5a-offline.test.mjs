@@ -841,7 +841,7 @@ test('P5A-57 (E4) a shell with no manifest, or an unreadable or altered one, is 
 test('P5A-58 (E5) permission withdrawn or the home deleted: wording kept earlier cannot return through the shell, and reading-only wording cannot either', async () => {
   await withShell(async ({ ctx, s, it, get }) => {
     // reading-only wording is shown from memory: find a headline on the Reading now page and try to plant it in the template
-    await s.refresh(); const live = await get('/live/'); const m = live.text.match(/<ul class="stack[\s\S]*?<a [^>]*>([^<]{12,}?)<\/a>/); assert.ok(m, 'a reading-only headline is shown');
+    await s.refresh(); const live = await get('/live/'); const m = live.text.match(/<ol class="ro-list[\s\S]*?<a [^>]*>([^<]{12,}?)<\/a>/); assert.ok(m, 'a reading-only headline is shown');
     const transient = m[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
     assert.ok(!retainedNeedles(ctx).includes(transient), 'it is not among what the program keeps, so only the manifest can refuse it');
     const f = join(shellDir(ctx), 'shell.html'); writeFileSync(f, readFileSync(f, 'utf8').replace(MAIN_MARK, `${MAIN_MARK}<p>${transient}</p>`));

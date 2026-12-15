@@ -181,7 +181,7 @@ test('P5B-10 the running application follows a policy change at once: the site i
     const r = await get(s, '/'); assert.equal(r.status, 503, 'the old site is not served once the policy has changed'); assert.notEqual((currentGeneration(ctx) || {}).id, old, 'the old generation is gone');
     assert.deepEqual(headlines(ctx), [DELTA]); assert.deepEqual([loadStore(ctx).bookmarks[0].headline, loadStore(ctx).bookmarks[0].note], [null, 'for later']);
     await s.idle(); await s.idle(); const fresh = (currentGeneration(ctx) || {}).id; assert.ok(fresh && fresh !== old, 'a new site is built from what is still allowed');
-    const saved = await get(s, '/saved/'); assert.ok(!saved.text.includes(ALPHA) && /for later/.test(saved.text) && /no longer kept/.test(saved.text), 'Saved keeps the link and the note, without the publisher\'s wording');
+    const saved = await get(s, '/saved/'); assert.ok(!saved.text.includes(ALPHA) && /for later/.test(saved.text) && /Only the link is saved\. Publisher wording is not retained\./.test(saved.text), 'Saved keeps the link and the note, without the publisher\'s wording');
     assert.ok(!everything(ctx).includes(ALPHA), 'the withdrawn wording is nowhere in the home');
   } finally { await s.close(); }
 });

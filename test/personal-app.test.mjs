@@ -452,7 +452,7 @@ test('P3-20 one Saved system: saves, counts, removal and article links work agai
     // the wording expires; the bookmark remains with its URL and the person's note, and still opens
     t = NOW + 9 * 86400_000; await req(s, { path: '/api/state' });
     const b = loadStore(ctx).bookmarks[0]; assert.ok(b && !b.headline && b.url && b.note === 'n');
-    const after = JSON.parse((await req(s, { path: '/api/bookmarks' })).text).saved; const [k] = Object.keys(after); assert.match(after[k].title, /^Saved link \(sample-local-keeper\.example\)/);
+    const after = JSON.parse((await req(s, { path: '/api/bookmarks' })).text).saved; const [k] = Object.keys(after); assert.match(after[k].title, /^Saved article link \(sample-local-keeper\.example\)/);
     const go = await req(s, { path: `/go/${encodeURIComponent(k)}`, headers: NAV }); assert.equal(go.status, 200); assert.match(go.text, /sample-local-keeper\.example/); assert.match(go.text, /Fictional destination/);
     assert.equal((await post(s, '/api/bookmark', { key: k, remove: true })).status, 200); assert.equal(loadStore(ctx).bookmarks.length, 0);
     // a recorded read for a link click
@@ -546,7 +546,7 @@ test('P3-24 the Saved page lists the server-side bookmarks with attribution, lin
     assert.ok(one.text.includes(keeper.headline), 'the wording shows while it may be kept'); assert.match(one.text, /Sample Local Keeper/, 'publisher attribution'); assert.match(one.text, /for later/);
     assert.match(one.text, new RegExp(`href="/go/${keeper.id}"`)); assert.match(one.text, /data-api="\/api\/bookmark"/); assert.match(one.text, /aria-label="Remove from saved: /);
     t = NOW + 9 * 86400_000; await req(s, { path: '/api/state' });
-    const old = await req(s, { path: '/saved/' }); assert.ok(!old.text.includes(keeper.headline), 'expired wording is gone'); assert.match(old.text, /Saved link \(sample-local-keeper\.example\)/); assert.match(old.text, /no longer kept/); assert.match(old.text, /for later/);
+    const old = await req(s, { path: '/saved/' }); assert.ok(!old.text.includes(keeper.headline), 'expired wording is gone'); assert.match(old.text, />Saved article link<\/a>/); assert.match(old.text, /<span class="code">sample-local-keeper\.example<\/span>/); assert.match(old.text, /Only the link is saved\. Publisher wording is not retained\./); assert.match(old.text, /for later/);
     assert.match(old.text, new RegExp(`href="/go/${keeper.id}"`), 'the link still works'); assert.equal((await req(s, { path: `/go/${keeper.id}`, headers: NAV })).status, 200);
     assert.equal((await post(s, '/api/bookmark', { key: keeper.id, remove: true })).status, 200); assert.match((await req(s, { path: '/saved/' })).text, /Nothing saved yet/);
     assert.ok(!existsSync(join(ctx.home, 'state', 'saved.json')), 'no second bookmark store');

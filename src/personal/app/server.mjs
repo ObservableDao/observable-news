@@ -17,7 +17,8 @@ import { categoryFor, kickerHtml, sectionIndex } from './category.mjs';
 import { decisionDigest } from './decision.mjs';
 import { readShellTemplate, readShellAsset, verifyStoredShell, MAIN_MARK } from './shell.mjs';
 import { FIRST_RUN_JS, PERSONAL_JS, PERSONAL_CSS } from './patches.mjs';
-import { frameView, fillFrame, attemptWords, readinessFrom, readLastAttempt, readLastSuccess, attemptRecord, countsFromOutcomes, countsFromStatuses, londonWhen, todayLong, BAR_MARKUP } from './frame.mjs';
+import { frameView, fillFrame, attemptWords, readinessFrom, readLastAttempt, readLastSuccess, attemptRecord, countsFromOutcomes, countsFromStatuses, londonWhen, todayLong, shortWhen, BAR_MARKUP } from './frame.mjs';
+import { renderReadingNow, readingSignature, slotHtml, countWords, SLOT_RE, VARIANTS, LABEL_PAGE } from './reading-now.mjs';
 import { intervalWait } from './refresh.mjs';
 import { opts, derivedSource } from './register.mjs';
 import { NO_ITEM_POLICY } from '../../ingest/item-policy.mjs';
@@ -401,7 +402,8 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
       const key = (maps && b.itemId && maps.groupOf && maps.groupOf[b.itemId]) || b.itemId || b.groupId; if (!key) continue;
       let host = ''; try { host = new URL(b.url).hostname; } catch { /* keep blank */ }
       const c = catOf(b.source, b.itemId, b.groupId);
-      out[key] = { title: b.headline || `Saved link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: c ? c.name : '', tok: c ? c.token : '', cb: c ? c.basis : '', src: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
+      // decision D4: a link-only entry is titled neutrally, with the destination host; never a headline rebuilt from the address
+      out[key] = { title: b.headline || `Saved article link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: c ? c.name : '', tok: c ? c.token : '', cb: c ? c.basis : '', src: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
     }
     return out;
   }
@@ -455,16 +457,35 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     return OLD_BAR.test(h) ? h.replace(OLD_BAR, () => BAR_MARKUP) : h.replace(/<body[^>]*>/, m => `${m}${BAR_MARKUP}`);
   };
   const injectMeta = (html, st) => fillFrame(upgradeOld(injectMetaOnly(html, st)), frameNow(), now());
-  const injectMetaOnly = (html, st) => html.replace(/<head[^>]*>/, m => `${m}<meta name="obs-token" content="${token}"><meta name="obs-saved" content="${esc(JSON.stringify(st && st.ok ? savedMeta(st) : {}))}"><meta name="obs-links" content="${esc(JSON.stringify(st && st.ok ? linkMap(st) : {}))}">`);
+  const injectMetaOnly = (html, st) => html.replace(/<head[^>]*>/, m => `${m}<meta name="obs-token" content="${token}"><meta name="obs-kept" content="${esc(keptSig())}"><meta name="obs-saved" content="${esc(JSON.stringify(st && st.ok ? savedMeta(st) : {}))}"><meta name="obs-links" content="${esc(JSON.stringify(st && st.ok ? linkMap(st) : {}))}">`);
+
+  // ---- U2: reading-only stories on the home page and Reading now (design H2), rendered from memory on each response ----
+  // Which kept stories the live pages show: the permission digest and kept-item ids the generation was built from, and its layout. A page compares
+  // it after a Refresh: unchanged, the page stays and only its reading-only sections update in place; changed, the page reloads to show them.
+  const keptSig = () => { try { const g = currentGeneration(ctx); return g && g.id ? `${g.digest}|${g.presentation || ''}` : 'none'; } catch { return 'none'; } };
+  const attributionOf = src => (src && src.scope && Array.isArray(src.scope.attribution) && src.scope.attribution[0]) || null;
+  function readingItems(st) {
+    const saved = new Set(); try { for (const b of loadStore(ctx).bookmarks) if (b.itemId) saved.add(b.itemId); } catch { /* shown as not saved */ }
+    // The label beside a story is the source's reviewed section (P6), never anything worked out from the story's wording.
+    const catOf = labels(st);
+    return session.transient.filter(x => st.S[x.source]).map(x => ({ id: x.id, title: x.title, url: x.url, excerpt: x.excerpt || '', sourceName: st.S[x.source].name, sectionHtml: kickerHtml(catOf(x.source, x.id)),
+      attribution: attributionOf(st.S[x.source]), publishedAt: Number.isFinite(Date.parse(x.publishedAt)) ? Date.parse(x.publishedAt) : null, saved: saved.has(x.id) }));
+  }
+  // Whether any subscribed source may keep stories: the note under Read now never says that none can when one can.
+  const canKeep = st => st.cfg.sources.some(s => st.user.subscriptions[s.id] === true && capabilities(s, st.O)['local-retention'].available);
+  const nextEligible = () => { const r = readinessNow(now()); return r && Number.isFinite(r.next) ? r.next : null; };
+  const readingNow = (variant, st) => renderReadingNow({ variant, items: readingItems(st), now: now(), canKeep: canKeep(st), next: nextEligible() });
+  // The home page's markers (one per home page, placed by patches.mjs): Read now leads when nothing is kept, and sits above Top stories otherwise.
+  const fillReading = (html, st) => html.replace(SLOT_RE, (m, kept) => { const v = kept === 'yes' ? 'band' : 'lead'; return slotHtml(v, readingNow(v, st)); });
 
   // Marks the Saved entry (rail, phone tab bar and menu) as the current page on the Saved page.
   const markSaved = html => html.replace(/ aria-current="page"/g, '').replace(/(<a [^>]*href="?\/saved\/"?)/g, '$1 aria-current="page"');
   // Every page this program writes itself (the dynamic pages, the updating page, a missing story, a configuration problem) uses the stored,
   // content-free application shell, whatever the state of the news pages: the layout does not depend on a generation being live.
   const FIRST_RUN_CSS = ':root{color-scheme:light dark}body{margin:0;font:16px/1.6 system-ui,sans-serif;background:Canvas;color:CanvasText}main{max-width:44rem;margin:0 auto;padding:24px 18px}h1{font-size:1.9rem;line-height:1.2}a{color:LinkText}button,.btnk{font:inherit;padding:8px 14px;min-height:44px}.pbar{border-bottom:2px solid #E1462B;padding:8px 18px}.pbar-in{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;max-width:44rem;margin:0 auto}.pbar-line,.pbar-sub{margin:0}.pbar-line{font-weight:700}.pbar-sub{font-size:14px}.pbtn{display:inline-flex;align-items:center;gap:8px;font-weight:700}';
-  function shell(st, title, bodyHtml, extraHead = '') {
+  function shell(st, title, bodyHtml, extraHead = '', { wide = false } = {}) {
     const page = readShellTemplate(ctx);
-    const main = `<main id="main" class="wrap page-pad stack gap22 personal-page"><header class="ph"><div class="hr2"></div><div class="ph-row"><div><span class="kk c-ink3">Observable Personal</span><h1 class="h1p">${esc(title)}</h1></div></div></header><div class="prose">${bodyHtml}</div></main>`;
+    const main = `<main id="main" class="wrap page-pad stack gap22 personal-page"><header class="ph"><div class="hr2"></div><div class="ph-row"><div><span class="kk c-ink3">Observable Personal</span><h1 class="h1p">${esc(title)}</h1></div></div></header>${wide ? `<div class="ro-wide">${bodyHtml}</div>` : `<div class="prose">${bodyHtml}</div>`}</main>`;
     if (page && page.includes(MAIN_MARK)) return injectMeta((title === 'Saved stories' ? markSaved : x => x)(page).replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)} · Observable Personal</title>${extraHead}`).replace(MAIN_MARK, () => main), st);
     // before the first site has ever been built there is no layout to reuse: a minimal page with this program's own small stylesheet
     return injectMeta(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)} · Observable Personal</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/_personal/first-run.css"><script src="/_personal/first-run.js"></script><script src="/_personal/personal.js"></script>${extraHead}</head><body>${BAR_MARKUP}${main}</body></html>`, st);
@@ -512,12 +533,22 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     const modeLine = session.mode === 'standing' ? '<p class="meta-s" data-session-mode="standing">Everyday refresh session: sources with a standing approval</p>' : session.mode === 'trial' ? '<p class="meta-s" data-session-mode="trial">Single-use trial session</p>' : '';
     const status = `${modeLine}<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
     if (path === '/live/') {
-      const catOf = labels(st);
-      // The source's reviewed attribution (a condition of reading for publishers such as RUSI), shown with every story, next to it.
-      const attributionOf = src => (src && src.scope && Array.isArray(src.scope.attribution) && src.scope.attribution[0]) || null;
-      const rows = session.transient.map(x => `<li class="saved-row"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(x.source, x.id), esc(S[x.source].name), 'reading only', when(x.publishedAt))}</span><a class="hl hD" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${x.excerpt ? `<span class="body-s">${esc(x.excerpt)}</span>` : ''}${attributionOf(S[x.source]) ? `<span class="meta-s" data-attribution>${esc(attributionOf(S[x.source]))}</span>` : ''}</div><button type="button" class="toggle" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key: x.id }))}">Save link</button></li>`);
-      const waits = Object.entries(session.refreshInfo).filter(([, v]) => v.status === 'skipped' && v.nextAllowedAt).map(([id, v]) => `${esc((S[id] || {}).name || id)}: not before ${when(v.nextAllowedAt)}`);
-      return shell(st, 'Reading now', `${status}<p class="body-s">These stories come from sources you may read here but not keep. They live in memory only and are gone when this program stops or the permission changes.</p>${rows.length ? `<ul class="stack gap16">${rows.join('')}</ul>` : `<p class="body-s">Nothing to read right now. Use Refresh to fetch the sources.${waits.length ? ` Each source has a minimum retrieval interval (${waits.join('; ')}).` : ''}</p>`}`);
+      // U2 reading layout: the stories in a reading column (the shared renderer), and a side panel with the freshness facts, each source's state and
+      // Refresh. The reading-only status is said once, in the label above the list. The source's reviewed attribution is a credit line on each story.
+      const r = readingNow('page', st), f = frameNow(), next = nextEligible(), held = holdsFor(ctx, cfg.sources);
+      const srcs = cfg.sources.filter(s => user.subscriptions[s.id] === true).map(s => {
+        const h = health.sources[s.id] || {}, ri = session.refreshInfo[s.id] || {};
+        const word = held[s.id] ? 'Suspended: see Sources'
+          : h.error ? 'Could not be read at the last attempt'
+            : ri.nextAllowedAt && Date.parse(ri.nextAllowedAt) > now() ? `Next possible after ${esc(shortWhen(Date.parse(ri.nextAllowedAt), now()))}`
+              : h.lastOk ? `Read ${esc(shortWhen(Date.parse(h.lastOk), now()))}` : 'Not read yet';
+        return `<li><span class="ro-src-n">${esc(s.name)}</span><span class="ro-src-s">${word}</span></li>`;
+      });
+      const panel = `<aside class="ro-side" aria-labelledby="ro-side-h"><details class="ro-panel" data-ro-panel><summary class="ro-sum"><span id="ro-side-h" class="ro-sum-t">Freshness and sources</span><span class="ro-sum-s" data-ro-sum>${esc(f.short || '')} · ${esc(countWords(r.count))}</span></summary><div class="ro-panel-in">`
+        + `${status}<dl class="ro-facts">${next && next > now() ? `<dt>Next refresh possible</dt><dd>${esc(londonWhen(next))}</dd>` : ''}<dt>To read now</dt><dd><span data-ro-count>${esc(countWords(r.count))}</span>, in memory only</dd></dl>`
+        + `<h2 class="ro-side-h">Your sources</h2>${srcs.length ? `<ul class="ro-srcs">${srcs.join('')}</ul>` : '<p class="body-s">No source is subscribed. <a class="hl" href="/subscriptions/">Subscriptions</a></p>'}`
+        + `<p class="ro-act"><button type="button" class="btnk" data-personal-refresh>Refresh</button></p><p class="meta-s"><a class="hl" href="/sources/">Sources and health</a></p></div></details></aside>`;
+      return shell(st, 'Reading now', `<div class="ro-page">${panel}<div class="ro-main min0"><p class="ro-label ro-label-page">${LABEL_PAGE}</p>${slotHtml('page', r)}</div></div>`, '', { wide: true });
     }
     if (path === '/saved/') {
       // The one Saved list: the server-side bookmark store, nothing from the browser. A bookmark keeps the link and the person's own note; the
@@ -526,8 +557,10 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
       const rows = store.bookmarks.slice().reverse().map(b => {
         const key = b.itemId || b.groupId; if (!key) return '';
         let host = ''; try { host = new URL(b.url).hostname; } catch { /* blank */ }
-        const src = (S[b.source] || {}).name || b.source, title = b.headline || `Saved link (${host})`;
-        return `<li class="saved-row" data-saved-entry="${esc(key)}"><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(b.source, b.itemId, b.groupId), esc(src))}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : '<span class="meta-s">The publisher\'s wording is no longer kept here. The link and your note are.</span>'}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}">Remove</button></li>`;
+        // Decision D4: a link-only entry (reading-only, or its wording no longer kept) has a neutral title, the publisher and the destination host,
+        // and says exactly what is kept. No headline is rebuilt from the address.
+        const src = (S[b.source] || {}).name || b.source, title = b.headline || 'Saved article link';
+        return `<li class="saved-row" data-saved-entry="${esc(key)}"${b.headline ? '' : ' data-link-only'}><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(b.source, b.itemId, b.groupId), esc(src))}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : `<span class="meta-s">${esc(src)}${host ? ` · <span class="code">${esc(host)}</span>` : ''}</span><span class="meta-s" data-retention>Only the link is saved. Publisher wording is not retained.</span>`}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}${b.headline ? '' : ` (${esc(host || src)})`}">Remove</button></li>`;
       }).filter(Boolean);
       const SAVED_EXPLAIN = '<p class="body-s" data-explain="saved">A saved story is a link you chose to keep, with any note you wrote. It stays until you remove it. The publisher\'s wording on it stays only while its source\'s rules allow, and the entry keeps working without it. This is separate from the stories Observable Personal keeps by itself for the news pages, which are removed when their keeping time ends.</p>';
       return shell(st, 'Saved stories', rows.length
@@ -586,7 +619,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
   async function api(req, res, path, body, st) {
     const { cfg, user, O, S } = st;
     switch (path) {
-      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx); return json(res, 200, { instance, frame: frameNow(), today: todayLong(now()), mode: session.mode, progress: session.progress, adopted: session.adopted, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale || (!!st.presentationStale && session.building), lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
+      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx), ro = readingItems(st); return json(res, 200, { instance, frame: frameNow(), readingSig: readingSignature(ro), readingCount: ro.length, kept: keptSig(), today: todayLong(now()), mode: session.mode, progress: session.progress, adopted: session.adopted, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale || (!!st.presentationStale && session.building), lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
       case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
       case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
       case '/api/preferences': return withLock(ctx, 'state', async () => {   // P4: a topic level, or a reset; nothing else is accepted
@@ -675,6 +708,12 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
         if (!path.startsWith('/api/')) return deny(res, 404, 'not-found');
         return await api(req, res, path, body, st);
       }
+      // U2: one reading-only section, rendered from memory for an in-place update. Read-only and content-bearing only for this loopback page: no token,
+      // as for /api/state; the Host, Origin and Sec-Fetch-Site checks above apply, and the answer is never cached.
+      if (path === '/api/reading-now' && req.method === 'GET') {
+        const v = String(u.searchParams.get('variant') || ''); if (!VARIANTS.includes(v)) return deny(res, 400, 'bad-variant');
+        const r = readingNow(v, st); return json(res, 200, { variant: v, sig: r.sig, count: r.count, words: countWords(r.count), html: r.html });
+      }
       if (path.startsWith('/api/')) { if (!['/api/state', '/api/bookmarks'].includes(path)) return deny(res, 404, 'not-found'); return await api(req, res, path, {}, st); }
       if (path === '/_personal/first-run.css') return send(res, 200, FIRST_RUN_CSS, 'text/css; charset=utf-8');
       if (path === '/_personal/first-run.js') return send(res, 200, FIRST_RUN_JS, 'text/javascript; charset=utf-8');
@@ -714,7 +753,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
       if (!r.file) { const nf = safeFile(st.generation.id, '/404.html'); return send(res, 404, nf.file ? injectMeta(readFileSync(nf.file, 'utf8'), st) : '<!doctype html><title>Not found</title><p>Not found.</p>'); }
       const type = TYPES[extname(r.file).toLowerCase()] || 'application/octet-stream';
       let body = readFileSync(r.file);
-      if (type.startsWith('text/html')) body = Buffer.from(injectMeta(body.toString('utf8'), st));
+      if (type.startsWith('text/html')) body = Buffer.from(injectMeta(fillReading(body.toString('utf8'), st), st));
       res.writeHead(200, { ...SECURITY, 'Content-Type': type, 'Content-Length': body.length }); res.end(req.method === 'HEAD' ? undefined : body);
     } catch (e) { logSafe(`request error: ${(e && e.code) || 'error'}`); if (!res.headersSent) deny(res, 500, 'internal'); else res.end(); }
   });
