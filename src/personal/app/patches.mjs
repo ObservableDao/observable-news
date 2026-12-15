@@ -176,10 +176,11 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
   document.addEventListener('DOMContentLoaded', function () {
     // The page's own status lines (Reading now, Sources) and the Personal bar's status (U1: line, detail, Refresh control) are kept apart: the bar is
     // drawn from the server's content-free frame (frame.mjs), the page lines from the plain status text.
-    var statuses = [].slice.call(document.querySelectorAll('[data-personal-status]')).filter(function (n) { return !n.closest('.pbar'); });
+    // Looked up each time: Reading now's panel facts (which hold one) are replaced in place (U2 corrections, finding C).
+    var statuses = function () { return [].slice.call(document.querySelectorAll('[data-personal-status]')).filter(function (n) { return !n.closest('.pbar'); }); };
     var bars = [].slice.call(document.querySelectorAll('.pbar [data-obs="status"]'));
     var buttons = function () { return [].slice.call(document.querySelectorAll('[data-personal-refresh]')); };
-    function show(t, bad) { statuses.forEach(function (n) { n.textContent = t; if (bad) n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad'); }); }
+    function show(t, bad) { statuses().forEach(function (n) { n.textContent = t; if (bad) n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad'); }); }
     function busyButtons(on) { buttons().forEach(function (b) { if (on) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); var l = b.querySelector('[data-obs="label"]'); if (l) l.textContent = on ? 'Refreshing…' : 'Refresh'; }); }
     // The bar's parts (U1 corrections): the state and its key fact, warnings in full, the rest in Details. A part is only rewritten when its words
     // change, so a poll that finds nothing new announces nothing; an open Details stays open.
@@ -215,33 +216,90 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     function holding() { return document.querySelector('[data-confirm]:not([hidden])') || document.querySelector('.pbar details[open]'); }
     var refreshing = false;
     // U2: the reading-only sections (home page and Reading now) update in place when what they show changes, from the server's content signature,
-    // not from a rising count: a replacement, a removal or a withdrawal changes it too. Nothing is reloaded, the scroll position is kept, and the new
-    // count is announced politely. An update waits while a question or Details is open, or while the keyboard is inside the section.
+    // not from a rising count. Nothing is reloaded, the scroll position is kept, and the new count is announced politely.
+    // Two kinds of change are kept apart (U2 corrections, finding A):
+    //  - Removal: a story the server no longer lists (withdrawn, suspended, narrowed) is taken off the page as soon as the page learns of it, even
+    //    while a question or Details is open or the keyboard is in the section. Only that story goes; if the focus was in it, it moves to the heading.
+    //  - An ordinary update (new stories, a fresh copy of the section) waits while a question or Details is open, or the keyboard is in the section.
+    // Answers are ordered (finding B): a section answer is shown only if it is the latest asked for that section, was asked after the last removal,
+    // and comes from the session that served this page; whatever it holds, nothing the server no longer lists is shown.
     function slots() { return [].slice.call(document.querySelectorAll('[data-ro-slot]')); }
-    var roTimer = null, GONE = 'Observable Personal is not running. Stories from reading-only sources were only in memory, so they are gone. Start it again and refresh to read them.';
+    var INSTANCE = meta('obs-instance'), roTimer = null, roSeq = 0, roEpoch = 0, allowed = null;
+    var GONE = 'Observable Personal is not running. Stories from reading-only sources were only in memory, so they are gone. Start it again and refresh to read them.';
+    var RESTARTED = 'Observable Personal was restarted since this page was opened. Stories from reading-only sources before that were only in memory, so they are gone. Reload this page to see what can be read now.';
+    var UNUSABLE = 'These stories cannot be shown now: Observable Personal could not confirm what may be shown. Nothing from before is shown. Reload the page to try again.';
+    function headingOf(sl) { return sl.querySelector('h1, h2') || document.querySelector('main h1'); }
+    function focusHeading(sl) { var h = headingOf(sl); if (h) { if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } }
+    function prune(keys) {
+      if (!Array.isArray(keys)) return; allowed = {}; keys.forEach(function (k) { allowed[k] = 1; }); applyAllowed();
+    }
+    function applyAllowed() {
+      if (!allowed) return;
+      slots().forEach(function (sl) {
+        var out = [].slice.call(sl.querySelectorAll('[data-ro-item]')).filter(function (li) { return !allowed[li.getAttribute('data-ro-item')]; });
+        if (!out.length) return;
+        var ae = document.activeElement, lost = out.some(function (li) { return li.contains(ae); });
+        out.forEach(function (li) { li.parentNode.removeChild(li); });
+        roEpoch++; sl.setAttribute('data-ro-sig', 'pruned');   // answers asked before this are not shown; the next ordinary update redraws the section
+        if (lost) focusHeading(sl);
+        var a = sl.querySelector('[data-ro-announce]'); if (a) a.textContent = out.length === 1 ? 'A story is no longer available here and was removed.' : out.length + ' stories are no longer available here and were removed.';
+      });
+    }
     function updateReading(sig) {
       slots().forEach(function (sl) {
-        if (!sig || sl.getAttribute('data-ro-sig') === sig) return;
+        if (!sig || sl.getAttribute('data-ro-sig') === sig || sl.getAttribute('data-ro-ended')) return;
         var body = sl.querySelector('[data-ro-body]'); if (!body) return;
         var ae = document.activeElement, fromRefresh = !!(ae && body.contains(ae) && ae.hasAttribute('data-personal-refresh'));
         if (holding() || (ae && body.contains(ae) && !fromRefresh)) { clearTimeout(roTimer); roTimer = setTimeout(function () { updateReading(sig); }, 2000); return; }
-        fetch('/api/reading-now?variant=' + encodeURIComponent(sl.getAttribute('data-ro-slot')), { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('reading-now'); return r.json(); }).then(function (j) {
+        var seq = ++roSeq, epoch = roEpoch; sl.setAttribute('data-ro-req', String(seq));
+        fetch('/api/reading-now?variant=' + encodeURIComponent(sl.getAttribute('data-ro-slot')), { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }, function () { return { ok: false, j: null }; }); }).then(function (x) {
+          if (epoch !== roEpoch || sl.getAttribute('data-ro-req') !== String(seq)) return;   // an older answer, or one asked before a removal or a stop
+          var j = x.j;
+          if (!x.ok || !j || typeof j.html !== 'string' || typeof j.sig !== 'string') { refreshStatus(); return; }   // the state says why, honestly
+          if (INSTANCE && j.instance !== INSTANCE) { ended(RESTARTED); return; }
           if (sl.getAttribute('data-ro-sig') === j.sig) return;
-          var y = window.scrollY; body.innerHTML = j.html; body.removeAttribute('data-ro-gone'); sl.setAttribute('data-ro-sig', j.sig); if (window.scrollY !== y) window.scrollTo(0, y);
+          var y = window.scrollY; body.innerHTML = j.html; sl.setAttribute('data-ro-sig', j.sig); if (window.scrollY !== y) window.scrollTo(0, y);
+          applyAllowed();   // and never anything the server stopped listing after this answer was asked for
           [].slice.call(document.querySelectorAll('[data-ro-count]')).forEach(function (n) { n.textContent = j.words; });
           [].slice.call(document.querySelectorAll('[data-ro-sum]')).forEach(function (n) { n.textContent = (lastShort ? lastShort + ' · ' : '') + j.words; });
           var a = sl.querySelector('[data-ro-announce]'); if (a) a.textContent = j.words + '.';
-          if (fromRefresh) { var h = body.querySelector('h1, h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } }
-        }).catch(function () {});
+          if (fromRefresh) focusHeading(sl);
+        }).catch(function () { if (epoch === roEpoch) refreshStatus(); });
       });
     }
-    // The program has stopped: what was only in memory is gone, and the page says so rather than go on showing it (also for a page restored by Back).
-    function endReading() {
-      slots().forEach(function (sl) { var b = sl.querySelector('[data-ro-body]'); if (!b || b.getAttribute('data-ro-gone')) return; b.setAttribute('data-ro-gone', '1'); b.textContent = ''; var p = document.createElement('p'); p.className = 'ro-gone'; p.setAttribute('role', 'status'); p.textContent = GONE; b.appendChild(p); sl.setAttribute('data-ro-sig', 'gone'); });
+    // Reading now's panel facts (status, next possible refresh, sources) come from the server too, so they stay true after an in-place update, even
+    // when the stories are the same (finding C). Refresh and the link are outside the part that is replaced.
+    var panelSeq = 0;
+    function updatePanel() {
+      var facts = document.querySelector('[data-ro-facts]'); if (!facts || document.querySelector('[data-ro-ended]')) return;
+      if (facts.contains(document.activeElement)) return;
+      var seq = ++panelSeq, epoch = roEpoch;
+      fetch('/api/reading-now?variant=panel', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (!j || seq !== panelSeq || epoch !== roEpoch || (INSTANCE && j.instance !== INSTANCE) || typeof j.html !== 'string') return;
+        if (facts.innerHTML !== j.html && !facts.contains(document.activeElement)) facts.innerHTML = j.html;
+      }).catch(function () {});
+    }
+    // The stories cannot be shown any more: the program stopped, was restarted, or cannot say what may be shown. The page says which, rather than
+    // go on showing them (also for a page restored by Back or Forward), and later answers asked before this are not shown.
+    function ended(text) {
+      roEpoch++;
+      slots().forEach(function (sl) { var b = sl.querySelector('[data-ro-body]'); if (!b) return; var had = b.contains(document.activeElement); b.textContent = ''; var p = document.createElement('p'); p.className = 'ro-gone'; p.setAttribute('role', 'status'); p.textContent = text; b.appendChild(p); sl.setAttribute('data-ro-sig', 'gone'); if (text !== GONE) sl.setAttribute('data-ro-ended', '1'); if (had) focusHeading(sl); });
+      [].slice.call(document.querySelectorAll('[data-ro-count]')).forEach(function (n) { n.textContent = 'Nothing to read'; });
+    }
+    function endReading() { ended(GONE); }
+    // One state answer: what may be shown now. An unusable answer (the configuration cannot be used, or an answer that is not the state) ends the
+    // stories; a different session means a restart.
+    function takeState(s) {
+      if (!s || s.ok === false || typeof s.readingSig !== 'string') { ended(UNUSABLE); return false; }
+      if (INSTANCE && s.instance !== INSTANCE) { ended(RESTARTED); return false; }
+      prune(s.readingKeys); updateReading(s.readingSig); return true;
     }
     function refreshStatus() {
-      fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (s) {
-        renderFrame(s.frame); updateReading(s.readingSig);
+      fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.json().then(function (s) { return { ok: r.ok, s: s }; }, function () { return { ok: false, s: null }; }); }).then(function (x) {
+        var s = x.s;
+        if (!x.ok) ended(UNUSABLE);
+        if (!x.ok || !takeState(s)) { show('Observable Personal cannot show what may be shown now' + (s && s.error ? ' (' + s.error + ')' : ''), true); return; }
+        renderFrame(s.frame); updatePanel();
         // The page's own status line says what the server says (statusLine) and flags only what the bar flags: no count of its own that could
         // contradict the bar (U1 corrections, finding B).
         show(s.status + (s.building ? ' · rebuilding' : '') + (s.error ? ' · ' + s.error : ''), !!(s.error || (s.frame && s.frame.alert)));
@@ -264,7 +322,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
       (function poll() {
         fetch('/api/state', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('state'); return r.json(); }).then(function (s) {
           fails = 0;
-          if (soft) updateReading(s.readingSig);
+          if (soft) { if (!takeState(s)) { waiting = false; busy(false); say(''); return; } updatePanel(); }
           if (soft && !s.pending && !s.building && inflight === 0 && s.kept === KEPT) { waiting = false; busy(false); say(''); renderFrame(s.frame); show(s.status, !!(s.error || (s.frame && s.frame.alert))); return; }
           if (!s.pending && !s.building && inflight === 0) {
             // A reload replaces the document and so closes any open confirmation, and a click on its button can then be lost. The update is held while a question is open and applied as soon as it is answered or cancelled.
@@ -320,12 +378,12 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
           }
           sawRefreshing = true;
           show(s.status); renderFrame(s.frame);
-          updateReading(s.readingSig);   // stories handed over during the refresh appear in place (they used to reload Reading now)
+          if (takeState(s)) updatePanel(); else { following = false; return; }   // stories handed over during the refresh appear in place; withdrawn ones go at once
           setTimeout(step, 1000);
         }).catch(function () { setTimeout(step, 2000); });
       })();
     }
-    if (document.querySelector('.pbar [data-obs="status"][data-state="refreshing"]') || statuses.some(function (n) { return /^Refreshing/.test(n.textContent || ''); })) follow();
+    if (document.querySelector('.pbar [data-obs="status"][data-state="refreshing"]') || statuses().some(function (n) { return /^Refreshing/.test(n.textContent || ''); })) follow();
     // Confirmation for deleting kept stories: the opener only shows the region; the confirm button inside it carries the request; Cancel and Escape close it and change nothing.
     function closeConfirm(g, back) { if (!g) return; g.hidden = true; var o = document.querySelector('[data-confirm-open][aria-controls="' + g.id + '"]'); if (o) { o.setAttribute('aria-expanded', 'false'); if (back) o.focus(); } }
     document.addEventListener('click', function (e) {

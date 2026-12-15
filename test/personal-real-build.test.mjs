@@ -120,12 +120,13 @@ test('RB-1 a temporary real-mode home with the ACTUAL build: empty store and lib
     assert.deepEqual(holding, [], 'no file holds reading-only wording');
     assert.ok(!logs.join('\n').includes(WORDS[0]), 'no log line does');
 
-    // 4b. U2: stopping ends what was only in memory, and the page still open says so instead of showing it.
-    await up.goto(s.url + '/', { waitUntil: 'load' }); assert.ok((await up.evaluate(() => document.body.innerText)).includes(WORDS[0]));
-    await s.close();
-    await up.waitForFunction(() => /Observable Personal is not running\. Stories from reading-only sources were only in memory, so they are gone\./.test(document.body.innerText), null, { timeout: 25_000 });
-    const after2 = await up.evaluate(() => document.body.innerText); assert.ok(!WORDS.some(w => after2.includes(w)), 'the stories are no longer shown');
+    // 4b. U2 corrections (review of PR #68, findings A to C), in this real browser and actual build (reading-now-browser-support.mjs): a withdrawal,
+    // a narrowing and a removal while Details is open or the keyboard is in the section; an older answer after a removal; Back after a withdrawal;
+    // the panel facts after an in-place update; an unusable answer; a restart; and an answer that arrives after the program stopped.
     assert.deepEqual(uerr, [], 'no script error on these pages'); await uc.close();
+    const { readingBrowserChecks } = await import('./reading-now-browser-support.mjs');
+    const checks = await readingBrowserChecks({ browser, base: s.url, session: s.session, sourceId: RO_ID, stop: () => s.close(), log: l => console.log(l) });
+    assert.equal(checks.length, 9, 'every check ran');
   } finally {
     if (browser) await browser.close();
     await s.close(); pub.close();
@@ -261,6 +262,28 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     assert.ok(genFiles.some(p => /pf_fragment/.test(p) && text(p).includes('news.example.org')), 'the search index holds it');
     const pg = await bc.newPage(); await pg.goto(s.url + '/latest/', { waitUntil: 'load' }); const latest = await pg.evaluate(() => document.body.innerText); await pg.close();
     assert.ok(latest.includes(KEPT), 'the browser shows the kept story on the generated pages');
+    // U2 corrections: the MIXED home page with the actual build. Kept and reading-only stories: the kept lead first, then Read now as a band (above
+    // Top stories when there are any), at desktop and phone widths, light theme, with one screenshot each.
+    {
+      const { logShot } = await import('../scripts/personal-frame-shots.mjs'); const shotsDir = join(process.env.PERSONAL_REPORT_DIR || tmpdir(), 'frame'); mkdirSync(shotsDir, { recursive: true });
+      for (const [w, hgt] of [[1280, 900], [390, 844]]) {
+        const mc = await browser.newContext({ viewport: { width: w, height: hgt }, colorScheme: 'light', reducedMotion: 'reduce' }); await mc.route(u => !String(u).startsWith(s.url), r => r.abort());
+        const mp = await mc.newPage(), merr = []; mp.on('pageerror', e => merr.push(String(e))); mp.on('console', m => { if (!['log', 'info', 'debug'].includes(m.type())) merr.push(`${m.type()}: ${m.text().slice(0, 160)}`); });
+        await mp.goto(s.url + '/', { waitUntil: 'load' }); await mp.evaluate(() => document.fonts.ready);
+        const m = await mp.evaluate(() => {
+          const band = document.querySelector('[data-ro-slot="band"]'), lead = document.querySelector('#lead-h'), top = document.querySelector('#top-h'), after = (a, b) => !!(a && b) && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+          if (band) window.scrollTo(0, Math.max(0, band.getBoundingClientRect().top + scrollY - 160));
+          return { bandStories: band ? band.querySelectorAll('[data-ro-item]').length : 0, lead: lead ? lead.textContent.trim() : null, leadBeforeBand: after(lead, band), bandBeforeTop: top ? after(band, top) : null, h1: document.querySelectorAll('h1').length, headlinePx: [...document.querySelectorAll('.ro-h')].slice(0, 2).map(e => parseFloat(getComputedStyle(e).fontSize)), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        });
+        const name = `${process.env.FRAME_LABEL || 'after'}-mixed-home-${w}-light`; await mp.waitForTimeout(100); await mp.screenshot({ path: join(shotsDir, `${name}.jpg`), type: 'jpeg', quality: 70 }); if (process.env.LOG_SHOTS) logShot(join(shotsDir, `${name}.jpg`), name);
+        console.log(`U2MIXED ${name}: ${JSON.stringify({ ...m, errors: merr })}`);
+        assert.ok(m.lead && m.lead.includes(KEPT), `${name}: the kept story is the lead`); assert.ok(m.bandStories > 0, `${name}: Read now is on the page beside it`);
+        assert.equal(m.leadBeforeBand, true, `${name}: after the kept lead`); assert.notEqual(m.bandBeforeTop, false, `${name}: above Top stories`);
+        assert.equal(m.h1, 1, `${name}: one h1 (the kept lead's)`); assert.ok(m.overflow <= 1, `${name}: no sideways scrolling`);
+        assert.ok(m.headlinePx.every(px => px >= (w <= 640 ? 20 : 22)), `${name}: headline sizes ${m.headlinePx}`); assert.deepEqual(merr, [], `${name}: no console warning or error`);
+        await mc.close();
+      }
+    }
     // U1 refinement (finding E of the corrections, and the visual refinement of 14 December): the slim bar in each status state, in this real browser
     // and layout. The states are put on the running session through its own fields (a test seam): collecting, a not-due press, a failed page build
     // after a successful collection, a Refresh stopped by a retrieval record that could not be saved, and Details opened. Nothing is requested; the

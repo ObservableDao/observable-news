@@ -18,15 +18,18 @@ const BOOKMARK = '<svg class="ro-save-i" viewBox="0 0 24 24" width="18" height="
 
 // The content signal for in-place updates: it changes when any story shown is added, removed, replaced or reworded, not only when the count rises
 // (design amendment "a reliable content-change signal"). A hash: it says nothing about the stories themselves.
+// One story's key: a hash of everything the story shows. The page removes at once any story whose key the server no longer lists (U2 corrections,
+// finding A): a withdrawal, a suspension or a narrowing (an excerpt no longer permitted) changes or removes the key.
+export const itemKey = x => `k${createHash('sha256').update(JSON.stringify([x.id, x.title, x.excerpt || '', x.url, x.sourceName, x.sectionHtml || '', x.attribution || '', x.publishedAt ?? null])).digest('hex').slice(0, 16)}`;
 export function readingSignature(items) {
   const h = createHash('sha256');
-  for (const x of items) h.update(JSON.stringify([x.id, x.title, x.excerpt || '', x.url, x.sourceName, x.sectionHtml || '', x.attribution || '', x.publishedAt ?? null])).update('\0');
+  for (const x of items) h.update(itemKey(x)).update('\0');
   return `r${items.length}-${h.digest('hex').slice(0, 16)}`;
 }
 
 function card(x, { now, size }) {
   const time = Number.isFinite(x.publishedAt) ? `<time datetime="${esc(new Date(x.publishedAt).toISOString())}">${esc(shortWhen(x.publishedAt, now))}</time>` : '';
-  return `<li class="ro-item${size === 'big' ? ' ro-big' : ''}" data-ro-item>`
+  return `<li class="ro-item${size === 'big' ? ' ro-big' : ''}" data-ro-item="${itemKey(x)}">`
     + `<h2 class="ro-h"><a class="hl" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a></h2>`
     + `<p class="ro-meta">${x.sectionHtml ? `${x.sectionHtml} · ` : ''}${esc(x.sourceName)}${time ? ` · ${time}` : ''}</p>`
     + (x.excerpt ? `<p class="ro-ex">${esc(x.excerpt)}</p>` : '')

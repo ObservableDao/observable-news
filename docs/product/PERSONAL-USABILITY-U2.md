@@ -53,3 +53,30 @@ Status: draft PR, for independent review. It implements the approved usability d
   * when the session is stopped, the open page says the stories are gone;
   * `u2Shots` screenshots and measurements, which fail the test on overflow, a console warning, headlines under 22 px (20 px on phone), metadata over 14 px, a Save target under 44 px, "reading only" stated other than once, a narrow Latest feed, the panel not beside the list on desktop or not above it narrower, a Menu that does not take the focus or keeps a search box, and a Search tab that does not open its own page.
 * **RB-3 (CI):** stories handed over during a Refresh appear without reloading Reading now.
+
+## Corrections after review (ChatGPT, PR #68 at `fd6de79`)
+
+Each finding was reproduced on `fd6de79` before it was corrected: in Chrome against the fictional preview for A and B, and on the server for C.
+
+| Finding | Reproduced on `fd6de79` | Correction |
+| --- | --- | --- |
+| A. A removal waited with ordinary updates | A story withdrawn while Details was open stayed on screen; nothing removed it while Details stayed open | The state lists a key per story shown, a hash of everything it shows. Any story whose key is no longer listed is removed as soon as the page learns of it: a withdrawal, suspension or narrowing such as an excerpt no longer permitted. This happens even while Details or a question is open or the keyboard is in the section. Ordinary updates still wait. The focus stays where it is, or moves to the section heading if the removed story held it |
+| B. Stale answers | An older section answer arriving after a removal put the withdrawn story back. An answer that left before shutdown put a story back on a page already saying the program had stopped | A section answer is shown only if it is the latest asked for that section, was asked after the last removal or stop, and comes from the session that served the page (`obs-instance`). Nothing the server has stopped listing is shown, whatever an answer holds. An unusable answer says the stories cannot be shown. A restart says the earlier stories are gone and to reload. Back and Forward re-check at once |
+| C. Kept content and freshness | A kept headline changed under the same id built a new page, but the page's kept signal stayed the same, so an open page would not have reloaded to show it. Reading now's panel still said "Read 01:33" after a Refresh, when the server said "Next possible after 02:03" | Each generation records a digest of what its pages show: the snapshot without build times, ids, collection time, decaying scores and the briefing's build time and window. A rebuild with nothing changed keeps it, so a reading-only Refresh does not reload; a changed headline or excerpt changes it. The panel facts are served and replaced in place; Refresh stays outside the replaced part |
+
+Evidence:
+
+* RN-U2-10 to RN-U2-12 cover keys, session identity, narrowing, withdrawal, the panel facts and the content digest.
+* The browser checks in `test/reading-now-browser-support.mjs` run in RB-1 with the actual build and Chrome. They cover:
+  * A1: withdrawn while Details is open;
+  * A2: withdrawn while the keyboard is in the section;
+  * A3: narrowed while Details is open;
+  * B1: an older answer after a removal;
+  * B3: Back after a withdrawal;
+  * C: the panel facts updated in place;
+  * B4: an unusable answer;
+  * B5: a restart;
+  * B2: an answer arriving after the stop.
+
+  Run locally against the fictional preview, these checks pass on the corrected code and fail on `fd6de79` at A1.
+* RB-3 now checks the mixed home page with the actual build: the kept lead, then Read now, above Top stories when there are any, at 1280 px and 390 px.

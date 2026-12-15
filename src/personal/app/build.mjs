@@ -144,7 +144,19 @@ export function currentGeneration(ctx) {
   if (!c || typeof c !== 'object' || !isGenerationId(c.id)) return c && typeof c === 'object' ? { id: null } : null;
   const dir = pathIn(ctx, `${rel.generations}/${c.id}`);
   try { const st = lstatSync(dir); if (!st.isDirectory() || st.isSymbolicLink()) return { id: null }; } catch { return { id: null }; }
-  return { id: c.id, digest: String(c.digest || ''), caps: String(c.caps || ''), basis: String(c.basis || ''), validUntil: String(c.validUntil || ''), builtAt: c.builtAt || null, itemCount: Number(c.itemCount) || 0, buildId: c.buildId || null, presentation: typeof c.presentation === 'string' ? c.presentation : null };
+  return { id: c.id, digest: String(c.digest || ''), caps: String(c.caps || ''), basis: String(c.basis || ''), validUntil: String(c.validUntil || ''), builtAt: c.builtAt || null, itemCount: Number(c.itemCount) || 0, buildId: c.buildId || null, presentation: typeof c.presentation === 'string' ? c.presentation : null, content: typeof c.content === 'string' ? c.content : null };
+}
+// U2 corrections (finding C): what the kept pages SHOW, as a digest. The permission digest names the kept item ids, not their wording, so a
+// headline or excerpt changed under the same id went unnoticed by an open page. This is the snapshot the pages are built from, without what
+// changes with every build and is not story content: the build's time and id, the collection time, the ranking scores (they decay with time; the
+// order they give is in the home and latest lists, which are kept), and the briefing's build time and window. A page compares it after a Refresh:
+// unchanged, only Read now updates in place; changed, the page reloads to show the kept stories as they are now.
+export function contentDigest(snap) {
+  const c = JSON.parse(JSON.stringify(snap));
+  for (const k of ['generatedAt', 'buildId', 'collection']) delete c[k];
+  for (const g of c.groups || []) delete g.score;
+  for (const e of c.editions || []) { delete e.builtAt; delete e.window; }
+  return createHash('sha256').update(JSON.stringify(c)).digest('hex').slice(0, 20);
 }
 export const generationDir = (ctx, id) => { if (!isGenerationId(id)) throw new Error('bad generation id'); return pathIn(ctx, `${rel.generations}/${id}`); };
 export function readMaps(ctx, id) { try { return isGenerationId(id) ? readJson(ctx, `build/maps/${id}.json`, null) : null; } catch { return null; } }
@@ -206,7 +218,7 @@ export async function buildGeneration(ctx, { now = Date.now(), clock = () => Dat
         let shellFiles = 0; try { shellFiles = captureShell(ctx, tmp); } catch { shellFiles = 0; }   // the layout, apart from any story (see shell.mjs); a failure leaves the stored shell as it was
         renameSync(tmp, final);
         atomicWrite(ctx, `build/maps/${id}.json`, maps);
-        atomicWrite(ctx, rel.current, { id, digest, caps: decision, basis, validUntil: until, builtAt: new Date(now).toISOString(), buildId: snap.buildId, itemCount, treeHash: ws.treeHash, ...(presentation ? { presentation } : {}) });
+        atomicWrite(ctx, rel.current, { id, digest, caps: decision, basis, validUntil: until, builtAt: new Date(now).toISOString(), buildId: snap.buildId, content: contentDigest(snap), itemCount, treeHash: ws.treeHash, ...(presentation ? { presentation } : {}) });
         // Only now does the old material go: an old generation is never reachable once the pointer has moved.
         for (const g of listGenerations(ctx)) if (g !== id) { rmSync(ctx.resolveWrite(join(gens, g)), { recursive: true, force: true }); rmSync(ctx.resolveWrite(pathIn(ctx, `build/maps/${g}.json`)), { force: true }); }
         for (const g of readdirSync(gens).filter(n => n.endsWith('.tmp'))) rmSync(join(gens, g), { recursive: true, force: true });

@@ -9,12 +9,13 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, cpSyn
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { initPreviewHome, loadStore, PREVIEW_PACK, PREVIEW_FEEDS } from '../src/personal/app/home.mjs';
+import { initPreviewHome, loadStore, atomicWrite, rel, PREVIEW_PACK, PREVIEW_FEEDS } from '../src/personal/app/home.mjs';
+import { contentDigest } from '../src/personal/app/build.mjs';
 import { previewTransport } from '../src/personal/app/feeds.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
 import { applyPatches, PERSONAL_JS } from '../src/personal/app/patches.mjs';
-import { renderReadingNow, readingSignature, slotHtml, SLOT_RE, LEAD_MAX, BAND_MAX, LABEL_SHORT, LABEL_PAGE } from '../src/personal/app/reading-now.mjs';
+import { renderReadingNow, readingSignature, itemKey, slotHtml, SLOT_RE, LEAD_MAX, BAND_MAX, LABEL_SHORT, LABEL_PAGE } from '../src/personal/app/reading-now.mjs';
 
 installNetworkGuard();
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,7 +40,7 @@ function fakeRunner() {
 }
 async function boot(o = {}) {
   const ctx = o.ctx || initPreviewHome(join(mkdtempSync(join(tmpdir(), 'obs-ro-')), 'home'), { harness: true }), logs = [];
-  const s = await startServer(ctx, { transport: previewTransport(pack(), feeds(), NOW), now: () => NOW, runner: fakeRunner(), autoStart: false, log: m => logs.push(String(m)) });
+  const s = await startServer(ctx, { transport: previewTransport(pack(), feeds(), NOW), now: o.clock || (() => NOW), runner: fakeRunner(), autoStart: false, log: m => logs.push(String(m)) });
   return { ctx, s, logs };
 }
 const req = (s, { method = 'GET', path = '/', headers = {}, body } = {}) => new Promise((res, rej) => {
@@ -206,4 +207,55 @@ test('RN-U2-9 the page script: in-place updates from the signal (not a reload), 
   assert.match(PERSONAL_JS, /holding\(\) \|\| \(ae && body\.contains\(ae\)/, 'an update waits for an open question, Details, or the keyboard inside the section');
   assert.match(PERSONAL_JS, /pageshow[\s\S]*persisted/); assert.match(PERSONAL_JS, /endReading\(\)/); assert.match(PERSONAL_JS, /\[data-save-link\]/);
   assert.ok(!/localStorage\.setItem|sessionStorage|indexedDB/.test(PERSONAL_JS.replace(/proto\.setItem[^;]*;/g, '')), 'nothing is written to browser storage');
+});
+
+// ---- U2 corrections (review of PR #68). The browser behaviour for findings A and B is checked in RB-1 with the actual build and Chrome
+// (reading-now-browser-support.mjs); these are the server's side of it. ----
+
+test('RN-U2-10 (A, B) the state lists one key per story shown; a narrowing changes that story\'s key only; a withdrawal removes them; every answer names its session', async () => {
+  const { s } = await boot();
+  try {
+    await onlyReadingOnly(s); await s.refresh(); await settle(s);
+    const st = await getJson(s, '/api/state'); assert.equal(st.readingKeys.length, st.readingCount); assert.ok(st.readingKeys.every(k => /^k[0-9a-f]{16}$/.test(k)), 'keys are hashes: nothing of the wording');
+    const home = (await req(s, { path: '/' })).text; assert.ok(home.includes(`<meta name="obs-instance" content="${st.instance}">`), 'a page knows the session that served it');
+    for (const k of st.readingKeys.slice(0, LEAD_MAX)) assert.ok(home.includes(`data-ro-item="${k}"`), 'each story on the page carries its key');
+    for (const v of ['lead', 'page', 'panel']) assert.equal((await getJson(s, `/api/reading-now?variant=${v}`)).instance, st.instance, `the ${v} answer names its session`);
+    const page = await getJson(s, '/api/reading-now?variant=page'); assert.deepEqual(page.keys, st.readingKeys);
+    // narrowing: an excerpt that stops being permitted changes that story's key, and no other
+    const x = s.session.transient[0]; x.excerpt = 'Fictional excerpt'; const withExc = (await getJson(s, '/api/state')).readingKeys; x.excerpt = '';
+    const without = (await getJson(s, '/api/state')).readingKeys; assert.notEqual(withExc[0], without[0]); assert.deepEqual(withExc.slice(1), without.slice(1));
+    // a real withdrawal (the subscription is turned off): the server lists no key, so the page removes every story it shows
+    assert.equal((await post(s, '/api/subscribe', { sourceId: 'sample-reading-only', on: false })).status, 200); await settle(s);
+    assert.deepEqual((await getJson(s, '/api/state')).readingKeys, []);
+  } finally { await s.close(); }
+});
+
+test('RN-U2-11 (C) Reading now\'s panel facts are served for an in-place update and follow the session: the next possible refresh, each source, the count', async () => {
+  const { s } = await boot();
+  try {
+    await onlyReadingOnly(s); await s.refresh(); await settle(s);
+    const a = await getJson(s, '/api/reading-now?variant=panel'); assert.match(a.html, /<h2 class="ro-side-h">Your sources<\/h2><ul class="ro-srcs"><li><span class="ro-src-n">Sample Reading Only<\/span>/); assert.match(a.html, /data-personal-status/);
+    assert.ok(!/data-personal-refresh/.test(a.html), 'Refresh is outside the replaced part, so a pressed button keeps the focus');
+    const live = (await req(s, { path: '/live/' })).text; assert.ok(live.includes(`<div data-ro-facts>${a.html}</div>`), 'the page and the update are the same facts');
+    s.session.refreshInfo['sample-reading-only'] = { status: 'skipped', reason: 'minimum interval', nextAllowedAt: new Date(NOW + 47 * 60_000).toISOString() };
+    const b = await getJson(s, '/api/reading-now?variant=panel'); assert.match(b.html, /Next possible after 12:47/); assert.equal(b.count, a.count, 'with the same stories');
+  } finally { await s.close(); }
+});
+
+test('RN-U2-12 (C) the kept-content signal: a changed kept headline under the same id changes it; a rebuild with nothing changed keeps it, so a reading-only Refresh does not reload the page', async () => {
+  // the pure digest first: what changes every build is ignored; what a page shows is not
+  const snap = { generatedAt: 'a', buildId: 'b', collection: { at: 'c' }, items: [{ id: 'i1', title: 'One', excerpt: 'E' }], groups: [{ id: 'g1', score: 1.5 }], home: { top: ['g1', 'g2'] }, editions: [{ builtAt: 'x', window: { from: 'y', to: 'z' }, items: ['g1'] }] };
+  const d = contentDigest(snap), alt = f => { const c = JSON.parse(JSON.stringify(snap)); f(c); return contentDigest(c); };
+  assert.equal(alt(c => { c.generatedAt = 'later'; c.buildId = 'other'; c.collection.at = 'later'; c.groups[0].score = 1.4; c.editions[0].builtAt = 'later'; c.editions[0].window.to = 'later'; }), d, 'build times, ids and decaying scores are not content');
+  for (const [what, f] of [['a headline', c => { c.items[0].title = 'One, reworded'; }], ['an excerpt', c => { c.items[0].excerpt = ''; }], ['the order', c => { c.home.top.reverse(); }], ['the briefing', c => { c.editions[0].items = []; }]]) assert.notEqual(alt(f), d, `${what} is content`);
+  // then the running program: the same ids, a changed headline
+  let t = NOW; const { ctx, s } = await boot({ clock: () => t });
+  try {
+    await s.refresh(); await settle(s); const k1 = (await getJson(s, '/api/state')).kept;
+    t += 60_000; await s.rebuild(); await settle(s); const k2 = (await getJson(s, '/api/state')).kept;
+    assert.equal(k2, k1, 'a rebuild a minute later with nothing changed keeps the signal (no reload after a reading-only Refresh)');
+    const st = loadStore(ctx), ids = st.items.map(i => i.id); st.items[0].headline = `${st.items[0].headline} (changed by the publisher)`; atomicWrite(ctx, rel.store, st);
+    await s.rebuild(); await settle(s); assert.deepEqual(loadStore(ctx).items.map(i => i.id), ids, 'the same ids');
+    assert.notEqual((await getJson(s, '/api/state')).kept, k2, 'the changed headline changes the signal, so an open page reloads to show it');
+  } finally { await s.close(); }
 });

@@ -18,7 +18,7 @@ import { decisionDigest } from './decision.mjs';
 import { readShellTemplate, readShellAsset, verifyStoredShell, MAIN_MARK } from './shell.mjs';
 import { FIRST_RUN_JS, PERSONAL_JS, PERSONAL_CSS } from './patches.mjs';
 import { frameView, fillFrame, attemptWords, readinessFrom, readLastAttempt, readLastSuccess, attemptRecord, countsFromOutcomes, countsFromStatuses, londonWhen, todayLong, shortWhen, BAR_MARKUP } from './frame.mjs';
-import { renderReadingNow, readingSignature, slotHtml, countWords, SLOT_RE, VARIANTS, LABEL_PAGE } from './reading-now.mjs';
+import { renderReadingNow, readingSignature, itemKey, slotHtml, countWords, SLOT_RE, VARIANTS, LABEL_PAGE } from './reading-now.mjs';
 import { intervalWait } from './refresh.mjs';
 import { opts, derivedSource } from './register.mjs';
 import { NO_ITEM_POLICY } from '../../ingest/item-policy.mjs';
@@ -457,12 +457,13 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     return OLD_BAR.test(h) ? h.replace(OLD_BAR, () => BAR_MARKUP) : h.replace(/<body[^>]*>/, m => `${m}${BAR_MARKUP}`);
   };
   const injectMeta = (html, st) => fillFrame(upgradeOld(injectMetaOnly(html, st)), frameNow(), now());
-  const injectMetaOnly = (html, st) => html.replace(/<head[^>]*>/, m => `${m}<meta name="obs-token" content="${token}"><meta name="obs-kept" content="${esc(keptSig())}"><meta name="obs-saved" content="${esc(JSON.stringify(st && st.ok ? savedMeta(st) : {}))}"><meta name="obs-links" content="${esc(JSON.stringify(st && st.ok ? linkMap(st) : {}))}">`);
+  const injectMetaOnly = (html, st) => html.replace(/<head[^>]*>/, m => `${m}<meta name="obs-token" content="${token}"><meta name="obs-instance" content="${instance}"><meta name="obs-kept" content="${esc(keptSig())}"><meta name="obs-saved" content="${esc(JSON.stringify(st && st.ok ? savedMeta(st) : {}))}"><meta name="obs-links" content="${esc(JSON.stringify(st && st.ok ? linkMap(st) : {}))}">`);
 
   // ---- U2: reading-only stories on the home page and Reading now (design H2), rendered from memory on each response ----
-  // Which kept stories the live pages show: the permission digest and kept-item ids the generation was built from, and its layout. A page compares
-  // it after a Refresh: unchanged, the page stays and only its reading-only sections update in place; changed, the page reloads to show them.
-  const keptSig = () => { try { const g = currentGeneration(ctx); return g && g.id ? `${g.digest}|${g.presentation || ''}` : 'none'; } catch { return 'none'; } };
+  // What the kept pages show (build.mjs contentDigest: the stories' wording and order, not only their ids; U2 corrections, finding C) and their layout.
+  // A page compares it after a Refresh: unchanged, the page stays and only its reading-only sections update in place; changed, the page reloads. A
+  // generation made before this digest existed gives its id, so a page from it reloads once after a rebuild, which is safe.
+  const keptSig = () => { try { const g = currentGeneration(ctx); return g && g.id ? `${g.content || g.id}|${g.presentation || ''}` : 'none'; } catch { return 'none'; } };
   const attributionOf = src => (src && src.scope && Array.isArray(src.scope.attribution) && src.scope.attribution[0]) || null;
   function readingItems(st) {
     const saved = new Set(); try { for (const b of loadStore(ctx).bookmarks) if (b.itemId) saved.add(b.itemId); } catch { /* shown as not saved */ }
@@ -528,25 +529,35 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     const remind = a.evidence && a.evidence.state === 'reminder' ? ` Terms reviewed ${a.evidence.retrievedAt}: project policy suggests re-reading them.` : '';
     return { state: 'active', text: `Standing approval: active since ${when(r.grantedAt)}${a.narrowed ? ', narrowed' : ''}.${next}${remind}`, withdrawable: true };
   }
+  const statusBlock = health => {
+    const modeLine = session.mode === 'standing' ? '<p class="meta-s" data-session-mode="standing">Everyday refresh session: sources with a standing approval</p>' : session.mode === 'trial' ? '<p class="meta-s" data-session-mode="trial">Single-use trial session</p>' : '';
+    return `${modeLine}<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
+  };
+  // Reading now's panel facts: the status, the next possible refresh (from the stored restrictions, never invented), how many stories are in memory,
+  // and each subscribed source's state.
+  function panelFacts(st, count) {
+    const { cfg, user } = st, health = loadHealth(ctx), next = nextEligible(), held = holdsFor(ctx, cfg.sources);
+    const srcs = cfg.sources.filter(s => user.subscriptions[s.id] === true).map(s => {
+      const h = health.sources[s.id] || {}, ri = session.refreshInfo[s.id] || {};
+      const word = held[s.id] ? 'Suspended: see Sources'
+        : h.error ? 'Could not be read at the last attempt'
+          : ri.nextAllowedAt && Date.parse(ri.nextAllowedAt) > now() ? `Next possible after ${esc(shortWhen(Date.parse(ri.nextAllowedAt), now()))}`
+            : h.lastOk ? `Read ${esc(shortWhen(Date.parse(h.lastOk), now()))}` : 'Not read yet';
+      return `<li><span class="ro-src-n">${esc(s.name)}</span><span class="ro-src-s">${word}</span></li>`;
+    });
+    return `${statusBlock(health)}<dl class="ro-facts">${next && next > now() ? `<dt>Next refresh possible</dt><dd>${esc(londonWhen(next))}</dd>` : ''}<dt>To read now</dt><dd><span data-ro-count>${esc(countWords(count))}</span>, in memory only</dd></dl>`
+      + `<h2 class="ro-side-h">Your sources</h2>${srcs.length ? `<ul class="ro-srcs">${srcs.join('')}</ul>` : '<p class="body-s">No source is subscribed. <a class="hl" href="/subscriptions/">Subscriptions</a></p>'}`;
+  }
   function dynamicPage(path, st) {
     const { cfg, user, O, S } = st; const store = loadStore(ctx), health = loadHealth(ctx);
-    const modeLine = session.mode === 'standing' ? '<p class="meta-s" data-session-mode="standing">Everyday refresh session: sources with a standing approval</p>' : session.mode === 'trial' ? '<p class="meta-s" data-session-mode="trial">Single-use trial session</p>' : '';
-    const status = `${modeLine}<p class="meta" data-personal-status>${statusLine(health)}</p>${session.lastError ? `<p class="body-s c-red" role="alert">${esc(session.lastError)}</p>` : ''}`;
+    const status = statusBlock(health);
     if (path === '/live/') {
       // U2 reading layout: the stories in a reading column (the shared renderer), and a side panel with the freshness facts, each source's state and
       // Refresh. The reading-only status is said once, in the label above the list. The source's reviewed attribution is a credit line on each story.
-      const r = readingNow('page', st), f = frameNow(), next = nextEligible(), held = holdsFor(ctx, cfg.sources);
-      const srcs = cfg.sources.filter(s => user.subscriptions[s.id] === true).map(s => {
-        const h = health.sources[s.id] || {}, ri = session.refreshInfo[s.id] || {};
-        const word = held[s.id] ? 'Suspended: see Sources'
-          : h.error ? 'Could not be read at the last attempt'
-            : ri.nextAllowedAt && Date.parse(ri.nextAllowedAt) > now() ? `Next possible after ${esc(shortWhen(Date.parse(ri.nextAllowedAt), now()))}`
-              : h.lastOk ? `Read ${esc(shortWhen(Date.parse(h.lastOk), now()))}` : 'Not read yet';
-        return `<li><span class="ro-src-n">${esc(s.name)}</span><span class="ro-src-s">${word}</span></li>`;
-      });
+      const r = readingNow('page', st), f = frameNow();
+      // The facts are their own part, updated in place with the stories (finding C): Refresh and the link stay put, so a pressed button keeps the focus.
       const panel = `<aside class="ro-side" aria-labelledby="ro-side-h"><details class="ro-panel" data-ro-panel><summary class="ro-sum"><span id="ro-side-h" class="ro-sum-t">Freshness and sources</span><span class="ro-sum-s" data-ro-sum>${esc(f.short || '')} · ${esc(countWords(r.count))}</span></summary><div class="ro-panel-in">`
-        + `${status}<dl class="ro-facts">${next && next > now() ? `<dt>Next refresh possible</dt><dd>${esc(londonWhen(next))}</dd>` : ''}<dt>To read now</dt><dd><span data-ro-count>${esc(countWords(r.count))}</span>, in memory only</dd></dl>`
-        + `<h2 class="ro-side-h">Your sources</h2>${srcs.length ? `<ul class="ro-srcs">${srcs.join('')}</ul>` : '<p class="body-s">No source is subscribed. <a class="hl" href="/subscriptions/">Subscriptions</a></p>'}`
+        + `<div data-ro-facts>${panelFacts(st, r.count)}</div>`
         + `<p class="ro-act"><button type="button" class="btnk" data-personal-refresh>Refresh</button></p><p class="meta-s"><a class="hl" href="/sources/">Sources and health</a></p></div></details></aside>`;
       return shell(st, 'Reading now', `<div class="ro-page">${panel}<div class="ro-main min0"><p class="ro-label ro-label-page">${LABEL_PAGE}</p>${slotHtml('page', r)}</div></div>`, '', { wide: true });
     }
@@ -619,7 +630,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
   async function api(req, res, path, body, st) {
     const { cfg, user, O, S } = st;
     switch (path) {
-      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx), ro = readingItems(st); return json(res, 200, { instance, frame: frameNow(), readingSig: readingSignature(ro), readingCount: ro.length, kept: keptSig(), today: todayLong(now()), mode: session.mode, progress: session.progress, adopted: session.adopted, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale || (!!st.presentationStale && session.building), lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
+      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx), ro = readingItems(st); return json(res, 200, { instance, frame: frameNow(), readingSig: readingSignature(ro), readingKeys: ro.map(itemKey), readingCount: ro.length, kept: keptSig(), today: todayLong(now()), mode: session.mode, progress: session.progress, adopted: session.adopted, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale || (!!st.presentationStale && session.building), lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
       case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
       case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
       case '/api/preferences': return withLock(ctx, 'state', async () => {   // P4: a topic level, or a reset; nothing else is accepted
@@ -711,8 +722,11 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
       // U2: one reading-only section, rendered from memory for an in-place update. Read-only and content-bearing only for this loopback page: no token,
       // as for /api/state; the Host, Origin and Sec-Fetch-Site checks above apply, and the answer is never cached.
       if (path === '/api/reading-now' && req.method === 'GET') {
-        const v = String(u.searchParams.get('variant') || ''); if (!VARIANTS.includes(v)) return deny(res, 400, 'bad-variant');
-        const r = readingNow(v, st); return json(res, 200, { variant: v, sig: r.sig, count: r.count, words: countWords(r.count), html: r.html });
+        // Every answer names this session (finding B): a page keeps only answers from the session that served it.
+        const v = String(u.searchParams.get('variant') || '');
+        if (v === 'panel') { const items = readingItems(st); return json(res, 200, { instance, variant: v, count: items.length, html: panelFacts(st, items.length) }); }
+        if (!VARIANTS.includes(v)) return deny(res, 400, 'bad-variant');
+        const items = readingItems(st), r = readingNow(v, st); return json(res, 200, { instance, variant: v, sig: r.sig, keys: items.map(itemKey), count: r.count, words: countWords(r.count), html: r.html });
       }
       if (path.startsWith('/api/')) { if (!['/api/state', '/api/bookmarks'].includes(path)) return deny(res, 404, 'not-found'); return await api(req, res, path, {}, st); }
       if (path === '/_personal/first-run.css') return send(res, 200, FIRST_RUN_CSS, 'text/css; charset=utf-8');
