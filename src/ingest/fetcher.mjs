@@ -21,6 +21,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import zlib from 'node:zlib';
+import { pipeline, PassThrough } from 'node:stream';
 import { MAX_FEED_BYTES } from './xml.mjs';
 import { checkUrl, guardedLookup } from './netguard.mjs';
 
@@ -53,18 +54,33 @@ export function robotsAllows(txt, agentToken, path) {
 // The default transport: node:http(s) with the guarded DNS lookup, no automatic
 // redirects, no connection reuse, and decompression inside the size limit.
 // Returns the subset of the fetch Response the fetcher uses.
+// The signal governs the WHOLE response, not only the wait for headers (corrected 15 December 2026, as PR #63 corrected the Personal connector):
+// aborting it while the body is being read or decompressed destroys the request, the response and the body stream, so the reader gets an
+// AbortError at once and the socket closes. The body always runs through stream.pipeline (a decompressor, or a pass-through), so an error or a
+// destruction at either end (malformed compressed data, a dropped connection, a reader that stops early) ends both, and the connection with them.
+// The listener on the signal is removed when the body closes, however it ends (read to the end, abandoned, too large, failed or aborted).
 export function guardedFetch(url, { headers = {}, signal, lookup = guardedLookup() } = {}) {
   return new Promise((resolve, reject) => {
     const why = checkUrl(url);
     if (why) return reject(Object.assign(new Error(`unsafe destination: ${why}`), { code: 'EUNSAFEDEST' }));
+    const aborted = () => Object.assign(new Error('The operation was aborted'), { name: 'AbortError', code: 'ABORT_ERR' });
+    if (signal && signal.aborted) return reject(aborted());
     const u = new URL(url);
     const mod = u.protocol === 'https:' ? https : http;
-    const req = mod.request(u, { method: 'GET', headers: { 'Accept-Encoding': 'gzip, deflate, br', ...headers }, agent: false, lookup, signal }, res => {
+    let req = null, res = null, body = null, released = false;
+    const onAbort = () => { const e = aborted(); if (body) body.destroy(e); if (res) res.destroy(e); if (req) req.destroy(e); };
+    const release = () => { if (released) return; released = true; if (signal) signal.removeEventListener('abort', onAbort); };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    req = mod.request(u, { method: 'GET', headers: { 'Accept-Encoding': 'gzip, deflate, br', ...headers }, agent: false, lookup }, r => {
+      res = r;
       const enc = String(res.headers['content-encoding'] || '').toLowerCase();
-      const body = enc === 'gzip' ? res.pipe(zlib.createGunzip()) : enc === 'deflate' ? res.pipe(zlib.createInflate()) : enc === 'br' ? res.pipe(zlib.createBrotliDecompress()) : res;
+      const step = enc === 'gzip' ? zlib.createGunzip() : enc === 'deflate' ? zlib.createInflate() : enc === 'br' ? zlib.createBrotliDecompress() : new PassThrough();
+      body = pipeline(res, step, () => {});   // errors and destruction travel both ways; the reader sees them through the body
+      body.once('close', () => { release(); if (!req.destroyed) req.destroy(); });
       resolve({ status: res.statusCode, headers: { get: k => { const v = res.headers[k.toLowerCase()]; return v === undefined ? null : Array.isArray(v) ? v.join(', ') : String(v); } }, body });
     });
-    req.on('error', reject);
+    // Before the headers: reject. After them the body carries the error, and it is ended so the reader learns of it.
+    req.on('error', e => { if (body) body.destroy(e); else { release(); reject(e); } });
     req.end();
   });
 }
