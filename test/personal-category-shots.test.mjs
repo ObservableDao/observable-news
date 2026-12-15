@@ -95,7 +95,7 @@ test('P6-B1 Saved, Search, Reading history and Reading now name the publisher an
         });
         await check(tag, 'reading-now', async () => {
           await go(p, '/live/'); const t = (await text(p)).toLowerCase();
-          assert.ok(/defence source/.test(t), `a reading-only story carries only the source's subject (${t.slice(0, 900)})`); assert.ok(/sample reading only/.test(t)); assert.ok(/reading only/.test(t));
+          assert.ok(/defence source/.test(t), `a reading-only story carries only the source's subject (${t.slice(0, 900)})`); assert.ok(/sample reading only/.test(t)); assert.ok(/read, not kept: gone when observable personal closes/.test(t), 'the reading-only status, said once for the page (U2)');
           assert.ok(await over() <= 1, 'no sideways scrolling'); await shot('reading-now');
         });
         for (const [name, q, expectKick, expectBy] of [['search-story', 'frigate', /Defence · Story/i, /Sources?: .*Sample Grouping Ok/i], ['search-library', word, /Library/i, /^$/]]) await check(tag, name, async () => {

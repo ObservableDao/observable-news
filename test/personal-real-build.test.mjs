@@ -17,7 +17,7 @@ import { recordApproval, planHash } from '../src/personal/app/run-plan.mjs';
 import { createTransportCore } from '../src/personal/app/real-transport.mjs';
 import { __executeWithTransportFactory } from '../src/personal/app/real-run.mjs';
 import { __startRealSessionForTests } from '../src/personal/app/real-session.mjs';
-import { currentGeneration } from '../src/personal/app/build.mjs';
+import { currentGeneration, generationDir } from '../src/personal/app/build.mjs';
 import { rssOf } from '../src/personal/app/feeds.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
 
@@ -73,6 +73,8 @@ test('RB-1 a temporary real-mode home with the ACTUAL build: empty store and lib
     const bc = await browser.newContext(); const external = [];
     await bc.route(u => new URL(u).hostname !== '127.0.0.1', rt => { external.push(rt.request().url()); rt.abort(); });
     const page = await bc.newPage(); const errors = []; page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(s.url + '/', { waitUntil: 'load' });
+    assert.ok((await page.evaluate(() => document.body.innerText)).includes(WORDS[0]), 'U2: the home page shows the reading-only stories in a real browser');
     await page.goto(s.url + '/live/', { waitUntil: 'load' });
     assert.ok((await page.evaluate(() => document.body.innerText)).includes(WORDS[0]), 'Reading now renders in a real browser');
     const storage = await page.evaluate(async () => ({ local: Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)])), session: sessionStorage.length, idb: indexedDB.databases ? (await indexedDB.databases()).length : 0, cookies: document.cookie, caches: typeof caches !== 'undefined' ? (await caches.keys()).length : 0 }));
@@ -83,12 +85,48 @@ test('RB-1 a temporary real-mode home with the ACTUAL build: empty store and lib
     assert.deepEqual(errors, []); assert.deepEqual(external, [], 'the page asked for nothing outside this computer');
     await bc.close();
 
+    // 3b. U2 (design H2): the ACTUAL home page holds only the marker; the server puts Read now in it from memory, as the lead when nothing is kept.
+    // Save link, an in-place update and the screenshots with their measurements are checked in this real browser.
+    const idx = readFileSync(join(generationDir(ctx, currentGeneration(ctx).id), 'index.html'), 'utf8');
+    assert.equal(idx.split('<div data-obs-slot="reading-now" data-kept="no"></div>').length, 2, 'the actual build placed the home page marker once, with nothing else in it');
+    assert.ok(!WORDS.some(w => idx.includes(w)) && !/No stories to show yet/.test(idx), 'the built page holds no reading-only wording and no "No stories to show yet"');
+    const homeHtml = (await get('/')).text; assert.match(homeHtml, /<h1 id="ro-h" class="ro-title">Read now<\/h1>/); assert.ok(homeHtml.includes(WORDS[0]) && !homeHtml.includes('data-obs-slot'), 'filled on the response');
+    const uc = await browser.newContext({ viewport: { width: 1280, height: 900 } }); await uc.route(u => !String(u).startsWith(s.url), rt => rt.abort());
+    const up = await uc.newPage(), navs = [], uerr = []; up.on('framenavigated', f => { if (f === up.mainFrame()) navs.push(f.url()); }); up.on('pageerror', e => uerr.push(String(e)));
+    await up.goto(s.url + '/live/', { waitUntil: 'load' }); const n0 = navs.length;
+    await up.locator('[data-save-link]').first().click();
+    await up.waitForFunction(() => document.querySelector('[data-save-link]').getAttribute('aria-pressed') === 'true', null, { timeout: 10_000 });
+    assert.match(await up.locator('[data-save-link]').first().innerText(), /Saved/); assert.equal(navs.length, n0, 'Save link does not reload the page');
+    assert.equal(loadStore(ctx).bookmarks.length, 1, 'the link is in Saved on this computer'); assert.ok(!WORDS.some(w => JSON.stringify(loadStore(ctx)).includes(w)), 'without the headline');
+    await up.goto(s.url + '/', { waitUntil: 'load' }); const n1 = navs.length, gone = s.session.transient.find(x => x.title === WORDS[1]); assert.ok(gone);
+    s.session.transient = s.session.transient.filter(x => x !== gone);   // a story leaves memory, as on a replacement or a withdrawal
+    await up.waitForFunction(w => !document.body.innerText.includes(w), WORDS[1], { timeout: 25_000 });
+    assert.equal(navs.length, n1, 'the home page updated in place, without a reload'); assert.ok((await up.evaluate(() => document.body.innerText)).includes(WORDS[0]), 'the other story stays');
+    assert.equal((await up.locator('[data-ro-announce]').first().textContent()).trim(), '1 story to read.', 'the new count is announced politely');
+    s.session.transient.push(gone);
+    if (process.env.PERSONAL_BROWSER === '1') {
+      const { u2Shots } = await import('../scripts/personal-frame-shots.mjs');
+      const u2 = await u2Shots({ browser, base: s.url, out: join(process.env.PERSONAL_REPORT_DIR || tmpdir(), 'frame'), label: `${process.env.FRAME_LABEL || 'after'}-reading-only`, log: l => console.log(l) });
+      assert.deepEqual(u2.fail, [], 'U2 acceptance in the browser (personal-frame-shots.mjs u2Shots)');
+      assert.ok(u2.rows.filter(r => r.path === '/saved/').every(r => r.linkOnly), 'Saved shows the link-only wording (decision D4)');
+      assert.ok(u2.rows.filter(r => r.path === '/').every(r => r.slot === 'lead' && r.h1 === 'Read now'), 'Read now leads the home page at every width');
+      assert.deepEqual(hits, ['/robots.txt', '/feed.xml'], 'opening every page and taking the screenshots made no publisher request');
+    }
+
     // 4. Nothing of the reading-only wording is kept: files (store, run record, health, generated pages, the Pagefind index, decompressed), logs.
     await s.rebuild(); await s.idle();
     const files = []; (function walk(d) { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) { if (n !== 'node_modules') walk(p); } else files.push(p); } })(ctx.home);
     const holding = files.filter(p => { let b = readFileSync(p); try { if (/pf_fragment|pf_index|pf_meta/.test(p)) b = Buffer.concat([b, gunzipSync(b)]); } catch { /* not compressed */ } const t = b.toString('utf8'); return WORDS.some(w => t.includes(w)); });
     assert.deepEqual(holding, [], 'no file holds reading-only wording');
     assert.ok(!logs.join('\n').includes(WORDS[0]), 'no log line does');
+
+    // 4b. U2 corrections (review of PR #68, findings A to C), in this real browser and actual build (reading-now-browser-support.mjs): a withdrawal,
+    // a narrowing and a removal while Details is open or the keyboard is in the section; an older answer after a removal; Back after a withdrawal;
+    // the panel facts after an in-place update; an unusable answer; a restart; and an answer that arrives after the program stopped.
+    assert.deepEqual(uerr, [], 'no script error on these pages'); await uc.close();
+    const { readingBrowserChecks } = await import('./reading-now-browser-support.mjs');
+    const checks = await readingBrowserChecks({ browser, base: s.url, session: s.session, sourceId: RO_ID, stop: () => s.close(), log: l => console.log(l) });
+    assert.equal(checks.length, 9, 'every check ran');
   } finally {
     if (browser) await browser.close();
     await s.close(); pub.close();
@@ -171,7 +209,7 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     assert.match((await page.locator('.pbar [data-obs="short"]').innerText()).trim(), /^(Not refreshed yet|Refreshed .+)$/); assert.equal((await page.locator('.pbar [data-obs="line"]').textContent()).trim(), 'Ready to refresh.');
 
     // Press Refresh in the page itself.
-    const clicked = Date.now(); globalThis.__rb3clicked = clicked;
+    const clicked = Date.now(); globalThis.__rb3clicked = clicked; const navsAtPress = trail.filter(t => t.startsWith('navigated')).length;
     // Diagnostics: how long this process's event loop stalls, and how long the session takes to answer its state, while the Refresh runs.
     const { monitorEventLoopDelay } = await import('node:perf_hooks'); const loop = monitorEventLoopDelay({ resolution: 20 }); loop.enable();
     const answers = []; let polling = true;
@@ -195,6 +233,7 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
       console.log(`RB-3 diagnostics: state ${JSON.stringify({ refreshing: st.refreshing, status: st.status, adopted: st.adopted, lastAttempt: st.lastAttempt, error: st.error })}; requests ${net.log.length}; page has a Refresh control: ${html.includes('data-personal-refresh')}; script handles it: ${/data-personal-refresh\]/.test(html)}; url ${page.url()}; errors ${JSON.stringify(errors)}`);
     }
     assert.ok(readSeenMs !== null, 'the reading-only story appeared in the browser'); assert.equal(collectingThen, true, 'while the Refresh was still collecting (progressive)');
+    assert.equal(trail.filter(t => t.startsWith('navigated')).length, navsAtPress, 'U2: it appeared in place, without reloading Reading now');
     // U1: the bar while the Refresh is still collecting (taken after the timing above, so it does not change it)
     if (process.env.PERSONAL_REPORT_DIR) { const shots = join(process.env.PERSONAL_REPORT_DIR, 'frame'); mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${process.env.FRAME_LABEL || 'after'}-rb3-bar-refreshing-desktop.jpg`), type: 'jpeg', quality: 70 }); if (process.env.LOG_SHOTS) (await import('../scripts/personal-frame-shots.mjs')).logShot(join(shots, `${process.env.FRAME_LABEL || 'after'}-rb3-bar-refreshing-desktop.jpg`), 'rb3-bar-refreshing-desktop'); }
     console.log(`FRAME RB-3 bar while collecting: ${JSON.stringify(await page.locator('.pbar [data-obs="status"]').innerText().catch(e => String(e)))} button ${JSON.stringify(await page.locator('.pbar [data-personal-refresh]').getAttribute('aria-disabled').catch(() => null))}`);
@@ -223,6 +262,28 @@ test('RB-3 standing Refresh with the ACTUAL build and a real browser: Reading no
     assert.ok(genFiles.some(p => /pf_fragment/.test(p) && text(p).includes('news.example.org')), 'the search index holds it');
     const pg = await bc.newPage(); await pg.goto(s.url + '/latest/', { waitUntil: 'load' }); const latest = await pg.evaluate(() => document.body.innerText); await pg.close();
     assert.ok(latest.includes(KEPT), 'the browser shows the kept story on the generated pages');
+    // U2 corrections: the MIXED home page with the actual build. Kept and reading-only stories: the kept lead first, then Read now as a band (above
+    // Top stories when there are any), at desktop and phone widths, light theme, with one screenshot each.
+    {
+      const { logShot } = await import('../scripts/personal-frame-shots.mjs'); const shotsDir = join(process.env.PERSONAL_REPORT_DIR || tmpdir(), 'frame'); mkdirSync(shotsDir, { recursive: true });
+      for (const [w, hgt] of [[1280, 900], [390, 844]]) {
+        const mc = await browser.newContext({ viewport: { width: w, height: hgt }, colorScheme: 'light', reducedMotion: 'reduce' }); await mc.route(u => !String(u).startsWith(s.url), r => r.abort());
+        const mp = await mc.newPage(), merr = []; mp.on('pageerror', e => merr.push(String(e))); mp.on('console', m => { if (!['log', 'info', 'debug'].includes(m.type())) merr.push(`${m.type()}: ${m.text().slice(0, 160)}`); });
+        await mp.goto(s.url + '/', { waitUntil: 'load' }); await mp.evaluate(() => document.fonts.ready);
+        const m = await mp.evaluate(() => {
+          const band = document.querySelector('[data-ro-slot="band"]'), lead = document.querySelector('#lead-h'), top = document.querySelector('#top-h'), after = (a, b) => !!(a && b) && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+          if (band) window.scrollTo(0, Math.max(0, band.getBoundingClientRect().top + scrollY - 160));
+          return { bandStories: band ? band.querySelectorAll('[data-ro-item]').length : 0, lead: lead ? lead.textContent.trim() : null, leadBeforeBand: after(lead, band), bandBeforeTop: top ? after(band, top) : null, h1: document.querySelectorAll('h1').length, headlinePx: [...document.querySelectorAll('.ro-h')].slice(0, 2).map(e => parseFloat(getComputedStyle(e).fontSize)), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        });
+        const name = `${process.env.FRAME_LABEL || 'after'}-mixed-home-${w}-light`; await mp.waitForTimeout(100); await mp.screenshot({ path: join(shotsDir, `${name}.jpg`), type: 'jpeg', quality: 70 }); if (process.env.LOG_SHOTS) logShot(join(shotsDir, `${name}.jpg`), name);
+        console.log(`U2MIXED ${name}: ${JSON.stringify({ ...m, errors: merr })}`);
+        assert.ok(m.lead && m.lead.includes(KEPT), `${name}: the kept story is the lead`); assert.ok(m.bandStories > 0, `${name}: Read now is on the page beside it`);
+        assert.equal(m.leadBeforeBand, true, `${name}: after the kept lead`); assert.notEqual(m.bandBeforeTop, false, `${name}: above Top stories`);
+        assert.equal(m.h1, 1, `${name}: one h1 (the kept lead's)`); assert.ok(m.overflow <= 1, `${name}: no sideways scrolling`);
+        assert.ok(m.headlinePx.every(px => px >= (w <= 640 ? 20 : 22)), `${name}: headline sizes ${m.headlinePx}`); assert.deepEqual(merr, [], `${name}: no console warning or error`);
+        await mc.close();
+      }
+    }
     // U1 refinement (finding E of the corrections, and the visual refinement of 14 December): the slim bar in each status state, in this real browser
     // and layout. The states are put on the running session through its own fields (a test seam): collecting, a not-due press, a failed page build
     // after a successful collection, a Refresh stopped by a retrieval record that could not be saved, and Details opened. Nothing is requested; the

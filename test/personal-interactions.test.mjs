@@ -100,7 +100,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
       const entry = p.locator('[data-saved-entry]'); assert.equal(await entry.count(), 1, `${how}: exactly the saved story is listed`);
       const saved = loadStore(ctx).bookmarks[0], shown = await entry.first().innerText(), srcLine = (await entry.first().locator('.kk-s').first().innerText()).trim(), linkText = (await entry.first().locator('a.hl').first().innerText()).trim();
       assert.ok(srcLine.length > 0 && srcLine !== saved.source, `${how}: the publisher is named, not shown as an id (${JSON.stringify(shown)})`);
-      assert.equal(linkText, saved.headline || `Saved link (${new URL(saved.url).hostname})`, `${how}: the saved headline is the link text (${JSON.stringify(shown)})`);
+      assert.equal(linkText, saved.headline || 'Saved article link', `${how}: the saved headline is the link text (${JSON.stringify(shown)})`);
       assert.equal(await p.locator('a[aria-current="page"][href="/saved/"]').count() > 0, true, `${how}: Saved is marked as the current page`);
       assert.deepEqual([...new Set(await p.locator('[data-saved-count]').evaluateAll(els => els.map(e => e.textContent.trim())))], ['1'], `${how}: every saved count agrees`);
       await p.reload({ waitUntil: 'load' }); assert.equal(await p.locator('[data-saved-entry]').count(), 1, `${how}: still listed after a reload`);
@@ -453,7 +453,7 @@ test('P3-B3 browser interactions: refresh, save, open, history, subscriptions, d
             const tag = `${label} ${view} ${scheme}`;
             assert.ok(r.cols && r.banner, `${tag}: the shared homepage layout and the Personal banner are present`);
             assert.equal(r.h1, 1, `${tag}: exactly one h1`); assert.ok(r.over <= 1, `${tag}: no sideways scrolling`); assert.equal(r.empties, 0, `${tag}: no empty block`);
-            if (expectStories) assert.ok(r.stories > 0, `${tag}: the one subscribed source still shows its stories`); else { assert.equal(r.stories, 0, `${tag}: nothing is shown`); assert.match(r.text, /No stories to show yet/, `${tag}: a plain explanation`); }
+            if (expectStories) assert.ok(r.stories > 0, `${tag}: the one subscribed source still shows its stories`); else { assert.equal(r.stories, 0, `${tag}: nothing is shown`); assert.match(r.text, /Nothing to read yet[\s\S]*Nothing is kept on this computer yet/, `${tag}: a plain explanation (U2: the home page's empty state)`); }
             await snapshot(p, `vr-home-${label}-${view}-${scheme}`);
           } finally { await p.context().close(); }
         }

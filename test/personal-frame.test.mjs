@@ -294,7 +294,7 @@ test('FR-U1-7 the Personal copy of the layout: the bar on every page, phone tabs
   assert.ok(base.indexOf('<PersonalBar />') > base.indexOf('<header class="mhead only-phone">'), 'below the phone header');
   // phone navigation (decision D2): five tabs in this order, Menu and Search only there
   const tab = base.slice(base.indexOf('<nav aria-label="Main" class="tabbar only-phone grid-d">'), base.indexOf('</nav>', base.indexOf('class="tabbar')));
-  assert.match(tab, /d\.name === 'Briefing' \|\| d\.name === 'Explore'\) \? null/); assert.match(tab, /href="\/search\/" data-menu-open="search"/); assert.match(tab, /data-menu-open="panel"[^>]*aria-controls="menu"[^>]*><Icon name="menu"/);
+  assert.match(tab, /d\.name === 'Briefing' \|\| d\.name === 'Explore'\) \? null/); assert.match(tab, /<a href="\/search\/" aria-current=\{Astro\.url\.pathname\.startsWith\('\/search'\)/); assert.doesNotMatch(tab, /data-menu-open="search"/, 'Search is its own page (U2), not the Menu again'); assert.match(tab, /data-menu-open="panel"[^>]*aria-controls="menu"[^>]*><Icon name="menu"/);
   assert.ok(tab.indexOf('Search</a>') < tab.indexOf('Menu</a>'));
   const mhead = base.slice(base.indexOf('<header class="mhead only-phone">'), base.indexOf('</header>', base.indexOf('<header class="mhead only-phone">')));
   assert.doesNotMatch(mhead, /data-menu-open|mhead-search|mhead-menu/, 'the phone header has no second Menu or Search'); assert.match(mhead, /data-obs="today-short"/); assert.match(mhead, /class="plabel">Personal</);

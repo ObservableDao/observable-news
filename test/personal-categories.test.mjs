@@ -113,7 +113,7 @@ test('P6-5 when wording expires the saved link stays usable; outside the build a
     t = NOW + 9 * 86400_000; await req(s, { path: '/api/state' }); await settle(s);
     const old = await req(s, { path: '/saved/' });
     assert.ok(!old.text.includes(keeper.headline), 'the wording is gone');
-    assert.match(old.text, /Saved link \(sample-local-keeper\.example\)/); assert.match(old.text, /no longer kept/);
+    assert.match(old.text, />Saved article link<\/a>/); assert.match(old.text, /<span class="code">sample-local-keeper\.example<\/span>/); assert.match(old.text, /Only the link is saved\. Publisher wording is not retained\./);
     assert.ok(/Sample Local Keeper/.test(old.text) && !/kk-s c-ink3"><span class="k-/.test(old.text), 'the publisher stays; UK is where an event happened, not where this publisher is, so the source-level fallback does not supply it');
     assert.equal((await req(s, { path: `/go/${keeper.id}`, headers: NAV })).status, 200, 'the link still opens');
   } finally { await s.close(); }
@@ -154,12 +154,13 @@ test('P6-7 Reading now shows a reviewed subject section for a reading-only story
   const { ctx, s } = await boot();
   try {
     await s.refresh(); await settle(s);
-    assert.ok(!/<span class="k-/.test(((await req(s, { path: '/live/' })).text.match(/<li class="saved-row"[\s\S]*?<\/li>/) || [''])[0]), 'a reading-only source whose only reviewed section is World gets no label: that would be its location, not the story\'s');
+    assert.ok(!/<span class="k-/.test(((await req(s, { path: '/live/' })).text.match(/<li class="ro-item"[\s\S]*?<\/li>/) || [''])[0]), 'a reading-only source whose only reviewed section is World gets no label: that would be its location, not the story\'s');
     editConfig(ctx, (c, get) => { get('sample-reading-only').sections = ['defence']; });
     await req(s, { path: '/api/state' }); await settle(s); await s.refresh(); await settle(s);
     assert.ok(s.session.transient.some(x => x.source === 'sample-reading-only'), 'a reading-only story is in memory');
     const live = (await req(s, { path: '/live/' })).text;
-    assert.ok(live.includes('<span class="k-kd">Defence source</span> · Sample Reading Only · reading only · '), 'the source\'s reviewed subject section marked as the source\'s, the publisher, and the reading-only mark');
+    assert.ok(live.includes('<p class="ro-meta"><span class="k-kd">Defence source</span> · Sample Reading Only · '), 'the source\'s reviewed subject section marked as the source\'s, then the publisher');
+    assert.equal(live.split('Read, not kept: gone when Observable Personal closes').length, 2, 'reading only is said once, in the section label'); assert.ok(!/<li class="ro-item"[\s\S]*?reading only[\s\S]*?<\/li>/.test(live), 'and not on each story');
     for (const e of readdirSync(ctx.home, { recursive: true, withFileTypes: true })) {
       if (!e.isFile()) continue; const f = join(e.parentPath ?? e.path, e.name); if (f.includes('node_modules')) continue;
       assert.ok(!readFileSync(f).toString('latin1').includes(s.session.transient.find(x => x.source === 'sample-reading-only').title), `reading-only wording is not in ${f}`);
@@ -179,7 +180,7 @@ test('P6-8 a source that no longer allows categorising stops supplying build sec
     await req(s, { path: '/api/state' }); await settle(s);
     const after = await req(s, { path: '/saved/' });
     assert.ok(!/>Science</.test(after.text), 'the item-level category is gone with the permission');
-    assert.ok(after.text.includes(grouping.headline) || /Saved link/.test(after.text), 'the saved link is still listed');
+    assert.ok(after.text.includes(grouping.headline) || />Saved article link</.test(after.text), 'the saved link is still listed');
     assert.equal((await req(s, { path: `/go/${grouping.id}`, headers: NAV })).status, 200);
   } finally { await s.close(); }
 });
