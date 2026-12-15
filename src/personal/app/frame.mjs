@@ -79,21 +79,26 @@ export function countsFromStatuses(sources) {
   return c;
 }
 // The record kept in state/health.json. `reason` is a fixed code (never publisher wording), for an attempt that did not run or stopped early.
-export function attemptRecord({ at, counts = null, refused = null, reason = null }) {
+// `trigger` (Refresh on open): 'press' (the Refresh button) or 'open' (the one Refresh made when a standing session started). A record without it,
+// from before Refresh on open, reads as a press.
+export const TRIGGERS = ['press', 'open'];
+export const triggerOf = a => (a && a.trigger === 'open' ? 'open' : 'press');
+export function attemptRecord({ at, counts = null, refused = null, reason = null, trigger = 'press' }) {
   const c = counts ? Object.fromEntries(COUNT_KEYS.map(k => [k, Math.max(0, Math.min(MAX_COUNT, Math.floor(Number(counts[k]) || 0)))])) : zeroCounts();
   const outcome = refused ? 'refused' : classifyAttempt(c), why = refused || reason;
-  return { at: new Date(at).toISOString(), outcome, counts: c, ...(why && CODE.test(String(why)) ? { reason: String(why) } : {}) };
+  return { at: new Date(at).toISOString(), outcome, counts: c, ...(why && CODE.test(String(why)) ? { reason: String(why) } : {}), trigger: trigger === 'open' ? 'open' : 'press' };
 }
 // Strict: anything that is not exactly the record above reads as null (no attempt recorded). Nothing is repaired or rewritten here.
 export function validAttempt(x) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
-  const keys = Object.keys(x); if (keys.some(k => !['at', 'outcome', 'counts', 'reason'].includes(k))) return null;
+  const keys = Object.keys(x); if (keys.some(k => !['at', 'outcome', 'counts', 'reason', 'trigger'].includes(k))) return null;
+  if (x.trigger !== undefined && !TRIGGERS.includes(x.trigger)) return null;
   if (!isIso(x.at) || !OUTCOMES.includes(x.outcome)) return null;
   if (!x.counts || typeof x.counts !== 'object' || Array.isArray(x.counts) || Object.keys(x.counts).length !== COUNT_KEYS.length) return null;
   for (const k of COUNT_KEYS) { const n = x.counts[k]; if (!Number.isInteger(n) || n < 0 || n > MAX_COUNT) return null; }
   if (x.reason !== undefined && (typeof x.reason !== 'string' || !CODE.test(x.reason))) return null;
   if (x.outcome !== 'refused' && classifyAttempt(x.counts) !== x.outcome) return null;
-  return { at: x.at, outcome: x.outcome, counts: { ...x.counts }, ...(x.reason ? { reason: x.reason } : {}) };
+  return { at: x.at, outcome: x.outcome, counts: { ...x.counts }, ...(x.reason ? { reason: x.reason } : {}), ...(x.trigger ? { trigger: x.trigger } : {}) };
 }
 export const readLastAttempt = health => validAttempt(health && health.lastRefreshAttempt);
 // The last successful refresh, as health.json has always kept it (unchanged meaning): null when absent or not a time.
@@ -130,13 +135,34 @@ export function attemptWords(a) {
   if (c.blocked) extra.push(`${c.blocked} not permitted now`);
   const tail = extra.length ? `; ${extra.join(', ')}` : '';
   const stop = stoppedEarly(a) ? `. Stopped early: ${reasonWords(a.reason)}, so nothing more was requested` : '';
+  // The one Refresh made when the session started says so (Refresh on open), so it is never mistaken for a press.
+  const open = triggerOf(a) === 'open', on = t => (open ? `Refresh on open: ${t.replace(/^./, x => x.toLowerCase())}` : t);
   switch (a.outcome) {
-    case 'refreshed': case 'partial': return `Refreshed ${c.read} of ${plural(e, 'eligible source')}${tail}${stop}`;
-    case 'not-due': return `No sources were due, so nothing was requested${tail}${stop}`;
-    case 'unsuccessful': return `Refresh unsuccessful${tail}${stop}`;
-    case 'unavailable': return `No source could be refreshed${tail}${stop}`;
-    case 'refused': return `Refresh did not run: ${reasonWords(a.reason)}`;
-    default: return `No source is set up for refreshing${stop}`;
+    case 'refreshed': case 'partial': return on(`Refreshed ${c.read} of ${plural(e, 'eligible source')}${tail}${stop}`);
+    case 'not-due': return on(`No sources were due, so nothing was requested${tail}${stop}`);
+    case 'unsuccessful': return on(`Refresh unsuccessful${tail}${stop}`);
+    case 'unavailable': return on(`No source could be refreshed${tail}${stop}`);
+    case 'refused': return open ? `Refresh on open did not run: ${reasonWords(a.reason)}` : `Refresh did not run: ${reasonWords(a.reason)}`;
+    default: return on(`No source is set up for refreshing${stop}`);
+  }
+}
+
+// ---- Refresh on open, in Details: the setting, the sources it covers and what this session did with it (never a request) ----
+// `roo`: { state: 'off' | 'on' | 'unreadable' | 'unknown', covered, uncovered, session: 'started' | 'skipped' | 'not-started' | 'trial' | null }.
+// Returns { text, canTurnOff } or null (a preview session: no such setting).
+export function refreshOnOpenView(roo) {
+  if (!roo) return null;
+  if (roo.session === 'trial') return { text: 'Refresh on open does not apply to a trial session: it never collects on its own.', canTurnOff: false };
+  const n = roo.covered || 0, u = roo.uncovered || 0;
+  const uncov = u ? ` ${plural(u, 'source')} with a standing approval ${u === 1 ? 'is' : 'are'} not covered until you confirm again: npm run personal:real -- refresh-on-open --enable.` : '';
+  const sess = roo.session === 'skipped' ? ' Skipped for this session (started with --no-refresh).' : roo.session === 'started' ? ' This session pressed Refresh once when it started.' : '';
+  switch (roo.state) {
+    case 'on': return n
+      ? { text: `Refresh on open: on, for ${plural(n, 'source')}. Starting Observable counts as one press of Refresh; nothing is collected later on its own.${sess}${uncov}`, canTurnOff: true }
+      : { text: `Refresh on open: on, but it covers no source now, so starting Observable collects nothing.${uncov || ' Confirm it again: npm run personal:real -- refresh-on-open --enable.'}`, canTurnOff: true };
+    case 'unreadable': return { text: 'Refresh on open: off, because its setting could not be read. Turn it on again with npm run personal:real -- refresh-on-open --enable.', canTurnOff: true };
+    case 'unknown': return { text: 'Refresh on open: on, but the standing approvals cannot be read, so it covers no source now.', canTurnOff: true };
+    default: return { text: 'Refresh on open: off. Nothing is collected until you press Refresh.', canTurnOff: false };
   }
 }
 
@@ -179,8 +205,8 @@ const cap = t => t.replace(/^./, c => c.toUpperCase());
 // needs attention, `flag` (a few words, never clipped); everything above is the content of the Details disclosure (`details`, in reading order).
 export const NOT_DUE_NOTICE_MS = 90_000;
 export function frameView({ now, refreshing = false, building = false, progress = null, adopted = 0, readiness = null, attempt = null, lastSuccess = null, trialUsed = false,
-  attemptUnsaved = false, buildProblem = null, presentationStale = false, pagesBuiltAt = null }) {
-  const v = { state: 'idle', line: '', key: '', warn: [], more: [], link: null, linkIn: null, busy: false, alert: false, lineAlert: false, sub: [], short: '', flag: '', flagLevel: '', details: [] };
+  attemptUnsaved = false, buildProblem = null, presentationStale = false, pagesBuiltAt = null, roo = null }) {
+  const v = { state: 'idle', line: '', key: '', warn: [], more: [], link: null, linkIn: null, busy: false, alert: false, lineAlert: false, sub: [], short: '', flag: '', flagLevel: '', details: [], roo: refreshOnOpenView(roo) };
   const rel = ms => relativeWhen(ms, now);
   const success = lastSuccess ? `Last successful refresh: ${rel(Date.parse(lastSuccess))}.` : 'Not refreshed successfully yet.';
   const done = () => { v.sub = [...v.warn, ...(v.key ? [v.key] : []), ...v.more]; compact(); return v; };
@@ -206,7 +232,7 @@ export function frameView({ now, refreshing = false, building = false, progress 
     if (!flags.length && v.state === 'unavailable') { flags.push('No source can be refreshed now'); v.flagLevel = 'info'; }
     if (!flags.length && v.state === 'none') { flags.push('No sources set up'); v.flagLevel = 'info'; }
     v.flag = flags.length ? `${flags[0]}${flags.length > 1 ? ` (${flags.length - 1} more in Details)` : ''}` : '';
-    v.details = [v.line, ...v.warn, ...(v.key ? [v.key] : []), ...v.more].filter(Boolean);
+    v.details = [v.line, ...v.warn, ...(v.key ? [v.key] : []), ...v.more, ...(v.roo ? [v.roo.text] : [])].filter(Boolean);
   };
   const sources = { href: '/sources/', text: 'See Sources' };
   if (refreshing) {
@@ -268,8 +294,10 @@ export function frameParts(v) {
   const withLink = (texts, where) => `${texts.map(esc).join('\n')}${v.link && v.linkIn === where ? `${texts.length ? ' ' : ''}${linkHtml(v.link)}` : ''}`;
   return { line: esc(v.line), key: withLink(v.key ? [v.key] : [], 'key'), warn: withLink(v.warn, 'warn'), more: withLink(v.more, 'more'),
     hasWarn: v.warn.length > 0, hasMore: v.more.length > 0 || (v.link && v.linkIn === 'more'), hasKey: !!v.key || (v.link && v.linkIn === 'key'),
-    short: esc(v.short || ''), flag: esc(v.flag || '') };
+    short: esc(v.short || ''), flag: esc(v.flag || ''), roo: v.roo ? `${esc(v.roo.text)}${v.roo.canTurnOff ? ` ${ROO_OFF_BUTTON}` : ''}` : '' };
 }
+// Turning Refresh on open off from the page (the page script sends it with the session token). There is no control that turns it on.
+export const ROO_OFF_BUTTON = '<button type="button" class="pbar-roo-off" data-roo-off>Turn off</button>';
 // Kept for the page script and older callers: the whole detail as one line.
 export const subHtml = v => { const p = frameParts(v); return [p.warn, p.key, p.more].filter(Boolean).join(' '); };
 export function fillFrame(html, v, now) {
@@ -284,6 +312,7 @@ export function fillFrame(html, v, now) {
     .replace(/<(p|span)\b[^>]*\bdata-obs="key"[^>]*>[\s\S]*?<\/\1>/g, (m, tag) => `<${tag} class="pbar-key" data-obs="key"${p.hasKey ? '' : ' hidden'}>${p.key}</${tag}>`)
     .replace(/<p\b[^>]*\bdata-obs="warn"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-warn" data-obs="warn"${p.hasWarn ? '' : ' hidden'}>${p.warn}</p>`)
     .replace(/<p\b[^>]*\bdata-obs="moretext"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-more-in" data-obs="moretext"${p.hasMore ? '' : ' hidden'}>${p.more}</p>`)
+    .replace(/<p\b[^>]*\bdata-obs="roo"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-roo" data-obs="roo"${p.roo ? '' : ' hidden'}>${p.roo}</p>`)
     .replace(/<p\b[^>]*\bdata-obs="sub"[^>]*>[\s\S]*?<\/p>/g, () => `<p class="pbar-sub" data-obs="sub">${subHtml(v)}</p>`)   // a page made by the first U1 draft
     .replace(/<button\b[^>]*\bdata-obs="refresh"[^>]*>/g, () => `<button type="button" class="pbtn" data-personal-refresh data-obs="refresh"${v.busy ? ' aria-disabled="true"' : ''}>`)
     .replace(/<span\b[^>]*\bdata-obs="label"[^>]*>[^<]*<\/span>/g, () => `<span data-obs="label">${v.busy ? 'Refreshing…' : 'Refresh'}</span>`);
@@ -295,5 +324,5 @@ export const REFRESH_ICON = '<svg class="pbtn-i" viewBox="0 0 24 24" width="18" 
 // The bar (U1 refinement): one slim row. On wider screens it is the masthead's utility strip (today's date and "Private reader" on the left); on a phone
 // it sits under the compact wordmark. The live region holds only the short status and its flag; the full account is in Details, which opens over
 // the page below the row and is changed by the page script only where its words change (it stays open and keeps focus across polls).
-export const BAR_INNER = `<p class="pbar-meta"><span data-obs="today">Today</span><span class="pbar-meta-x"> · Private reader · No background collection</span></p><div class="pbar-status" data-obs="status" data-personal-status role="status"><span class="pbar-short" data-obs="short">Not refreshed yet</span><span class="pbar-flag" data-obs="flag" hidden></span></div><details class="pbar-more" data-obs="more"><summary>Details<span class="sr"> about refreshing</span></summary><div class="pbar-panel"><p class="pbar-state" data-obs="line">Status not known yet.</p><p class="pbar-warn" data-obs="warn" hidden></p><p class="pbar-key" data-obs="key" hidden></p><p class="pbar-more-in" data-obs="moretext" hidden></p><p class="pbar-src"><a class="hl" href="/sources/">Sources and health</a></p></div></details><button type="button" class="pbtn" data-personal-refresh data-obs="refresh">${REFRESH_ICON}<span data-obs="label">Refresh</span></button>`;
+export const BAR_INNER = `<p class="pbar-meta"><span data-obs="today">Today</span><span class="pbar-meta-x"> · Private reader · No background collection</span></p><div class="pbar-status" data-obs="status" data-personal-status role="status"><span class="pbar-short" data-obs="short">Not refreshed yet</span><span class="pbar-flag" data-obs="flag" hidden></span></div><details class="pbar-more" data-obs="more"><summary>Details<span class="sr"> about refreshing</span></summary><div class="pbar-panel"><p class="pbar-state" data-obs="line">Status not known yet.</p><p class="pbar-warn" data-obs="warn" hidden></p><p class="pbar-key" data-obs="key" hidden></p><p class="pbar-more-in" data-obs="moretext" hidden></p><p class="pbar-roo" data-obs="roo" hidden></p><p class="pbar-src"><a class="hl" href="/sources/">Sources and health</a></p></div></details><button type="button" class="pbtn" data-personal-refresh data-obs="refresh">${REFRESH_ICON}<span data-obs="label">Refresh</span></button>`;
 export const BAR_MARKUP = `<div class="pbar" role="region" aria-label="Observable Personal: refresh and status"><div class="wrap pbar-in">${BAR_INNER}</div></div>`;

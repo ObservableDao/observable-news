@@ -34,6 +34,10 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .pbar-state{color:var(--ink);font-weight:700}
 .pbar-warn{padding-left:10px;border-left:3px solid var(--vert);color:var(--ink);font-weight:600}
 .pbar-panel a{color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.pbar-roo{padding-top:6px;border-top:1px solid var(--rule)}
+.pbar-roo-off,.roo-off{margin-left:6px;min-height:32px;padding:4px 12px;font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1px solid var(--ink);border-radius:2px;cursor:pointer}
+.pbar-roo-off:focus-visible,.roo-off:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.pbar-roo-off[aria-disabled="true"],.roo-off[aria-disabled="true"]{opacity:.6;cursor:default}
 .pbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;min-width:44px;padding:0 14px;border:0;border-radius:0;background:var(--ink);color:var(--bg);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .pbtn:hover{text-decoration:underline;text-underline-offset:3px}
 .pbtn:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
@@ -206,6 +210,10 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
         if (key) { fill(key, f.key ? [f.key] : [], at('key')); key.hidden = !(f.key || at('key')); }
         if (more) { fill(more, f.more || [], at('more')); more.hidden = !((f.more && f.more.length) || at('more')); }
         if (sub) fill(sub, f.sub || [], f.link);   // a page made by the first U1 draft
+        var roo = q('roo');   // Refresh on open: its words, and the Turn off control while there is something to turn off
+        if (roo) { var rt = f.roo ? f.roo.text : '', has = !!roo.querySelector('[data-roo-off]'), want = !!(f.roo && f.roo.canTurnOff);
+          if (roo.firstChild === null || (roo.firstChild.nodeValue || '').trim() !== rt || has !== want) { roo.textContent = rt; if (want) { roo.appendChild(document.createTextNode(' ')); var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'pbar-roo-off'; ob.setAttribute('data-roo-off', ''); ob.textContent = 'Turn off'; roo.appendChild(ob); } }
+          roo.hidden = !rt; }
         n.setAttribute('data-state', f.state || ''); if (f.flagLevel === 'warn') n.setAttribute('data-bad', ''); else n.removeAttribute('data-bad');
       });
       if (!refreshing) busyButtons(!!f.busy);
@@ -397,6 +405,22 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
       var b = e.target.closest && e.target.closest('[data-api]'); if (!b) return;
       e.preventDefault(); if (b.getAttribute('aria-disabled') === 'true') return; var body = {}; try { body = JSON.parse(b.getAttribute('data-body') || '{}'); } catch (x) {}
       apply(b.getAttribute('data-api'), body, b);
+    });
+    // Refresh on open: turning it off only narrows what happens, so it needs no question. It applies from the next start; nothing is reloaded. Its
+    // words change in place (in Details and on Sources), the control goes, and the focus moves to the words if it was on the control.
+    var ROO_OFF = 'Refresh on open: off. Nothing is collected until you press Refresh.';
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-roo-off]'); if (!b) return;
+      e.preventDefault(); if (b.getAttribute('aria-disabled') === 'true') return; b.setAttribute('aria-disabled', 'true');
+      api('/api/refresh-on-open/disable', {}).then(function (j) {
+        b.removeAttribute('aria-disabled');
+        if (!(j && j.ok)) { say(why(j), true); return; }
+        var had = document.activeElement === b, mine = b.closest('[data-obs="roo"], #refresh-on-open');
+        [].slice.call(document.querySelectorAll('.pbar [data-obs="roo"], [data-roo-page]')).forEach(function (n) { n.textContent = ROO_OFF; n.hidden = false; });
+        [].slice.call(document.querySelectorAll('.roo-off')).forEach(function (n) { n.parentNode.removeChild(n); });
+        if (had && mine) { mine.setAttribute('tabindex', '-1'); mine.focus(); }
+        say('Refresh on open is off. Starting Observable will no longer refresh; press Refresh when you want news.'); refreshStatus();
+      }).catch(function () { b.removeAttribute('aria-disabled'); say('The change could not be sent: Observable Personal is not answering.', true); });
     });
     document.addEventListener('submit', function (e) {
       var f = e.target.closest && e.target.closest('[data-custom-feed]'); if (!f) return;

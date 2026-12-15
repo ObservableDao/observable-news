@@ -344,7 +344,7 @@ test('FR-U1-9 grant and renew say what a standing approval now does, without pro
   const r = await cli(['renew', '--home', h.home, '--source', 'alpha'], { ask: async () => 'alpha' });
   for (const x of [g, r]) {
     assert.equal(x.r.recorded, true, x.text);
-    assert.match(x.text, /Future manual refreshes may collect this source while its standing approval is active and its retrieval conditions are satisfied\. Nothing has been requested\./);
+    assert.match(x.text, /Future refreshes you start may collect this source while its standing approval is active and its retrieval conditions are satisfied\. With Refresh on open turned on, starting Observable counts as starting one\. Nothing has been requested\./);
     assert.doesNotMatch(x.text, /does not use standing approvals yet|next press|next refresh will/i);
   }
   const head = readFileSync(join(REPO_ROOT, 'src/personal/app/cli-real.mjs'), 'utf8'); assert.doesNotMatch(head, /Refresh does not use them yet|Refresh does not use standing approvals yet/);

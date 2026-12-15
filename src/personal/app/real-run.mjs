@@ -289,10 +289,13 @@ function notCollectableNow(ctx, c, ledger, cur, today) {
 // Which subscribed sources a standing Refresh would request now, and why each other one is not requested: the selection a Refresh makes before any
 // batch (moved here unchanged from standingRefresh, U1, so that the interface's readiness and the Refresh cannot disagree). It reads only; `set` records
 // an outcome for each source that is not selected; `eligibleAt` (optional) receives, for a source that is not due, when it becomes due.
-function selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set, eligibleAt = null }) {
+// `only` (Refresh on open): a set of approval ids. It can only narrow: a source whose current approval is not in it is left out of this Refresh
+// altogether (no outcome, no request), and every other gate below still applies to the rest.
+function selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set, eligibleAt = null, only = null }) {
   const cands = [];
   for (const s of cur.cfg.sources.filter(x => user.subscriptions[x.id] === true)) {
     const rec = currentRecord(ledger, s.id), scope = cur.scopes.get(s.id);
+    if (only && (!rec || !only.has(rec.id))) continue;
     if (!rec) { set(s.id, 'blocked', 'no-standing-approval'); continue; }
     const st = approvalStatus(rec, scope, today);
     if (!st.usable) { set(s.id, 'blocked', `approval-${st.state}`); continue; }
@@ -368,8 +371,9 @@ export function standingReadiness(ctx, { now = Date.now() } = {}) {
 // `mono` is the monotonic clock and `pressedAtMono` the moment Refresh was pressed on it: the 40 s cut-off and the 45 s deadline are measured from the
 // press, collection-lock acquisition included (finding E). `clock` (the wall clock) is used only for dates: evidence age, dated permissions and the
 // persisted retrieval record.
-async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport, signal = null, onBatch = null, registerAbort = null, onPlan = null, budget = STANDING_BUDGET }) {
+async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport, signal = null, onBatch = null, registerAbort = null, onPlan = null, budget = STANDING_BUDGET, onlyApprovals = null }) {
   if (signal !== null && !(signal instanceof AbortSignal)) throw new PlanRefused('bad-signal');
+  const only = onlyOf(onlyApprovals);
   const T0 = clock(), M0 = pressedAtMono, deadlineAt = M0 + budget.deadlineMs, cutoffAt = M0 + budget.startCutoffMs, today = isoDate(T0), refreshId = randomBytes(8).toString('hex');
   const outcomes = {}, set = (id, o, reason, extra = {}) => { outcomes[id] = { outcome: o, ...(reason ? { reason } : {}), ...extra }; };
   const controllers = new Map(), sourceSignal = id => { if (!controllers.has(id)) controllers.set(id, new AbortController()); return controllers.get(id).signal; };
@@ -381,7 +385,7 @@ async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport,
   const { ledger } = readLedger(ctx), cur = currentScopes(ctx, today);
   if (cur.unusable) throw new PlanRefused('configuration-unusable', cur.unusable);
   const user = loadUser(ctx);
-  const cands = selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set });
+  const cands = selectStandingSources(ctx, { fstate, ledger, cur, user, T0, today, set, only });
   const batchesPlanned = planStandingBatches(cands, set, budget);
   // For the interface's progress only (U1): how many sources this Refresh will try to read. A count; it changes nothing that follows.
   if (typeof onPlan === 'function') { try { onPlan({ eligible: batchesPlanned.reduce((n, b) => n + b.feeds.length, 0) }); } catch { /* reporting only */ } }
@@ -427,19 +431,27 @@ async function standingRefresh(ctx, { clock, mono, pressedAtMono, makeTransport,
 // withdrawal) and `pressedAt` (the moment Refresh was pressed, on the monotonic clock performance.now(), so the deadline includes the time taken to
 // acquire the collection lock; it can only shorten the Refresh: a value in the future or more than a minute old is ignored). No clock, transport,
 // plan, budget or permission can be passed in.
-const STANDING_OPTIONS = ['signal', 'onBatch', 'registerAbort', 'pressedAt', 'onPlan'];
+// `onlyApprovals` (Refresh on open): an array or set of standing approval ids; the Refresh is narrowed to sources whose current approval is one of them.
+// It can only narrow. Absent or null: a press, every source.
+const STANDING_OPTIONS = ['signal', 'onBatch', 'registerAbort', 'pressedAt', 'onPlan', 'onlyApprovals'];
+function onlyOf(v) {
+  if (v === null || v === undefined) return null;
+  const list = v instanceof Set ? [...v] : v;
+  if (!Array.isArray(list) || list.some(x => typeof x !== 'string' || !/^[0-9a-f]{24}$/.test(x))) throw new PlanRefused('bad-only-approvals');
+  return new Set(list);
+}
 export async function runStandingRefresh(ctx, options = {}) {
   const keys = Object.keys(options);
   if (keys.some(k => !STANDING_OPTIONS.includes(k))) throw new PlanRefused('unknown-option', keys.filter(k => !STANDING_OPTIONS.includes(k)).join(', '));
   const m = performance.now(), p = Number(options.pressedAt);
   const pressedAtMono = Number.isFinite(p) && p <= m && m - p <= 60_000 ? p : m;
-  return standingRefresh(ctx, { clock: () => Date.now(), mono: () => performance.now(), pressedAtMono, makeTransport: createProductionTransport, signal: options.signal || null, onBatch: options.onBatch || null, registerAbort: options.registerAbort || null, onPlan: options.onPlan || null });
+  return standingRefresh(ctx, { clock: () => Date.now(), mono: () => performance.now(), pressedAtMono, makeTransport: createProductionTransport, signal: options.signal || null, onBatch: options.onBatch || null, registerAbort: options.registerAbort || null, onPlan: options.onPlan || null , onlyApprovals: options.onlyApprovals ?? null });
 }
 // For the offline tests only (not reachable from runStandingRefresh, the session, the command line, a file or the environment): the same logic with
 // a simulated clock, a separate simulated monotonic clock, a transport over local fictional servers and, for deadline tests, a smaller budget.
-export const __runStandingForTests = (ctx, { now = () => Date.now(), mono = null, pressedAtMono = null, transportFactory, budget = STANDING_BUDGET, signal = null, onBatch = null, registerAbort = null, onPlan = null } = {}) => {
+export const __runStandingForTests = (ctx, { now = () => Date.now(), mono = null, pressedAtMono = null, transportFactory, budget = STANDING_BUDGET, signal = null, onBatch = null, registerAbort = null, onPlan = null, onlyApprovals = null } = {}) => {
   const clock = typeof now === 'function' ? now : () => now, m = typeof mono === 'function' ? mono : clock;
-  return standingRefresh(ctx, { clock, mono: m, pressedAtMono: Number.isFinite(pressedAtMono) ? pressedAtMono : m(), makeTransport: transportFactory, budget, signal, onBatch, registerAbort, onPlan });
+  return standingRefresh(ctx, { clock, mono: m, pressedAtMono: Number.isFinite(pressedAtMono) ? pressedAtMono : m(), makeTransport: transportFactory, budget, signal, onBatch, registerAbort, onPlan, onlyApprovals });
 };
 // For the offline tests only: the network gate for one source exactly as a batch built now would use it.
 export const __standingGatesForTests = {

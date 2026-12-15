@@ -12,7 +12,10 @@
 //                                                (default 24, at most 168), check it, save it, and print it with its hash. Nothing is approved.
 //   approve    --hash HASH [--minutes N]        record the approval after the person has typed the hash shown by `plan` (default 60 min, at most 1440)
 //   start      [--port N]                       start an EVERYDAY session: Refresh collects through standing approvals only (PR 2); no request until Refresh
+//   start      --no-refresh                     the same, without the one Refresh on open for this session (the setting is unchanged)
 //   start --trial [--port N]                    start the single-use TRIAL session: Refresh runs the prepared, approved plan once; no request until Refresh
+//   refresh-on-open [--enable | --disable]       Refresh on open (default off): show it; turn it on after a typed confirmation listing the standing
+//                                                approvals it covers; or turn it off. When on, `start` counts as one press of Refresh for those sources.
 //   collection-lock                            READ-ONLY: what the home's collection lock says and what can be proved about it (it never breaks one)
 //   status                                     configuration, identifier, plan and approval state, suspensions, last refresh, standing approvals
 //                                                (content-free; writes nothing)
@@ -45,6 +48,8 @@ import { startRealSession } from './real-session.mjs';
 import { inspectCollectionLock } from './collection-lock.mjs';
 import { prepareGrant, confirmGrant, withdrawStanding, listStanding, commitHomeChange, readLedger, approvalStatus, currentScopes } from './standing-ledger.mjs';
 import { scopeCode } from './standing-scope.mjs';
+import { refreshOnOpenStatus, prepareEnable, confirmEnable, disableRefreshOnOpen, coverGrantedApproval, grantCoverLine, readRefreshOnOpen } from './refresh-on-open.mjs';
+import { attemptWords } from './frame.mjs';
 import { findTrialEvidence, verifyEligibility, recordEligibility, readEligibility, keepPlanCopy, preserveCurrentPlan } from './trial-eligibility.mjs';
 
 export const PLAN_FILE = 'state/trial-plan.json';   // the prepared plan and, once approved, its nonce (the approval itself is in the approval ledger)
@@ -60,7 +65,8 @@ async function askTerminal(question) {
 }
 const isoDay = ms => new Date(ms).toISOString().slice(0, 10);
 
-export async function main(argv, { env = process.env, out = s => console.log(s), now = () => Date.now(), onSession = null, harness = false, ask = askTerminal } = {}) {
+// `startSession` (tests only, like `ask`): the session with the run entries' offline seams, so `start` and Refresh on open run against fictional servers.
+export async function main(argv, { env = process.env, out = s => console.log(s), now = () => Date.now(), onSession = null, harness = false, ask = askTerminal, startSession = startRealSession } = {}) {
   installNetworkGuard();
   const cmd = argv[0] || 'help', flag = n => { const i = argv.indexOf('--' + n); return i > 0 ? argv[i + 1] : null; }, has = n => argv.includes('--' + n);
   const base = env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Observable') : join(homedir(), '.observable');
@@ -144,13 +150,16 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const ctx = open(), port = Number(flag('port') || 4398), trial = has('trial');
       if (!trial) {
         let down;
-        const s = await startRealSession(ctx, { mode: 'standing', port, log: m => console.error(m), onStop: async () => { await down(); if (!onSession) process.exit(0); } });
+        const s = await startSession(ctx, { mode: 'standing', port, log: m => console.error(m), onStop: async () => { await down(); if (!onSession) process.exit(0); } });
         mkdirSync(dirname(record), { recursive: true });
         writeFileSync(record, JSON.stringify({ port: s.port, token: s.token, instance: s.instance, home: ctx.home, mode: 'standing', startedAt: new Date().toISOString() }), { mode: 0o600 });
         let usable = 0; try { const { ledger } = readLedger(ctx); usable = ledger.approvals.filter(r => r.supersededBy === null && r.state === 'active').length; } catch { /* reported on the page */ }
-        out(`Observable Personal is running: ${s.url}/\nEveryday refresh session. No publisher has been contacted. ${usable ? `Refresh collects the ${usable} source${usable === 1 ? '' : 's'} with an active standing approval, within their limits.` : 'No source has a standing approval yet, so Refresh sends nothing.'}\nClose: Ctrl+C here, or  npm run personal:real -- stop`);
+        out(`Observable Personal is running: ${s.url}/\nEveryday refresh session. No publisher has been contacted. ${usable ? `Refresh collects the ${usable} source${usable === 1 ? '' : 's'} with an active standing approval, within their limits.` : 'No source has a standing approval yet, so Refresh sends nothing.'}\nClose: Ctrl+C here, or  npm run personal:real -- stop\n${rooStartLine(refreshOnOpenStatus(ctx, { now: now() }), has('no-refresh'))}`);
         down = async () => { try { rmSync(record, { force: true }); } catch { /* ignore */ } await s.close(); };
-        if (onSession) return onSession(s, down);
+        // Refresh on open: once, now that the session listens and its record is written. The server reads the setting afresh and makes one ordinary
+        // Refresh only if it is on and covers a source; `--no-refresh` skips it for this session. Nothing here repeats or retries it.
+        const opening = s.openingRefresh({ skip: has('no-refresh') }).then(r => { if (r && r.attempt) out(`${attemptWords(r.attempt)}.`); return r; }, e => ({ status: 'failed', code: e.code || 'error' }));
+        if (onSession) return onSession(s, down, opening);
         process.on('SIGINT', async () => { await down(); process.exit(0); }); process.on('SIGTERM', async () => { await down(); process.exit(0); });
         return s;
       }
@@ -158,10 +167,10 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       let approved = null;
       if (saved && saved.nonce) { try { checkApproval(ctx, saved.plan, saved.nonce, now()); approved = { plan: saved.plan, nonce: saved.nonce }; } catch (e) { out(`The prepared approval is not usable (${e.code}); the session starts without one, so Refresh will say no approved run is available.`); } }
       let down;
-      const s = await startRealSession(ctx, { mode: 'trial', approved, port, log: m => console.error(m), onStop: async () => { await down(); if (!onSession) process.exit(0); } });
+      const s = await startSession(ctx, { mode: 'trial', approved, port, log: m => console.error(m), onStop: async () => { await down(); if (!onSession) process.exit(0); } });
       mkdirSync(dirname(record), { recursive: true });
       writeFileSync(record, JSON.stringify({ port: s.port, token: s.token, instance: s.instance, home: ctx.home, mode: 'trial', startedAt: new Date().toISOString() }), { mode: 0o600 });
-      out(`Observable Personal is running: ${s.url}/\nSingle-use trial session. No publisher has been contacted. ${approved ? 'Press Refresh in the page to run the approved plan once.' : 'No approved run is available.'}\nClose: Ctrl+C here, or  npm run personal:real -- stop`);
+      out(`Observable Personal is running: ${s.url}/\nSingle-use trial session. No publisher has been contacted. ${approved ? 'Press Refresh in the page to run the approved plan once.' : 'No approved run is available.'}\nClose: Ctrl+C here, or  npm run personal:real -- stop${readRefreshOnOpen(ctx).state === 'on' ? '\nRefresh on open does not apply to a trial session: it never collects on its own.' : ''}`);
       down = async () => { try { rmSync(record, { force: true }); } catch { /* ignore */ } await s.close(); };
       if (onSession) return onSession(s, down);
       process.on('SIGINT', async () => { await down(); process.exit(0); }); process.on('SIGTERM', async () => { await down(); process.exit(0); });
@@ -200,13 +209,16 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       const ctx = open(), id = flag('source'); if (!id) throw new Error('--source ID is required');
       let prepared = prepareGrant(ctx, id, { now: now(), mode: cmd });
       for (let round = 0; round < 3; round++) {
-        out(`${prepared.text}\n\nNothing is recorded yet. ${cmd === 'renew' ? 'Renewing never resets the terms evidence age.' : ''} To ${cmd} exactly the scope above, type the source id; anything else cancels.`);
+        out(`${prepared.text}\n\nIf you confirm, future refreshes you start may collect this source while its standing approval is active and its retrieval conditions are satisfied. With Refresh on open turned on, starting Observable counts as starting one. ${grantCoverLine(ctx)}\n\nNothing is recorded yet. ${cmd === 'renew' ? 'Renewing never resets the terms evidence age.' : ''} To ${cmd} exactly the scope above, type the source id; anything else cancels.`);
         const typed = String(await ask(`Type ${id} to ${cmd} scope ${prepared.code}: `) || '').trim();
         if (typed !== id) { out('Cancelled. Nothing was recorded.'); return { recorded: false }; }
         try {
+          const coverShown = readRefreshOnOpen(ctx).state === 'on';   // what the text above said
           const r = await confirmGrant(ctx, prepared, typed, { now: now() });
-          out(`Recorded: standing approval ${r.id} for ${id}, scope code ${scopeCode(r.digest)}.\nFuture manual refreshes may collect this source while its standing approval is active and its retrieval conditions are satisfied. Nothing has been requested.`);
-          return { recorded: true, ...r };
+          // Refresh on open: the text above said starting Observable would count as a Refresh for this source, so this approval is covered.
+          let covered = false; if (coverShown) { try { covered = await coverGrantedApproval(ctx, r.id); } catch { covered = false; } }
+          out(`Recorded: standing approval ${r.id} for ${id}, scope code ${scopeCode(r.digest)}.\nFuture refreshes you start may collect this source while its standing approval is active and its retrieval conditions are satisfied. With Refresh on open turned on, starting Observable counts as starting one.${coverShown ? (covered ? ' Refresh on open covers this approval.' : ' Refresh on open could not record this approval, so it is not covered until you confirm again (refresh-on-open --enable).') : ''} Nothing has been requested.`);
+          return { recorded: true, ...r, refreshOnOpen: covered };
         } catch (e) {
           if (e.code === 'scope-changed-while-open') { out('The reviewed record changed while this was open. Nothing was recorded. This is the scope now:'); prepared = e.prepared; continue; }
           if (e.code === 'approvals-changed-while-open') { out('The standing approvals changed while this was open. Nothing was recorded. This is the scope now:'); prepared = prepareGrant(ctx, id, { now: now(), mode: cmd }); continue; }
@@ -214,6 +226,36 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
         }
       }
       out('The record kept changing while it was open. Nothing was recorded.'); return { recorded: false };
+    }
+    case 'refresh-on-open': {
+      const ctx = open();
+      if (has('enable') && has('disable')) throw new Error('Give --enable or --disable, not both.');
+      if (has('disable')) {
+        const r = await disableRefreshOnOpen(ctx);
+        out(r.changed ? 'Refresh on open is off. From the next start, starting Observable collects nothing; press Refresh when you want news. Nothing has been requested.' : 'Refresh on open was already off. Nothing was changed.');
+        return r;
+      }
+      if (!has('enable')) {   // read only
+        const st = refreshOnOpenStatus(ctx, { now: now() });
+        out(`${rooStartLine(st, false).replace('collecting the sources that are due', `on, for ${st.covered.length} source${st.covered.length === 1 ? '' : 's'}: ${st.covered.map(c => c.sourceId).join(', ')}`)}\nTurn it on: refresh-on-open --enable   Turn it off: refresh-on-open --disable`);
+        return st;
+      }
+      let prepared = prepareEnable(ctx, { now: now() });
+      for (let round = 0; round < 3; round++) {
+        if (!prepared.rows.length) { out('No subscribed source has an active standing approval, so Refresh on open would collect nothing. Nothing was recorded.'); return { recorded: false }; }
+        out(`${prepared.text}\n\nNothing is recorded yet. To turn on Refresh on open for exactly the ${prepared.rows.length === 1 ? 'approval' : `${prepared.rows.length} approvals`} above, type enable; anything else cancels.`);
+        const typed = String(await ask('Type enable to turn on Refresh on open: ') || '').trim();
+        if (typed !== 'enable') { out('Cancelled. Nothing was recorded. Refresh on open is unchanged.'); return { recorded: false }; }
+        try {
+          const rec = await confirmEnable(ctx, prepared, typed, { now: now() });
+          out(`Refresh on open is on, for ${rec.confirmedApprovals.length} standing approval${rec.confirmedApprovals.length === 1 ? '' : 's'}. From the next start, starting Observable counts as one press of Refresh for them. Nothing has been requested.`);
+          return { recorded: true, ...rec };
+        } catch (e) {
+          if (e.code === 'approvals-changed-while-open') { out('The standing approvals changed while this was open. Nothing was recorded. This is what it would cover now:'); prepared = prepareEnable(ctx, { now: now() }); continue; }
+          throw e;
+        }
+      }
+      out('The standing approvals kept changing while this was open. Nothing was recorded.'); return { recorded: false };
     }
     case 'withdraw': {
       const ctx = open(), id = flag('source'); if (!id) throw new Error('--source ID is required');
@@ -231,8 +273,18 @@ export async function main(argv, { env = process.env, out = s => console.log(s),
       out(`${words[r.state] || r.state}${r.reason ? ` (${r.reason})` : ''}\n${JSON.stringify(r, null, 2)}${r.state === 'ambiguous' ? '\nRecovery: close every Observable window, then restart the computer. The lock is then provably abandoned and the next Refresh recovers it. Nothing here removes it.' : ''}`);
       return r;
     }
-    default: out('Commands: init | configure | identify | plan | approve | start [--trial] | status | stop | eligibility | grant | renew | withdraw | approvals | collection-lock   (see the top of src/personal/app/cli-real.mjs)'); return null;
+    default: out('Commands: init | configure | identify | plan | approve | start [--trial | --no-refresh] | status | stop | eligibility | grant | renew | withdraw | approvals | refresh-on-open | collection-lock   (see the top of src/personal/app/cli-real.mjs)'); return null;
   }
+}
+
+// The line `start` prints about Refresh on open (the session itself decides, reading the setting again; this only says what to expect).
+function rooStartLine(st, skip) {
+  const n = st.covered.length, u = st.uncovered.length, uncov = u ? ` ${u} source${u === 1 ? '' : 's'} with a standing approval ${u === 1 ? 'is' : 'are'} not covered until you confirm again (refresh-on-open --enable).` : '';
+  if (st.state === 'on' && n) return skip ? `Refresh on open: skipped for this session (--no-refresh). It stays on, for ${n} source${n === 1 ? '' : 's'}.${uncov}` : `Refresh on open: collecting the sources that are due.${uncov}`;
+  if (st.state === 'on') return `Refresh on open is on but covers no source now, so nothing is collected.${uncov || ' Confirm it again: refresh-on-open --enable'}`;
+  if (st.state === 'unreadable') return 'Refresh on open: off (its setting could not be read).';
+  if (st.state === 'unknown') return 'Refresh on open: the standing approvals cannot be read, so nothing is collected on opening.';
+  return 'Refresh on open: off.';
 }
 
 // What `status` shows of the standing approvals: in memory only (status writes nothing; `approvals` persists a narrowing).

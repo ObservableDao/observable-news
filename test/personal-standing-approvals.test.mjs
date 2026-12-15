@@ -165,7 +165,7 @@ test('SA-1 grant preconditions: each refusal records nothing and makes no reques
   let shown = null;
   const g = await cli(['grant', '--home', h.home, '--source', 'alpha'], { ask: async q => { shown = q; return 'alpha'; } });
   assert.equal(g.r.recorded, true); assert.match(g.text, /Requests it allows, and no others:\n  feed       https:\/\/alpha\.example\/feed\.xml\n  robots\.txt https:\/\/alpha\.example\/robots\.txt/);
-  assert.match(g.text, /Future manual refreshes may collect this source while its standing approval is active and its retrieval conditions are satisfied\. Nothing has been requested\./); assert.doesNotMatch(g.text, /does not use standing approvals yet/);
+  assert.match(g.text, /Future refreshes you start may collect this source while its standing approval is active and its retrieval conditions are satisfied\. With Refresh on open turned on, starting Observable counts as starting one\. Nothing has been requested\./); assert.doesNotMatch(g.text, /does not use standing approvals yet/);
   const rec = current(h.ctx, 'alpha'), shownCode = shown.match(/scope ([0-9a-f]{8})/)[1];
   assert.equal(rec.granted.digest.slice(0, 8), shownCode); assert.equal(rec.granted.digest, scopeDigest(scopeNow(h.ctx, 'alpha')));
   assert.deepEqual(rec.eligibility, { runRecord: rec.eligibility.runRecord, planHash: h.trial.hash, approval: h.trial.nonce, feedUrl: 'https://alpha.example/feed.xml' });
