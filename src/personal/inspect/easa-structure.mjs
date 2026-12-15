@@ -83,7 +83,7 @@ async function one(fetchImpl, url, { userAgent, accept, timeoutMs, maxBytes }) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const res = await fetchImpl(url, { headers: { 'User-Agent': userAgent, Accept: accept }, signal: ctl.signal });
-    if (res.status >= 300 && res.status < 400) return { status: res.status, stop: 'redirect' };
+    if (res.status >= 300 && res.status < 400) { ctl.abort(); return { status: res.status, stop: 'redirect' }; }   // the unread body is ended, and its connection closed
     const chunks = []; let size = 0;
     if (res.body) for await (const c of res.body) { size += c.length; if (size > maxBytes) { ctl.abort(); return { status: res.status, stop: 'over-size-limit' }; } chunks.push(Buffer.from(c)); }
     return { status: res.status, body: Buffer.concat(chunks) };
