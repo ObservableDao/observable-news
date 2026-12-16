@@ -68,7 +68,9 @@ If one of these names the HTTPS address, the configuration records it with that 
 
 `proposed-inactive/personal-p5b-proposed-inactive.json` now carries `bbc-news-uk` (inactive, every purpose `pending`): the archived HTTP feed address recorded as archived (not as an address to fetch), `lane: pass-through`, attribution "BBC News" with `https://www.bbc.co.uk/news`, the three evidence documents with their hashes and owner-confirmed addresses, and the purposes the lane would need (read-display and fetch) with their bases; store, excerpt, categorise, group, analyse and images explicitly not requested.
 
-## 6. Minimum implementation requirements (not started; BBC not activated)
+## 6. Minimum implementation requirements (BBC not activated)
+
+> **16 December 2026:** items 3, 4 and 7 are implemented, for any source configured with `lane: "pass-through"` (tests BL-1 and BL-2), and approved as part of the onboarding plan. The rest stands. The HTTPS address is checked by the approved trial run itself. Standing approval is withheld while the branding question (section 3.1) is open. Two simplifications: a lane story cannot be saved, and an empty description is simply not shown.
 
 1. An HTTPS feed address recorded with official evidence (section 4).
 2. A decision on embedded branding once the feed's structure is known (section 3.1).

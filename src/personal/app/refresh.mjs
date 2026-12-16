@@ -181,7 +181,7 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
       const O = opts(cfg2, asOf2), S = byId(cfg2);
       const store = loadStore(ctx), health = loadHealth(ctx);
       result.swept = sweep(store, S, O); result.swept.itemLevel = sweepItemLevel(store, cfg2, O, commitAt);
-      const perSource = {};
+      const perSource = {}, lanePos = {};
       for (const it of Object.values(r.state.items)) {
         const s = S[it.sourceId]; if (!s || !it.title || !canFetch.has(s.id) || denied.has(s.id)) continue;
         const item = { id: it.id, title: it.title, summary: it.excerpt || '', url: it.url, publishedAt: it.publishedAt };
@@ -192,6 +192,12 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
           // A policy-required source's item is kept only under its own decision (its organisation against the current policy), with the minimum provenance to decide it again.
           const dec = needsItemPolicy(s) ? decideItem({ source: derivedSource(s, O), org: it.org ?? null, orgFrom: it.orgFrom ?? null, policy: cfg2.itemPolicy || NO_ITEM_POLICY, now: commitAt }) : null;
           const a = admit(store, item, s, O, dec); if (a.stored) c.stored++;
+        }
+        else if (v.headline && s.lane === 'pass-through') {
+          // The pass-through lane: title, description and link as supplied, in the feed's order; no date, category or other metadata is carried.
+          lanePos[s.id] = (lanePos[s.id] || 0) + 1;
+          const t = { id: it.id, source: s.id, title: v.headline, url: v.url, lane: 'pass-through', description: it.excerpt || '', position: lanePos[s.id] };
+          c.transient++; result.transient.push(t);
         }
         else if (v.headline) {
           // A reading-only story is decided item by item too, and carries its provenance IN MEMORY ONLY (never written), so the interface can decide it again.

@@ -21,11 +21,25 @@ const BOOKMARK = '<svg class="ro-save-i" viewBox="0 0 24 24" width="18" height="
 // One story's key: a hash of everything the story shows. The page removes at once any story whose key the server no longer lists (U2 corrections,
 // finding A): a withdrawal, a suspension or a narrowing (an excerpt no longer permitted) changes or removes the key.
 export const itemKey = x => `k${createHash('sha256').update(JSON.stringify([x.id, x.title, x.excerpt || '', x.url, x.sourceName, x.sectionHtml || '', x.attribution || '', x.publishedAt ?? null])).digest('hex').slice(0, 16)}`;
-export function readingSignature(items) {
+// The pass-through lanes count in the signal too (they are not counted as stories), so an update to them is shown in place as well.
+export function readingSignature(items, lanes = []) {
   const h = createHash('sha256');
   for (const x of items) h.update(itemKey(x)).update('\0');
+  for (const l of lanes) h.update(JSON.stringify([l.id, l.name, l.credit, l.items.map(x => [x.id, x.title, x.description, x.url])])).update('\0');
   return `r${items.length}-${h.digest('hex').slice(0, 16)}`;
 }
+
+// A pass-through reading lane (BBC News; docs/sources/PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md), on Reading now only: its own clearly headed block, never
+// mixed with other stories; the feed's order; each item's title, description and link exactly as supplied, shown as text (nothing in them can run or
+// load); the publisher credited with a link in the heading; no date, section, Save link, image or logo; the link goes straight to the publisher.
+// The credit is the source's reviewed attribution, "Name (https://address)", or its name linked to its homepage.
+function laneBlock(l, i) {
+  const m = /^(.+?) \((https:\/\/[^\s)]+)\)$/.exec(l.credit || ''), name = m ? m[1] : (l.credit || l.name), href = m ? m[2] : l.homepage;
+  const credit = href ? `<a class="hl" href="${esc(href)}" rel="noreferrer">${esc(name)}</a>` : esc(name);
+  return `<section class="ro-lane" aria-labelledby="ro-lane-${i}" data-ro-lane="${esc(l.id)}"><h2 id="ro-lane-${i}" class="ro-lane-h">${credit}, as supplied in its feed</h2>`
+    + `<ol class="ro-lane-list">${l.items.map(x => `<li class="ro-lane-item"><h3 class="ro-lane-t"><a class="hl" href="${esc(x.url)}" rel="noreferrer">${esc(x.title)}</a></h3>${x.description ? `<p class="ro-lane-d">${esc(x.description)}</p>` : ''}</li>`).join('')}</ol></section>`;
+}
+const lanesHtml = lanes => lanes.filter(l => l.items.length).map(laneBlock).join('');
 
 function card(x, { now, size }) {
   const time = Number.isFinite(x.publishedAt) ? `<time datetime="${esc(new Date(x.publishedAt).toISOString())}">${esc(shortWhen(x.publishedAt, now))}</time>` : '';
@@ -47,9 +61,10 @@ function nothingYet({ now, next, heading }) {
 
 // The body of one slot. `canKeep`: whether any subscribed source may keep stories (it decides the note under the lead, so it never claims that
 // none can when one can). Returns { html, count, sig }.
-export function renderReadingNow({ variant, items, now, canKeep = false, next = null }) {
+// `lanes`: the pass-through reading lanes, shown on the page variant only (never on the home page) and never counted as stories.
+export function renderReadingNow({ variant, items, lanes = [], now, canKeep = false, next = null }) {
   if (!VARIANTS.includes(variant)) throw new Error(`unknown reading-now variant: ${variant}`);
-  const n = items.length, sig = readingSignature(items);
+  const n = items.length, sig = readingSignature(items, lanes);
   const keptNote = `<p class="body-s ro-note">Nothing is kept on this computer yet. ${canKeep ? 'Kept stories, sections and search appear here after a refresh of a source that allows keeping.' : 'Your current sources allow reading, not keeping. Kept stories, sections and search will appear when a source allows keeping.'}</p>`;
   if (variant === 'lead') {
     if (!n) return { html: `<section class="ro ro-lead ro-empty" aria-labelledby="ro-h">${nothingYet({ now, next, heading: '<h1 id="ro-h" class="ro-title">Nothing to read yet</h1>' })}${keptNote}</section>`, count: 0, sig };
@@ -63,8 +78,9 @@ export function renderReadingNow({ variant, items, now, canKeep = false, next = 
     return { html: `<section class="ro ro-band" aria-labelledby="ro-h"><div class="hr2"></div><div class="sec-head ro-bhead"><div><h2 id="ro-h" class="sech">Read now</h2><span class="sub">${LABEL_SHORT}</span></div><a href="/live/"><span class="hl">${n > shown.length ? `See all ${n}` : 'Open Reading now'}</span></a></div>${list(shown, { now, grid: true })}</section>`, count: n, sig };
   }
   // page: every story, the label once, above the list (on the page itself)
-  if (!n) return { html: `<div class="ro-none">${nothingYet({ now, next, heading: '<h2 class="ro-title ro-title-s">Nothing to read yet</h2>' })}</div>`, count: 0, sig };
-  return { html: list(items, { now }), count: n, sig };
+  const lane = lanesHtml(lanes);
+  if (!n) return { html: lane || `<div class="ro-none">${nothingYet({ now, next, heading: '<h2 class="ro-title ro-title-s">Nothing to read yet</h2>' })}</div>`, count: 0, sig };
+  return { html: list(items, { now }) + lane, count: n, sig };
 }
 
 // A slot as served: the content, its signature, and a polite live region the script uses to announce an in-place update.

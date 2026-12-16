@@ -106,6 +106,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     const approvalOk = new Map(), standingOk = x => { if (!x.approval) return session.mode !== 'standing'; if (!approvalOk.has(x.approval)) approvalOk.set(x.approval, standingContentAuthorised(ctx, x.source, x.approval, t).ok); return approvalOk.get(x.approval); };
     session.transient = session.transient.flatMap(x => {
       const s = S[x.source]; if (!s || user.subscriptions[x.source] !== true || held[x.source] || !standingOk(x)) return [];
+      if ((x.lane === 'pass-through') !== (s.lane === 'pass-through')) return [];   // a lane story exists only while its source is a pass-through lane
       const v = viewItem({ id: x.id, title: x.title, summary: x.excerpt || '', url: x.url, publishedAt: x.publishedAt }, s, O);
       if (!v.headline || !v.url || v.retainable || !hostOk(s, v.url)) return [];
       const d = decideTransient({ ...x, title: v.headline, excerpt: v.excerpt, url: v.url }, s, derivedSource(s, O), policy, t);
@@ -500,13 +501,19 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     const saved = new Set(); try { for (const b of loadStore(ctx).bookmarks) if (b.itemId) saved.add(b.itemId); } catch { /* shown as not saved */ }
     // The label beside a story is the source's reviewed section (P6), never anything worked out from the story's wording.
     const catOf = labels(st);
-    return session.transient.filter(x => st.S[x.source]).map(x => ({ id: x.id, title: x.title, url: x.url, excerpt: x.excerpt || '', sourceName: st.S[x.source].name, sectionHtml: kickerHtml(catOf(x.source, x.id)),
+    return session.transient.filter(x => st.S[x.source] && !x.lane).map(x => ({ id: x.id, title: x.title, url: x.url, excerpt: x.excerpt || '', sourceName: st.S[x.source].name, sectionHtml: kickerHtml(catOf(x.source, x.id)),
       attribution: attributionOf(st.S[x.source]), publishedAt: Number.isFinite(Date.parse(x.publishedAt)) ? Date.parse(x.publishedAt) : null, saved: saved.has(x.id) }));
   }
   // Whether any subscribed source may keep stories: the note under Read now never says that none can when one can.
   const canKeep = st => st.cfg.sources.some(s => st.user.subscriptions[s.id] === true && capabilities(s, st.O)['local-retention'].available);
   const nextEligible = () => { const r = readinessNow(now()); return r && Number.isFinite(r.next) ? r.next : null; };
-  const readingNow = (variant, st) => renderReadingNow({ variant, items: readingItems(st), now: now(), canKeep: canKeep(st), next: nextEligible() });
+  // The pass-through lanes (BBC News): each source's stories in its feed's order, as supplied, with its credit. Shown only on Reading now.
+  function readingLanes(st) {
+    const by = new Map();
+    for (const x of session.transient) if (x.lane === 'pass-through' && st.S[x.source]) { if (!by.has(x.source)) by.set(x.source, []); by.get(x.source).push(x); }
+    return [...by].map(([id, xs]) => ({ id, name: st.S[id].name, credit: attributionOf(st.S[id]), homepage: st.S[id].homepage || null, items: xs.slice().sort((a, b) => a.position - b.position).map(x => ({ id: x.id, title: x.title, description: x.description || '', url: x.url })) }));
+  }
+  const readingNow = (variant, st) => renderReadingNow({ variant, items: readingItems(st), lanes: readingLanes(st), now: now(), canKeep: canKeep(st), next: nextEligible() });
   // The home page's markers (one per home page, placed by patches.mjs): Read now leads when nothing is kept, and sits above Top stories otherwise.
   const fillReading = (html, st) => html.replace(SLOT_RE, (m, kept) => { const v = kept === 'yes' ? 'band' : 'lead'; return slotHtml(v, readingNow(v, st)); });
 
@@ -651,7 +658,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
   function itemFor(id, st) {
     const rec = loadStore(ctx).items.find(i => i.id === id);
     if (rec) return { id: rec.id, title: rec.headline, url: rec.url, source: rec.source, ...(rec.org !== undefined ? { org: rec.org, orgFrom: rec.orgFrom } : {}) };   // provenance only for a source that needs it: a bookmark of its story carries the same minimum
-    const t = session.transient.find(x => x.id === id); if (t) return { id: t.id, title: null, url: t.url, source: t.source };
+    const t = session.transient.find(x => x.id === id && !x.lane); if (t) return { id: t.id, title: null, url: t.url, source: t.source };
     const b = loadStore(ctx).bookmarks.find(x => x.itemId === id || x.groupId === id); if (b) return { id: b.itemId || id, title: null, url: b.url, source: b.source };
     return null;
   }
@@ -662,7 +669,7 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
   async function api(req, res, path, body, st) {
     const { cfg, user, O, S } = st;
     switch (path) {
-      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx), ro = readingItems(st); return json(res, 200, { instance, frame: frameNow(), readingSig: readingSignature(ro), readingKeys: ro.map(itemKey), readingCount: ro.length, kept: keptSig(), today: todayLong(now()), mode: session.mode, progress: session.progress, adopted: session.adopted, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale || (!!st.presentationStale && session.building), lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
+      case '/api/state': { const h = loadHealth(ctx), g = currentGeneration(ctx), ro = readingItems(st); return json(res, 200, { instance, frame: frameNow(), readingSig: readingSignature(ro, readingLanes(st)), readingKeys: ro.map(itemKey), readingCount: ro.length, kept: keptSig(), today: todayLong(now()), mode: session.mode, progress: session.progress, adopted: session.adopted, refreshing: session.refreshing, building: session.building, pending: !st.generation || !!st.prefsStale || (!!st.presentationStale && session.building), lastSuccessfulRefresh: h.lastSuccessfulRefresh, lastAttempt: session.lastAttempt || null, generation: (g && g.id) || null, error: session.lastError, status: statusLine(h), sources: Object.fromEntries(cfg.sources.map(s => [s.id, { ...(h.sources[s.id] || {}), refresh: session.refreshInfo[s.id] || null }])) }); }
       case '/api/bookmarks': return json(res, 200, { saved: savedMeta(st) });
       case '/api/refresh': { const r = await doRefresh(); return json(res, 200, { ok: ['ok', 'already-refreshing', 'superseded'].includes(r.status), ...r }); }
       case '/api/preferences': return withLock(ctx, 'state', async () => {   // P4: a topic level, or a reset; nothing else is accepted
