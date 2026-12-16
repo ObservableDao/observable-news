@@ -1,5 +1,19 @@
 {
   "_comment": "Approval for the EASA structure-only inspection (docs/sources/PERSONAL-EASA-STRUCTURE-INSPECTION-PLAN.md). Null: nothing is approved. An approval is recorded only by a separately reviewed change naming the id, the window (at most 3 days), the tool, the plan hash and the three addresses. A used approval is moved to `retired` and can never be used again.",
-  "approval": null,
+  "approval": {
+    "id": "easa-structure-2026-12-17",
+    "by": "Dream",
+    "tool": "inspect-feed-structure-personal/1",
+    "at": "2026-12-16",
+    "validFrom": "2026-12-17",
+    "validUntil": "2026-12-19",
+    "planHash": "e23713ebe25de57b0daa2c6d6ea478d23c023a6175baa768a7a4fefab171a91c",
+    "urls": [
+      "https://www.easa.europa.eu/robots.txt",
+      "https://www.easa.europa.eu/newsroom-and-events/news/feed.xml",
+      "https://www.easa.europa.eu/newsroom-and-events/press-releases/feed.xml"
+    ],
+    "homeId": "d8cb356402295e3ae6ec8c48"
+  },
   "retired": []
 }
