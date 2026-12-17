@@ -185,7 +185,7 @@ The four records stay separate, as in `P5-READINESS-PLAN.md`: **(A/B)** what the
 
 ## 8. Operator identification and the fetcher information page
 
-None of the nine documents asks for a postal address or a named person. ONS asks for an identifying user-agent with a contact. RUSI keeps a right to ask for immediate cessation. The preferred route (Dream's decision) is the project's existing public GitHub Issues page. Three things are still for Dream to confirm and are **not** assumed: that the page exists and accepts reports from the people who need to use it; that someone monitors it and will act promptly; and that this satisfies each publisher's archived condition. The identifier stays inactive, and no contact details are invented. The project information page now has a section for reporting a problem (`docs/project/OBSERVABLE-PERSONAL-FETCHER.md`) and stays marked as a draft.
+None of the nine documents asks for a postal address or a named person. ONS asks for an identifying user-agent with a contact. RUSI keeps a right to ask for immediate cessation. The preferred route (Dream's decision) is the project's existing public GitHub Issues page. Three things are still for Dream to confirm and are **not** assumed: that the page exists and accepts reports from the people who need to use it; that someone monitors it and will act promptly; and that this satisfies each publisher's archived condition. The identifier stays inactive, and no contact details are invented. The project information page now has a section for reporting a problem (`FETCHER.md`) and stays marked as a draft.
 
 ## 9. What these nine documents settle, and what they do not
 

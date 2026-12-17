@@ -13,7 +13,7 @@ ObservablePersonal/<version> (+<project-contact-URL>)
 ```
 
 - **Product token:** the literal `ObservablePersonal`, then `/`, then the application version in the form `1.0.0` (digits and dots only, taken from the package version at run time, never typed by hand).
-- **Contact token:** `+` followed by the HTTPS address of the project information page. The page states who runs the project (the project name, not a person), what the fetcher is for, how it behaves and how to report a problem. A draft of that page is in `docs/project/OBSERVABLE-PERSONAL-FETCHER.md`; it is marked as a draft and not in effect.
+- **Contact token:** `+` followed by the HTTPS address of the project information page. The page states who runs the project (the project name, not a person), what the fetcher is for, how it behaves and how to report a problem. A draft of that page is in `FETCHER.md`; it is marked as a draft and not in effect.
 - The role-mailbox form that earlier drafts offered is dropped. No mailbox is created or invented.
 - The project contact URL is **not decided here**. It is whatever the project information page ends up at once the page is published and its contact route is confirmed. No address in these documents is a real, activated contact.
 
