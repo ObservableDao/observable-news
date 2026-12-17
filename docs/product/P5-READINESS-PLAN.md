@@ -18,7 +18,7 @@ P5 is defined in `docs/proposals/DUAL-PRODUCT-PROPOSAL.md` (section 7): the firs
 | Personal runtime data | fictional only; outbound collection is disabled; the fetcher is an injected transport that serves fixtures |
 | Real Personal home | not initialised |
 | Source evidence | desk research only (layer A) in PR #47 (draft, unmerged, at `eb99d4f`); nothing archived; no Personal configuration; every purpose absent and every feature unavailable for every source at runtime |
-| Operator identifier | format accepted in principle, **inactive** (`P5-OPERATOR-IDENTIFIER.md`; draft information page in `docs/project/OBSERVABLE-PERSONAL-FETCHER.md`) |
+| Operator identifier | format accepted in principle, **inactive** (`P5-OPERATOR-IDENTIFIER.md`; draft information page in `FETCHER.md`) |
 | Laptop timing of the 60-second refresh-to-readable figure | not measured; the 5.2 to 8.7 s figures are CI-runner measurements on fictional data |
 
 ## 2. Four things that stay separate
