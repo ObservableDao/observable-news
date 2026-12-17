@@ -3,6 +3,7 @@
 // Permissions are re-checked whenever the state is recomputed (every request whose inputs changed, compared by content for the small control files): when they changed since the live generation was made (or the configuration is unusable) the
 // generation and every content-bearing workspace path are removed at once, retained material is swept, and content routes answer "updating"
 // until a generation made under the decisions now in force replaces it.
+import { laneBrandingState } from './lane.mjs';
 import http from 'node:http';
 import { readFileSync, existsSync, lstatSync, statSync } from 'node:fs';
 import { join, sep, extname } from 'node:path';
@@ -34,6 +35,10 @@ import { ELIGIBILITY_FILE } from './trial-eligibility.mjs';
 import { performance } from 'node:perf_hooks';
 
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+// Reading now, when a configured pass-through lane has a reviewed channel image: the same policy with exactly those files added to img-src, so the
+// image shows whenever the lane does (also after an in-place update). The page only ever names it when the feed names that exact address.
+const laneImageCsp = cfg => { const urls = [...new Set(((cfg && cfg.sources) || []).filter(s => s.lane === 'pass-through' && s.scope && s.scope.laneBranding && s.scope.laneBranding.channelImage).map(s => s.scope.laneBranding.channelImage.url))];
+  return urls.length ? CSP.replace("img-src 'self';", `img-src 'self' ${urls.join(' ')};`) : null; };
 const SECURITY = {
   'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Robots-Tag': 'noindex, nofollow',
@@ -513,7 +518,9 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
   function readingLanes(st) {
     const by = new Map();
     for (const x of session.transient) if (x.lane === 'pass-through' && st.S[x.source]) { if (!by.has(x.source)) by.set(x.source, []); by.get(x.source).push(x); }
-    return [...by].map(([id, xs]) => ({ id, name: st.S[id].name, credit: attributionOf(st.S[id]), homepage: st.S[id].homepage || null, items: xs.slice().sort((a, b) => a.position - b.position).map(x => ({ id: x.id, title: x.title, description: x.description || '', url: x.url || null, partial: !!x.partial })) }));
+    // Branding (lane.mjs laneBrandingState): the feed's channel image is shown only from the one reviewed address; any other withholds the stories.
+    return [...by].map(([id, xs]) => ({ id, name: st.S[id].name, credit: attributionOf(st.S[id]), homepage: st.S[id].homepage || null,
+      branding: laneBrandingState(xs[0].channelImage || null, st.S[id].scope && st.S[id].scope.laneBranding), items: xs.slice().sort((a, b) => a.position - b.position).map(x => ({ id: x.id, title: x.title, description: x.description || '', url: x.url || null, partial: !!x.partial })) })).map(l => (l.branding.state === 'withheld' ? { ...l, items: [] } : l));   // a withheld lane shows, lists and keys no story
   }
   // Every story key the page may show: the reading-only stories' and the lanes' (the page removes any it shows that is not listed).
   function readingKeysOf(st, ro = readingItems(st)) {
@@ -800,7 +807,9 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
         res.writeHead(302, { ...SECURITY, Location: target }); return res.end();
       }
       const dyn = ['/live/', '/saved/', '/history/', '/subscriptions/', '/sources/', '/preferences/'].includes(path) ? dynamicPage(path, st) : null;
-      if (dyn) return send(res, 200, dyn);
+      // Reading now may load exactly the reviewed channel images of the lanes it shows, nothing else from outside (a CSP path source is one exact file).
+      const laneCsp = dyn && path === '/live/' ? laneImageCsp(st.cfg) : null;
+      if (dyn) return send(res, 200, dyn, undefined, laneCsp ? { 'Content-Security-Policy': laneCsp } : {});
       const isAsset = /\.(?!html?$)[a-z0-9]{2,5}$/i.test(path);
       const sendFile = (file, headOnly) => { const type = TYPES[extname(file).toLowerCase()] || 'application/octet-stream', b = readFileSync(file); res.writeHead(200, { ...SECURITY, 'Content-Type': type, 'Content-Length': b.length }); res.end(headOnly ? undefined : b); };
       const sendShellAsset = (a, name, headOnly) => { const type = TYPES[extname(name).toLowerCase()] || 'application/octet-stream'; res.writeHead(200, { ...SECURITY, 'Content-Type': type, 'Content-Length': a.body.length }); res.end(headOnly ? undefined : a.body); };

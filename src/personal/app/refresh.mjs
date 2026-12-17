@@ -223,7 +223,7 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
         if (ok && ls && ls.lane === 'pass-through' && laneBodies.has(id) && featureStatus(ls, 'read-headlines', O).available) {
           let lr = null; try { lr = readLane(laneBodies.get(id), ls); } catch { lr = null; }
           if (lr) {
-            lr.items.forEach((x, i) => result.transient.push({ id: `${id}:${i + 1}:${createHash('sha256').update(`${x.url || ''}\0${x.title}`).digest('hex').slice(0, 16)}`, source: id, lane: 'pass-through', position: i + 1, title: x.title, description: x.description, url: x.url, partial: x.partial }));
+            lr.items.forEach((x, i) => result.transient.push({ id: `${id}:${i + 1}:${createHash('sha256').update(`${x.url || ''}\0${x.title}`).digest('hex').slice(0, 16)}`, source: id, lane: 'pass-through', position: i + 1, title: x.title, description: x.description, url: x.url, partial: x.partial, channelImage: lr.channelImage }));
             result.sources[id] = { ...result.sources[id], transient: lr.items.length, lane: lr.facts };
           }
         }

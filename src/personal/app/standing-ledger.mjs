@@ -265,7 +265,7 @@ export function prepareGrant(ctx, sourceId, { now = Date.now(), mode = 'grant' }
   let elig; try { elig = verifyEligibility(ctx, sourceId, feed); } catch (e) { if (e instanceof EligibilityRefused) no('no-verified-trial', e.message); throw e; }
   // A pass-through lane (BBC News) gets no standing approval while its trial shows what the lane cannot show as supplied (embedded branding, item
   // images, descriptions text cannot carry), or recorded no structure at all: those wait for Dream's decision.
-  if (s.lane === 'pass-through') { const why = laneUnresolved(trialLaneFacts(ctx, elig, sourceId)); if (why.length) no('lane-structure-unresolved', `${why.join('; ')}. A standing approval waits for Dream's decision.`); }
+  if (s.lane === 'pass-through') { const why = laneUnresolved(trialLaneFacts(ctx, elig, sourceId), s.scope && s.scope.laneBranding); if (why.length) no('lane-structure-unresolved', `${why.join('; ')}. A standing approval waits for Dream's decision.`); }
   const prev = currentRecord(ledger, sourceId), prevStatus = approvalStatus(prev, scope, today);
   if (mode === 'grant' && prevStatus.usable) no('already-active', 'this source already has an active standing approval; use renew to re-confirm it');
   if (mode === 'renew' && (!prev || prev.state === 'withdrawn')) no('nothing-to-renew', 'there is no standing approval to renew; use grant');

@@ -9,7 +9,7 @@ import { startCli, req } from './refresh-on-open-support.mjs';
 import { validatePersonalConfig, LANE_EXCLUDED } from '../src/personal/config.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
 import { urlHash } from '../src/ingest/normalise.mjs';
-import { readLane } from '../src/personal/app/lane.mjs';
+import { readLane, laneUnresolved, laneBrandingState } from '../src/personal/app/lane.mjs';
 import { withdrawStanding, prepareGrant } from '../src/personal/app/standing-ledger.mjs';
 import { updateFetchState } from '../src/personal/app/fetch-state.mjs';
 import { atomicWrite, readJson, rel } from '../src/personal/app/home.mjs';
@@ -57,7 +57,7 @@ test('BL-2 the lane on Reading now: its own credited block, every item in the fe
     const live = (await req(st.s, '/live/', { headers: NAV })).text;
     const m = /<section class="ro-lane"[^>]*data-ro-lane="lanefic">([\s\S]*?)<\/section>/.exec(live); assert.ok(m, 'one lane block on Reading now');
     const lane = m[1];
-    assert.match(lane, new RegExp(`<h2 id="ro-lane-0" class="ro-lane-h"><a class="hl" href="https://${LINKS}/news" rel="noreferrer">Lane Fictional News</a>, from its feed</h2><p class="meta-s ro-lane-n">In the feed's order, shown as text: formatting is not shown and images are not loaded.</p>`), 'credited with a link; no claim that it is shown exactly as supplied');
+    assert.match(lane, new RegExp(`<h2 id="ro-lane-0" class="ro-lane-h"><a class="hl" href="https://${LINKS}/news" rel="noreferrer">Lane Fictional News</a>, from its feed</h2><p class="meta-s ro-lane-n">In the feed's order, shown as text: formatting is not shown and article images are not loaded.</p>`), 'credited with a link; no claim that it is shown exactly as supplied');
     const pos = ['Lane first in the feed', 'Lane second in the feed', 'Lane third in the feed'].map(t => lane.indexOf(t));
     assert.ok(pos.every(p => p > 0) && pos[0] < pos[1] && pos[1] < pos[2], `the feed's own order, not date order (${pos})`);
     assert.match(lane, /<p class="ro-lane-d">Plain words &amp; a figure of 12%\.<\/p>/, 'the description\'s words');
@@ -135,4 +135,65 @@ test('BL-4 the lane reads every item in order with links unchanged and words int
   assert.ok(!JSON.stringify(rec).includes('logo.png') && !JSON.stringify(rec).includes('Picture only'), 'and nothing of the feed\'s content');
   assert.throws(() => prepareGrant(h.ctx, 'lanefic'), e => e.code === 'lane-structure-unresolved' && /channel image/.test(e.message) && /1 item\(s\) carry images/.test(e.message) && /1 description/.test(e.message));
   // A plain feed (BL-2's) leaves nothing unresolved: its grant was recorded by laneHome.
+});
+
+// The BBC branding decision of 17 December 2026 (PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md section 6): the feed's own channel image shown from ONE reviewed
+// address, never a host or domain; item images not loaded; anything else in the feed's branding withholds the lane's stories.
+const LOGO = `https://img.${LINKS}/branding/lane_logo_120x60.gif`;
+const DECIDED = { channelImage: { url: LOGO, basis: 'Fictional: the feed embeds this channel image; shown as supplied so no embedded branding is removed.', reviewedAt: '2026-12-17' }, itemImages: { mode: 'not-loaded', basis: 'Fictional: article images are not branding; not loaded, each story links to the publisher.', reviewedAt: '2026-12-17' } };
+const branded = s => { s.scope.laneBranding = JSON.parse(JSON.stringify(DECIDED)); return s; };
+const imageRss = logo => LANE_RSS.replace('<channel>', `<channel><image><url>${logo}</url><title>Lane Fictional News</title><link>https://${LINKS}/news</link></image>`).replace('</item>', `<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://img.${LINKS}/t/1.jpg"/></item>`);
+
+test('BL-5 the branding decision: one exact reviewed image address, refused for any other shape; the guard accepts it only for what it decides', () => {
+  validatePersonalConfig(configOf([branded(laneSource())]), { today: '2026-12-17' });
+  const refusals = {
+    'not a lane': s => { delete s.lane; },
+    'plain http': s => { s.scope.laneBranding.channelImage.url = LOGO.replace('https:', 'http:'); },
+    'a whole host': s => { s.scope.laneBranding.channelImage.url = `https://img.${LINKS}/`; },
+    'a query': s => { s.scope.laneBranding.channelImage.url = `${LOGO}?size=2`; },
+    'a fragment': s => { s.scope.laneBranding.channelImage.url = `${LOGO}#x`; },
+    'a wildcard host': s => { s.scope.laneBranding.channelImage.url = `https://*.${LINKS}/x.gif`; },
+    'a port': s => { s.scope.laneBranding.channelImage.url = `https://img.${LINKS}:8443/x.gif`; },
+    'item images loaded': s => { s.scope.laneBranding.itemImages.mode = 'loaded'; },
+    'no basis': s => { s.scope.laneBranding.channelImage.basis = ''; },
+    'a future review': s => { s.scope.laneBranding.channelImage.reviewedAt = '2027-01-01'; },
+    'an unknown key': s => { s.scope.laneBranding.hosts = ['x']; },
+  };
+  for (const [why, f] of Object.entries(refusals)) { const s = branded(laneSource()); f(s); assert.throws(() => validatePersonalConfig(configOf([s]), { today: '2026-12-17' }), e => ['bad-lane-branding', 'unexpected-field'].includes(e.code), why); }
+  const facts = { items: 38, shown: 38, unlinked: 0, markupTitles: 0, markupDescriptions: 0, partialDescriptions: 0, channelImage: true, itemImages: 38 };
+  assert.equal(laneUnresolved(facts).length, 2, 'undecided: both refused');
+  assert.deepEqual(laneUnresolved(facts, DECIDED), [], 'decided: the channel image and the item images are resolved');
+  assert.equal(laneUnresolved({ ...facts, partialDescriptions: 1 }, DECIDED).length, 1, 'but not descriptions text cannot show');
+  assert.equal(laneUnresolved(facts, { itemImages: DECIDED.itemImages }).length, 1, 'item images alone do not settle the channel image');
+  // The reader takes the address, in memory; the state compares it exactly.
+  assert.deepEqual(readLane(imageRss(LOGO), laneSource()).channelImage, { url: LOGO });
+  assert.equal(laneBrandingState({ url: LOGO }, DECIDED).state, 'shown');
+  assert.equal(laneBrandingState({ url: `${LOGO}?v=2` }, DECIDED).state, 'withheld', 'another address');
+  assert.equal(laneBrandingState({ url: null }, DECIDED).state, 'withheld', 'branding that cannot be read');
+  assert.equal(laneBrandingState({ url: LOGO }, null).state, 'withheld', 'no decision');
+  assert.equal(laneBrandingState(null, DECIDED).state, 'none', 'no channel image: nothing to show or remove');
+});
+
+test('BL-6 Reading now: the reviewed channel image shown as supplied, exactly that file allowed, article images never; a changed image withholds the stories', async () => {
+  for (const [name, logo] of [['reviewed', LOGO], ['changed', `https://img.${LINKS}/branding/other.gif`]]) {
+    const r = route(imageRss(logo)), h = await standingHome([source('alpha', { host: 'one.example' }), branded(laneSource())], { routes: r });
+    const st = await startCli(h, fictionalNetwork(r), ['--no-refresh']);
+    try {
+      await req(st.s, '/api/refresh', { method: 'POST', body: {} }); await st.s.idle();
+      const page = await req(st.s, '/live/', { headers: NAV }), csp = page.headers['content-security-policy'], live = page.text, s1 = JSON.parse((await req(st.s, '/api/state')).text);
+      assert.match(csp, new RegExp(`img-src 'self' ${LOGO.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')};`), `${name}: the policy allows exactly the reviewed file`);
+      assert.doesNotMatch(live, /\/t\/1\.jpg/, `${name}: an article image is never named`);
+      if (name === 'reviewed') {
+        assert.ok(live.includes(`<p class="ro-lane-b"><img src="${LOGO}" alt="Lane Fictional News, the feed's own image" referrerpolicy="no-referrer"`), 'the image as supplied, no referrer');
+        assert.ok(live.includes("The image above is the feed's own Lane Fictional News branding, loaded from Lane Fictional News; article images are not loaded."));
+        assert.equal(s1.readingKeys.length, 4);
+      } else {
+        assert.doesNotMatch(live, /<img|Lane first in the feed/, 'withheld: no image, no story');
+        assert.ok(live.includes("stories are not shown: the branding in its feed is not the reviewed branding"));
+        assert.equal(s1.readingKeys.length, 1, 'no lane story key is listed');
+      }
+      const home = await req(st.s, '/', { headers: NAV });
+      assert.doesNotMatch(home.headers['content-security-policy'], /lane_logo/, 'only Reading now carries the exception');
+    } finally { await st.down(); }
+  }
 });

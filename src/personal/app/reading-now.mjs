@@ -25,7 +25,7 @@ export const itemKey = x => `k${createHash('sha256').update(JSON.stringify([x.id
 export function readingSignature(items, lanes = []) {
   const h = createHash('sha256');
   for (const x of items) h.update(itemKey(x)).update('\0');
-  for (const l of lanes) for (const x of l.items) h.update(laneKey(l, x)).update('\0');
+  for (const l of lanes) { h.update(`${l.id}\0${(l.branding && l.branding.state) || 'none'}\0${(l.branding && l.branding.url) || ''}\0`); for (const x of l.items) h.update(laneKey(l, x)).update('\0'); }
   return `r${items.length}-${h.digest('hex').slice(0, 16)}`;
 }
 
@@ -41,10 +41,14 @@ function laneBlock(l, i) {
   const item = x => `<li class="ro-lane-item" data-ro-item="${laneKey(l, x)}"><h3 class="ro-lane-t">${x.url ? `<a class="hl" href="${esc(x.url)}" rel="noreferrer">${esc(x.title)}</a>` : esc(x.title)}</h3>`
     + (x.description ? `<p class="ro-lane-d">${esc(x.description)}</p>` : '')
     + (x.partial ? `<p class="meta-s ro-lane-p">Part of this description cannot be shown here${x.url ? `; <a class="hl" href="${esc(x.url)}" rel="noreferrer">read it at ${esc(name)}</a>` : ''}.</p>` : '') + '</li>';
-  return `<section class="ro-lane" aria-labelledby="ro-lane-${i}" data-ro-lane="${esc(l.id)}"><h2 id="ro-lane-${i}" class="ro-lane-h">${credit}, from its feed</h2>`
-    + `<p class="meta-s ro-lane-n">In the feed's order, shown as text: formatting is not shown and images are not loaded.</p><ol class="ro-lane-list">${l.items.map(item).join('')}</ol></section>`;
+  const b = l.branding || { state: 'none' }, head = `<section class="ro-lane" aria-labelledby="ro-lane-${i}" data-ro-lane="${esc(l.id)}"><h2 id="ro-lane-${i}" class="ro-lane-h">${credit}, from its feed</h2>`;
+  // The feed's own channel image, as supplied, loaded from the reviewed address with no referrer; never an article image.
+  const brand = b.state === 'shown' ? `<p class="ro-lane-b"><img src="${esc(b.url)}" alt="${esc(name)}, the feed's own image" referrerpolicy="no-referrer" loading="eager" decoding="async"></p>` : '';
+  if (b.state === 'withheld') return `${head}<p class="meta-s ro-lane-n">${esc(name)}'s stories are not shown: the branding in its feed is not the reviewed branding, and they are not shown without it.${href ? ` <a class="hl" href="${esc(href)}" rel="noreferrer">Read them at ${esc(name)}</a>.` : ''}</p></section>`;
+  const note = b.state === 'shown' ? `In the feed's order, shown as text. The image above is the feed's own ${esc(name)} branding, loaded from ${esc(name)}; article images are not loaded.` : `In the feed's order, shown as text: formatting is not shown and article images are not loaded.`;
+  return `${head}${brand}<p class="meta-s ro-lane-n">${note}</p><ol class="ro-lane-list">${l.items.map(item).join('')}</ol></section>`;
 }
-const lanesHtml = lanes => lanes.filter(l => l.items.length).map(laneBlock).join('');
+const lanesHtml = lanes => lanes.filter(l => l.items.length || (l.branding && l.branding.state === 'withheld')).map(laneBlock).join('');
 
 function card(x, { now, size }) {
   const time = Number.isFinite(x.publishedAt) ? `<time datetime="${esc(new Date(x.publishedAt).toISOString())}">${esc(shortWhen(x.publishedAt, now))}</time>` : '';
