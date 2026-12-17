@@ -87,12 +87,12 @@ export async function simulateStanding(ctx, net, { budget, onBatch, registerAbor
 // ---- a harness home with standing approvals ----
 // The trial evidence is made by the single-use trial's own logic (plan, approve, the run entry's offline seam) at `trialAt`, against the same
 // fictional network answering at once, on a clock that moves with the spacing waits. Then eligibility is recorded and each source granted.
-export async function standingHome(sources, { trialAt = Date.now() - 3 * 3600_000, grant = sources.map(s => s.id), identify = ['--contact-route-monitored', 'no', '--contact-url', 'https://project-info.example.org/about'] } = {}) {
+export async function standingHome(sources, { trialAt = Date.now() - 3 * 3600_000, grant = sources.map(s => s.id), identify = ['--contact-route-monitored', 'no', '--contact-url', 'https://project-info.example.org/about'], routes } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'obs-standing-refresh-')), home = join(dir, 'personal');
   await cli(['init', '--home', home], { now: trialAt });
   await cli(['configure', '--home', home, '--file', proposalFile(dir, sources)], { now: trialAt });
   await cli(['identify', '--home', home, ...identify], { now: trialAt });
-  const ctx = openHome(home), net = fictionalNetwork();
+  const ctx = openHome(home), net = fictionalNetwork(routes);
   // One trial per group of at most 20 sources sharing an identification requirement (a trial never mixes them).
   const groups = new Map(); for (const s of sources) { const k = s.scope.identification.requirement; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
   let t = trialAt;
