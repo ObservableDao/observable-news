@@ -70,7 +70,7 @@ export function validatePersonalConfig(cfg, { today = todayUtc() } = {}) {
       if (typeof a.scopeResolved !== 'boolean') throw new PermissionRefused('reuse-assessment-incomplete', `${s.id}.${a.purpose}.scopeResolved`);
       if (!(realDate(a.reviewedAt) && a.reviewedAt <= today)) throw new PermissionRefused('review-date-missing-malformed-or-in-the-future', `${s.id}.${a.purpose}`);
     }
-    if (s.scope !== undefined) validateScope(s);
+    if (s.scope !== undefined) validateScope(s, today);
     // Unknown item-level restrictions fail closed: a live source says, with a basis, whether its feed carries items the permission does not reach.
     if (cfg.fictional !== true && !(s.scope && s.scope.itemRestrictions)) throw new PermissionRefused('item-restrictions-undeclared', s.id);
     if (s.evidence !== undefined) validateEvidence(s, cfg, today);
@@ -88,10 +88,11 @@ export function validatePersonalConfig(cfg, { today = todayUtc() } = {}) {
 }
 
 
-function validateScope(s) {
+function validateScope(s, today) {
   const sc = s.scope;
   if (!isObj(sc)) throw new PermissionRefused('bad-scope', s.id);
-  only(sc, ['feedUrls', 'linkHosts', 'minRefreshMinutes', 'maxRetentionDays', 'defaultRetentionPermitted', 'analysisText', 'maxExcerptChars', 'attribution', 'conditions', 'itemRestrictions', 'identification'], `${s.id}.scope`);
+  only(sc, ['feedUrls', 'linkHosts', 'minRefreshMinutes', 'maxRetentionDays', 'defaultRetentionPermitted', 'analysisText', 'maxExcerptChars', 'attribution', 'conditions', 'itemRestrictions', 'identification', 'laneBranding'], `${s.id}.scope`);
+  if (sc.laneBranding !== undefined) checkLaneBranding(s, sc.laneBranding, today);
   // How requests for this source must identify the program, from the source's reviewed evidence (operator-id.mjs). Absent or `unresolved`: no real
   // request to it is made (the run refuses the source). Never taken from publisher content or set at run time.
   if (sc.identification !== undefined) {
@@ -164,4 +165,24 @@ export function loadStarterPack(path = STARTER_PACK_PATH, opts = {}) {
   const text = readFileSync(path, 'utf8');
   for (const m of text.match(/https?:\/\/[^\s"']+/g) || []) if (!/^https:\/\/[a-z0-9.-]*\.example(\/|$)|^https:\/\/example\.(invalid|test|com|org)(\/|$)/i.test(m) && !/\.invalid(\/|$)/.test(m)) throw new PermissionRefused('real-address-in-starter-pack', m);
   return cfg;
+}
+
+// A pass-through lane's branding decision (PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md section 6): the feed's own channel image shown from ONE exact,
+// reviewed https address (no host or domain is trusted, no query or fragment, nothing a Content-Security-Policy source could widen), and item
+// images not loaded. Each with its basis and review date. Only for a lane source.
+function checkLaneBranding(s, b, today) {
+  const bad = why => { throw new PermissionRefused('bad-lane-branding', `${s.id}: ${why}`); };
+  if (s.lane !== 'pass-through') bad('only a pass-through lane has a branding decision');
+  if (!isObj(b)) bad('not an object');
+  only(b, ['channelImage', 'itemImages'], `${s.id}.scope.laneBranding`);
+  const dated = (d, keys) => { if (!isObj(d)) bad('each decision is an object'); only(d, keys, `${s.id}.scope.laneBranding`);
+    if (typeof d.basis !== 'string' || d.basis.trim().length < 20 || d.basis.length > 600) bad('each decision needs a stated basis');
+    if (!(realDate(d.reviewedAt) && d.reviewedAt <= today)) bad('each decision needs a review date, not in the future'); };
+  if (b.channelImage !== undefined) {
+    dated(b.channelImage, ['url', 'basis', 'reviewedAt']);
+    let u; try { u = new URL(b.channelImage.url); } catch { bad('the channel image address is not a URL'); }
+    if (u.protocol !== 'https:' || u.username || u.password || u.port || u.search || u.hash || u.href !== b.channelImage.url || /[;,'*\s]/.test(b.channelImage.url) || !/^[a-z0-9.-]+$/.test(u.hostname) || u.pathname.endsWith('/'))
+      bad('the channel image address must be one exact https file address, with no query, fragment, port or credentials');
+  }
+  if (b.itemImages !== undefined) { dated(b.itemImages, ['mode', 'basis', 'reviewedAt']); if (b.itemImages.mode !== 'not-loaded') bad('item images can only be not loaded'); }
 }

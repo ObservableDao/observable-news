@@ -9,7 +9,9 @@
 //     one space, and the content of script and style elements (never visible text) is not shown. No word is reworded, trimmed or truncated. This is a transformation of how the text is displayed, so the
 //     lane does not claim to show the feed exactly; a description whose markup carried something text cannot show (an image, a link, media or a
 //     frame) is flagged so the page says that part cannot be shown here;
-//   - nothing else of an item is read (no date, category, identifier or image), and images are never loaded.
+//   - nothing else of an item is read (no date, category, identifier or image), and item images are never loaded;
+//   - the channel's own image (feed branding): only its address is read, in memory, so the page can show it as supplied when Dream has reviewed
+//     that exact address (scope.laneBranding; never a host or domain). Any other address, or one that cannot be read, withholds the lane's stories.
 // `facts` are structure counts and flags only, never a value: they let the single-use trial show, before any standing approval, whether the feed
 // embeds branding (a channel image) or item images, and how much was flagged. They go into the content-free run record.
 import { parseXml, local, child, childrenNamed, textOf } from '../../ingest/xml.mjs';
@@ -26,8 +28,12 @@ export function readLane(body, source) {
   const root = parseXml(typeof body === 'string' ? body : Buffer.from(body).toString('utf8'));
   const atom = local(root.name) === 'feed', channel = atom ? root : child(root, 'channel');
   const facts = { items: 0, shown: 0, unlinked: 0, markupTitles: 0, markupDescriptions: 0, partialDescriptions: 0, channelImage: false, itemImages: 0 };
-  if (!channel) return { items: [], facts };
-  facts.channelImage = channel.children.some(c => ['image', 'logo', 'icon', 'thumbnail'].includes(local(c.name)));
+  if (!channel) return { items: [], facts, channelImage: null };
+  const imgs = channel.children.filter(c => ['image', 'logo', 'icon', 'thumbnail'].includes(local(c.name)));
+  facts.channelImage = imgs.length > 0;
+  // One RSS <image><url> (or Atom <logo>) is an address that can be compared; anything else present is branding that cannot be matched.
+  const one = imgs.length === 1 ? imgs[0] : null, addr = one ? String(local(one.name) === 'image' ? textOf(child(one, 'url')) : textOf(one)).trim() : '';
+  const channelImage = facts.channelImage ? { url: addr || null } : null;
   const hosts = hostsOf(source), items = [];
   for (const n of childrenNamed(channel, atom ? 'entry' : 'item')) {
     facts.items++;
@@ -45,7 +51,7 @@ export function readLane(body, source) {
     items.push({ title, description, url, partial });
     facts.shown++;
   }
-  return { items, facts };
+  return { items, facts, channelImage };
 }
 
 // The structure facts as kept in a run record: exactly these keys, numbers and booleans only.
@@ -53,8 +59,17 @@ export const LANE_FACT_KEYS = ['items', 'shown', 'unlinked', 'markupTitles', 'ma
 export const laneFactsOk = f => !!f && typeof f === 'object' && Object.keys(f).sort().join() === [...LANE_FACT_KEYS].sort().join()
   && LANE_FACT_KEYS.every(k => (k === 'channelImage' ? typeof f[k] === 'boolean' : Number.isInteger(f[k]) && f[k] >= 0));
 // What still needs Dream's decision before a standing approval: embedded branding or item images (not shown), or descriptions that lose content.
-export const laneUnresolved = f => (!laneFactsOk(f) ? ['the trial recorded no structure for this lane'] : [
-  ...(f.channelImage ? ['the feed embeds a channel image (possible branding), which the lane does not show'] : []),
-  ...(f.itemImages ? [`${f.itemImages} item(s) carry images, which the lane does not load`] : []),
+// Dream's recorded decision (scope.laneBranding) resolves the channel image (shown from one reviewed address) and item images (not loaded).
+export const laneUnresolved = (f, branding = null) => (!laneFactsOk(f) ? ['the trial recorded no structure for this lane'] : [
+  ...(f.channelImage && !(branding && branding.channelImage) ? ['the feed embeds a channel image (possible branding), which the lane does not show'] : []),
+  ...(f.itemImages && !(branding && branding.itemImages) ? [`${f.itemImages} item(s) carry images, which the lane does not load`] : []),
   ...(f.partialDescriptions ? [`${f.partialDescriptions} description(s) carry content that text cannot show`] : []),
 ]);
+
+// Whether the lane may be shown, against Dream's reviewed branding: 'none' (the feed embeds no channel image), 'shown' (it names exactly the reviewed
+// address), or 'withheld' (it names another address, several images or none readable: showing the stories without it could remove branding).
+export function laneBrandingState(channelImage, branding) {
+  if (!channelImage) return { state: 'none' };
+  const pin = branding && branding.channelImage && branding.channelImage.url;
+  return pin && channelImage.url === pin ? { state: 'shown', url: pin } : { state: 'withheld' };
+}

@@ -94,6 +94,7 @@ html.obs-applying main{opacity:.6;transition:opacity .2s}
 .ro-lane-t{margin:0;font-size:1.05rem;line-height:1.35}
 .ro-lane-d{margin:6px 0 0;color:var(--ink2)}
 .ro-lane-n,.ro-lane-p{margin:4px 0 0}
+.ro-lane-b{margin:4px 0 0}.ro-lane-b img{display:block;max-height:60px;max-width:240px;height:auto}
 .ro-item{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;padding:16px 0;border-bottom:1px solid var(--rule)}
 .ro-item>*{grid-column:1;min-width:0}
 .ro-item>.ro-save{grid-column:2;grid-row:1 / span 4;align-self:start}

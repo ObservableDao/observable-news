@@ -30,7 +30,7 @@ export async function startCli(h, net, args = [], factoryOptions = {}) {
 
 export const req = (s, path, { method = 'GET', body, token = true, headers = {} } = {}) => new Promise((ok, bad) => {
   const data = body === undefined ? null : JSON.stringify(body);
-  const q = http.request({ host: '127.0.0.1', port: s.port, method, path, headers: { host: `127.0.0.1:${s.port}`, ...(method === 'POST' ? { origin: `http://127.0.0.1:${s.port}`, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...(token ? { 'x-obs-token': s.token } : {}) } : {}), ...headers } }, m => { let b = ''; m.on('data', d => b += d); m.on('end', () => ok({ status: m.statusCode, text: b })); });
+  const q = http.request({ host: '127.0.0.1', port: s.port, method, path, headers: { host: `127.0.0.1:${s.port}`, ...(method === 'POST' ? { origin: `http://127.0.0.1:${s.port}`, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', ...(token ? { 'x-obs-token': s.token } : {}) } : {}), ...headers } }, m => { let b = ''; m.on('data', d => b += d); m.on('end', () => ok({ status: m.statusCode, text: b, headers: m.headers })); });
   q.on('error', bad); if (data) q.write(data); q.end();
 });
 export const until = async (f, ms = 20_000) => { const t0 = Date.now(); while (!(await f())) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
