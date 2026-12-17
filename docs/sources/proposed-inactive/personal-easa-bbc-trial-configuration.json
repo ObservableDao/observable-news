@@ -2,7 +2,7 @@
   "product": "personal",
   "kind": "proposed-inactive-real-configuration",
   "version": 1,
-  "note": "Proposed, inactive (17 December 2026). The RUSI configuration unchanged (copied verbatim from personal-rusi-real-configuration.json; confirm it matches the home before configure --replace), plus EASA News, EASA Press releases (headline-and-link reading, nothing kept: the fallback Dream accepted on 16 December 2026) and BBC News UK (pass-through lane). The single-use trial plan covers only the three new sources: 3 feeds and 2 robots.txt, 5 requests. EASA's entries assume the structure inspection permits the feeds and finds nothing that changes this mode; it is revised first if not. Standing approval is not part of this file: BBC's is refused by the code while its trial shows embedded branding, item images or content the lane cannot show.",
+  "note": "Proposed, inactive (17 December 2026). The RUSI configuration unchanged (copied verbatim from personal-rusi-real-configuration.json; confirm it matches the home before configure --replace), plus EASA News, EASA Press releases (headline-and-link reading, nothing kept: the fallback Dream accepted on 16 December 2026) and BBC News UK (pass-through lane). The single-use trial plan covers only the three new sources: 3 feeds and 2 robots.txt, 5 requests. EASA's feed addresses are the current /en/ addresses Dream confirmed in a browser on 17 December 2026: the structure inspection that day found robots.txt allows the feeds but the archived addresses answer 301, and observed no item structure (not needed for headline-and-link reading). The trial checks the new addresses, and robots.txt, itself. Standing approval is not part of this file: BBC's is refused by the code while its trial shows embedded branding, item images or content the lane cannot show.",
   "configuration": {
     "kind": "personal-permissions",
     "version": 1,
@@ -220,7 +220,7 @@
           "fetch": {
             "status": "confirmed",
             "basis": "published-guidelines",
-            "clause": "EASA RSS page: feeds offered for reading in a news reader; interpretation accepted in principle on 9 December 2026, and headline-and-link reading accepted by Dream on 16 December 2026 as the EASA fallback. Subject to the structure inspection of 17-19 December 2026 finding robots.txt permits the feed.",
+            "clause": "EASA RSS page: feeds offered for reading in a news reader; interpretation accepted in principle on 9 December 2026, and headline-and-link reading accepted by Dream on 16 December 2026 as the EASA fallback. Structure inspection of 17 December 2026: robots.txt (200) allows the feeds; the archived address answered 301; current address confirmed by Dream in a browser on 17 December 2026 and checked again by the trial.",
             "reviewedAt": "2026-12-17"
           },
           "transient": {
@@ -261,7 +261,7 @@
         },
         "scope": {
           "feedUrls": [
-            "https://www.easa.europa.eu/newsroom-and-events/news/feed.xml"
+            "https://www.easa.europa.eu/en/newsroom-and-events/news/feed.xml"
           ],
           "linkHosts": [
             "www.easa.europa.eu"
@@ -316,7 +316,7 @@
           "fetch": {
             "status": "confirmed",
             "basis": "published-guidelines",
-            "clause": "EASA RSS page: feeds offered for reading in a news reader; interpretation accepted in principle on 9 December 2026, and headline-and-link reading accepted by Dream on 16 December 2026 as the EASA fallback. Subject to the structure inspection of 17-19 December 2026 finding robots.txt permits the feed.",
+            "clause": "EASA RSS page: feeds offered for reading in a news reader; interpretation accepted in principle on 9 December 2026, and headline-and-link reading accepted by Dream on 16 December 2026 as the EASA fallback. Structure inspection of 17 December 2026: robots.txt (200) allows the feeds; the archived address answered 301; current address confirmed by Dream in a browser on 17 December 2026 and checked again by the trial.",
             "reviewedAt": "2026-12-17"
           },
           "transient": {
@@ -357,7 +357,7 @@
         },
         "scope": {
           "feedUrls": [
-            "https://www.easa.europa.eu/newsroom-and-events/press-releases/feed.xml"
+            "https://www.easa.europa.eu/en/newsroom-and-events/press-releases/feed.xml"
           ],
           "linkHosts": [
             "www.easa.europa.eu"
@@ -501,12 +501,12 @@
     "sources": [
       {
         "sourceId": "easa-news",
-        "feedUrl": "https://www.easa.europa.eu/newsroom-and-events/news/feed.xml",
+        "feedUrl": "https://www.easa.europa.eu/en/newsroom-and-events/news/feed.xml",
         "minIntervalMinutes": 60
       },
       {
         "sourceId": "easa-press-releases",
-        "feedUrl": "https://www.easa.europa.eu/newsroom-and-events/press-releases/feed.xml",
+        "feedUrl": "https://www.easa.europa.eu/en/newsroom-and-events/press-releases/feed.xml",
         "minIntervalMinutes": 60
       },
       {
