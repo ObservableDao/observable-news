@@ -68,7 +68,12 @@ test('RN-U2-1 the shared renderer: lead shows up to 8 with the first larger, ban
   assert.equal(renderReadingNow({ variant: 'band', items: [], now: NOW }).html, '', 'beside kept stories an empty band is not shown');
   const page = renderReadingNow({ variant: 'page', items: ten, now: NOW });
   assert.equal((page.html.match(/data-ro-item/g) || []).length, 10); assert.ok(!page.html.includes('reading only'), 'no per-story reading-only mark (it is in the page label)');
-  for (const html of [lead.html, band.html, page.html]) {
+  // The home front page (approved 17 December 2026): the full reviewed attribution once per story, in its details line with the time; a bookmark
+  // icon whose label (Save link) is spoken, not shown.
+  assert.equal((lead.html.match(/<p class="rf-meta"><span data-attribution>Fictional attribution line<\/span> · <time datetime="2026-12-05T11:00:00\.000Z">11:00<\/time><\/p>/g) || []).length, 3, 'lead: attribution and time once per story (lead and grid)');
+  assert.equal((lead.html.match(/data-attribution/g) || []).length, LEAD_MAX, 'lead: once per story, never repeated');
+  assert.match(lead.html, /<button type="button" class="ro-save rf-save" data-save-link="s0" aria-pressed="false"><svg[^>]*>[\s\S]*?<\/svg><span class="sr"><span data-save-label>Save link<\/span>: Fictional headline s0<\/span><\/button>/);
+  for (const html of [band.html, page.html]) {
     assert.match(html, /<p class="credit ro-credit" data-attribution>Fictional attribution line<\/p>/, 'the reviewed attribution is a credit line');
     assert.match(html, /<p class="ro-meta">Sample Reading Only · <time datetime="2026-12-05T11:00:00\.000Z">11:00<\/time><\/p>/, 'source, then time, Europe/London');
     assert.match(html, /<button type="button" class="ro-save" data-save-link="s0" aria-pressed="false">/);

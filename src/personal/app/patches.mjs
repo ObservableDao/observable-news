@@ -49,7 +49,6 @@ export const PERSONAL_CSS = `.personal-page .saved-row{display:flex;flex-wrap:wr
 .pbar-note{margin:0;padding-bottom:8px;font-size:13px;color:var(--ink2)}
 .plabel{display:inline-block;font-family:'DM Sans Variable','DM Sans',system-ui,sans-serif;font-style:normal;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:1.2;color:var(--ink);border-top:2px solid var(--ver);padding-top:2px;vertical-align:baseline}
 .utility.no-phone{display:none !important}
-.secnone{flex:1 1 auto;min-width:0;padding:10px 0;font-size:14px;color:var(--ink3)}
 .msec.msec-none{display:none !important}
 .roundups-m,#roundups{display:none !important}
 .latest-ro{margin:0 0 8px}
@@ -95,6 +94,71 @@ html.obs-applying main{opacity:.6;transition:opacity .2s}
 .ro-lane-d{margin:6px 0 0;color:var(--ink2)}
 .ro-lane-n,.ro-lane-p{margin:4px 0 0}
 .ro-lane-b{margin:4px 0 0}.ro-lane-b img{display:block;max-height:60px;max-width:240px;height:auto}
+/* The home page with nothing kept: the approved front page ("refined A", 17 December 2026). Editorial lead and two columns of headlines beside
+   a pass-through lane's own column; technical wording in Details. Theme colours only (light and dark). */
+.home-cols.solo:has(.rf){max-width:none}
+.rf>.ro-title{margin:0 0 14px;font-family:'DM Sans Variable','DM Sans',system-ui,sans-serif;line-height:1.3;font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--vert)}
+.rf-cols{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:56px;align-items:start}
+.rf-no-lane .rf-cols,.rf-lane-only .rf-cols{grid-template-columns:minmax(0,1fr)}
+.rf-no-lane .rf-main{max-width:920px}
+.rf-main,.rf-side{min-width:0}
+.rf .ro-item{display:flex;align-items:flex-start;gap:8px;padding:0;border:0}
+.rf-body{flex:1 1 auto;min-width:0}
+.rf-lead{padding:22px 0 28px}
+.rf-kick{margin:0;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--vert)}
+.rf-kick a{color:inherit}
+.rf-h{margin:6px 0 0;font-family:'Crimson Text',Georgia,serif;font-size:25px;font-weight:600;line-height:1.12;color:var(--ink)}
+.rf-h-lead{margin-top:10px;font-size:56px;font-weight:700;line-height:1;letter-spacing:-.015em}
+.rf-h a,.rf-row-h,.rf-lane-t a{color:var(--ink);text-decoration:none}
+.rf-h a:hover,.rf-row-h:hover,.rf-lane-t a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.rf-h a:focus-visible,.rf-row-h:focus-visible,.rf-lane-t a:focus-visible,.rf-credit:focus-visible,.rf-about summary:focus-visible,.rf-jump a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.rf-meta{margin:8px 0 0;font-size:12.5px;line-height:1.45;color:var(--ink3)}
+.rf-lead .rf-meta{margin-top:14px;font-size:13.5px}
+.rf-credit{color:var(--ink2);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.rf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px}
+.rf-grid .rf-item{padding:18px 0 20px;border-top:1px solid var(--rule)}
+.rf-save{flex:none;width:44px;height:44px;min-width:44px;margin:-6px -10px 0 0;padding:0;justify-content:center}
+.rf-more{margin-top:28px;padding-top:12px;border-top:2px solid var(--ink)}
+.rf-more-h{margin:0 0 6px;font-family:'Crimson Text',Georgia,serif;font-size:24px;font-weight:700;line-height:1.15}
+.rf-more-list{list-style:none;margin:0;padding:0}
+.rf .rf-row{gap:14px;padding:10px 0;border-top:1px solid var(--rule)}
+.rf-row-t{flex:none;width:44px;padding-top:4px;font-size:12.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.rf-row-h{font-family:'Crimson Text',Georgia,serif;font-size:20px;font-weight:600;line-height:1.2}
+.rf-row .rf-meta{margin-top:3px}
+.rf-all{margin:10px 0 0}.rf-all .lnk{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.rf-about{margin-top:16px;border-top:1px solid var(--rule)}
+.rf-about summary{display:flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.rf-about summary::-webkit-details-marker{display:none}
+.rf-about summary span{text-decoration:underline;text-underline-offset:3px}
+.rf-about-in{padding:0 0 10px;font-size:13.5px;line-height:1.5;color:var(--ink2)}
+.rf-about-in p{margin:0 0 8px;max-width:68ch}
+.rf-side{border-top:2px solid var(--ink);padding-top:18px}
+.rf-lane-head{display:flex;align-items:center;gap:16px}
+.rf-lane-img{display:block;flex:none;max-height:60px;max-width:160px;height:auto;width:auto}
+.rf-lane-h{margin:0;font-family:'Crimson Text',Georgia,serif;font-size:34px;font-weight:700;line-height:1}
+.rf-lane-h a{color:var(--ink);text-decoration:none}
+.rf-lane-sub{margin:5px 0 0;font-size:12.5px;color:var(--ink3)}
+.rf-lane-list{list-style:none;margin:16px 0 0;padding:0}
+.rf-lane-item{padding:14px 0;border-top:1px solid var(--rule)}
+.rf-lane-t{margin:0;font-family:'Crimson Text',Georgia,serif;font-size:22px;font-weight:600;line-height:1.15}
+.rf-lane-d{margin:5px 0 0;font-size:14.5px;line-height:1.5;color:var(--ink2)}
+.rf-lane-only .rf-side{max-width:820px}
+.rf-jump{display:none}
+@media (max-width:899px){
+.rf-cols{grid-template-columns:minmax(0,1fr);gap:28px}
+.rf-jump{display:flex;margin:0 0 6px;border-bottom:1px solid var(--rule)}
+.rf-jump a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;font-size:14px;font-weight:600;color:var(--ink2);text-decoration:none}
+.rf-jump a:first-child{color:var(--ink);box-shadow:inset 0 -2px var(--ver)}
+.rf-h-lead{font-size:36px;line-height:1.03}
+.rf-grid{grid-template-columns:minmax(0,1fr)}
+.rf-h{font-size:22px}
+.rf-lane-h{font-size:28px}.rf-lane-t{font-size:20px}.rf-lane-img{max-height:48px}
+}
+.secnone{flex:1 1 auto;min-width:0;padding:0;font-size:14px;color:var(--ink3)}
+.secnone summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:600;color:var(--ink2)}
+.secnone summary::-webkit-details-marker{display:none}
+.secnone summary span{text-decoration:underline;text-underline-offset:3px}
+.secnone p{margin:0 0 8px}
 .ro-item{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;padding:16px 0;border-bottom:1px solid var(--rule)}
 .ro-item>*{grid-column:1;min-width:0}
 .ro-item>.ro-save{grid-column:2;grid-row:1 / span 4;align-self:start}
@@ -576,7 +640,7 @@ export const PATCHES = [
   ['src/layouts/Base.astro', '<span class="row mast-upd"><span class="dot dot8" aria-hidden="true"></span>Page updated <time datetime={updated}>{hm(updated)} {zone(updated)}</time></span>', "<span class=\"row mast-upd\">{keptItems.size ? <>Kept stories as of <time datetime={updated}>{dateShort(updated)}, {hm(updated)} {zone(updated)}</time></> : 'No stories kept on this computer yet'}</span>"],
   ['src/layouts/Base.astro', '<Wordmark /><span class="tagline">The world, in perspective.</span>', '<Wordmark /><span class="tagline"><span class="plabel">Personal</span> Your private news reader.</span>'],
   ['src/layouts/Base.astro', '<Wordmark class="wm-c" /><span class="tagline">The world, in perspective.</span>', '<Wordmark class="wm-c" /><span class="tagline"><span class="plabel">Personal</span> Your private news reader.</span>'],
-  ['src/layouts/Base.astro', '<ul class="secl">', "{bar.every(s => s.id === 'history-impact') && <span class=\"secnone\">No news section has kept stories yet. Every section is in the menu.</span>}<ul class=\"secl\">"],
+  ['src/layouts/Base.astro', '<ul class="secl">', "{bar.every(s => s.id === 'history-impact') && <details class=\"secnone\"><summary><span>About sections</span></summary><p>No news section has kept stories yet. Every section is in the menu.</p></details>}<ul class=\"secl\">"],
   ['src/layouts/Base.astro', "<a href={d.href} aria-current={dest === d.name ? 'page' : undefined}><Icon name={d.icon} size={22} />{d.name}</a>", "(d.name === 'Briefing' || d.name === 'Explore') ? null : <><a href={d.href} aria-current={dest === d.name ? 'page' : undefined}><Icon name={d.icon} size={22} />{d.name}</a>{d.name === 'Saved' && <><a href=\"/search/\" aria-current={Astro.url.pathname.startsWith('/search') ? 'page' : undefined}><Icon name=\"search\" size={22} />Search</a><a href=\"#menu\" role=\"button\" data-menu-open=\"panel\" aria-haspopup=\"dialog\" aria-expanded=\"false\" aria-controls=\"menu\"><Icon name=\"menu\" size={22} />Menu</a></>}</>"],
   // Wording that is untrue or irrelevant for Personal (decision D6): the Public tagline, planned roundups and "this morning".
   // U2 (finding 2): the Menu is for finding your way and managing the reader; Search has its own page and tab, so the Menu holds no search box.

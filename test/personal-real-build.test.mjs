@@ -120,6 +120,14 @@ test('RB-1 a temporary real-mode home with the ACTUAL build: empty store and lib
     assert.deepEqual(holding, [], 'no file holds reading-only wording');
     assert.ok(!logs.join('\n').includes(WORDS[0]), 'no log line does');
 
+    // 4a. The approved home front page ("refined A", 17 December 2026) in this actual build and a real browser, with screenshots: the full state
+    // (three fictional publishers and a fictional pass-through lane with its pinned channel image), light and dark, desktop and phone; stories only;
+    // lane only; nothing to read. Then a lane withdrawal while its Details is open on the home page. Fictional sources only; the configuration,
+    // subscriptions and the stories in memory are put back afterwards.
+    {
+      const { frontScenario } = await import('./home-front-browser-support.mjs');
+      await frontScenario({ browser, s, ctx, base: c, roId: RO_ID, log: l => console.log(l) });
+    }
     // 4b. U2 corrections (review of PR #68, findings A to C), in this real browser and actual build (reading-now-browser-support.mjs): a withdrawal,
     // a narrowing and a removal while Details is open or the keyboard is in the section; an older answer after a removal; Back after a withdrawal;
     // the panel facts after an in-place update; an unusable answer; a restart; and an answer that arrives after the program stopped.

@@ -148,7 +148,7 @@ export const U2_VIEWS = [[1280, 'light'], [1280, 'dark'], [900, 'light'], [390, 
 const U2_MEASURE = () => {
   const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none';
   const px = (e, p) => (e ? parseFloat(getComputedStyle(e)[p]) : null), box = e => e.getBoundingClientRect();
-  const heads = [...document.querySelectorAll('.ro-h')].filter(vis), metas = [...document.querySelectorAll('.ro-meta')].filter(vis);
+  const heads = [...document.querySelectorAll('.ro-h, .rf-h')].filter(vis), metas = [...document.querySelectorAll('.ro-meta, .rf-meta')].filter(vis);   // .rf-: the home front page (17 December 2026)
   const grid = document.querySelector('.grid.g-84'), feed = document.querySelector('.latest-main'), aside = grid ? grid.querySelector('aside') : null;
   const panel = document.querySelector('[data-ro-panel]'), side = document.querySelector('.ro-side'), col = document.querySelector('.ro-main'), slot = document.querySelector('[data-ro-slot]');
   const text = document.body.innerText, h1 = document.querySelector('main h1');
@@ -156,7 +156,8 @@ const U2_MEASURE = () => {
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, h1: h1 ? h1.textContent.trim() : null,
     slot: slot ? slot.getAttribute('data-ro-slot') : null, stories: [...document.querySelectorAll('[data-ro-item]')].filter(vis).length,
     headlinePx: heads.slice(0, 3).map(h => px(h, 'fontSize')), metaPx: metas.length ? px(metas[0], 'fontSize') : null,
-    readingOnlyStatements: (text.match(/Read, not kept: gone when Observable Personal closes|From your reading-only sources · not kept/g) || []).length,
+    // Counted in the page text, closed Details included: the home front page states it once, in its "About these headlines" Details.
+    readingOnlyStatements: (document.body.textContent.match(/Read, not kept: gone when Observable Personal closes|From your reading-only sources · not kept/g) || []).length,
     feedWidth: feed && vis(feed) ? Math.round(box(feed).width) : null, asideWidth: aside && vis(aside) ? Math.round(box(aside).width) : null,
     panelOpen: panel ? panel.open : null, panelBeside: side && col && vis(side) ? box(side).left >= box(col).right - 1 : null, panelAbove: side && col && vis(side) ? box(side).bottom <= box(col).top + 1 : null,
     readingWidth: col ? Math.round(box(col).width) : null, sideWidth: side && vis(side) ? Math.round(box(side).width) : null,
