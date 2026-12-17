@@ -825,8 +825,11 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
       if (!r.file) { const nf = safeFile(st.generation.id, '/404.html'); return send(res, 404, nf.file ? injectMeta(readFileSync(nf.file, 'utf8'), st) : '<!doctype html><title>Not found</title><p>Not found.</p>'); }
       const type = TYPES[extname(r.file).toLowerCase()] || 'application/octet-stream';
       let body = readFileSync(r.file);
-      if (type.startsWith('text/html')) body = Buffer.from(injectMeta(fillReading(body.toString('utf8'), st), st));
-      res.writeHead(200, { ...SECURITY, 'Content-Type': type, 'Content-Length': body.length }); res.end(req.method === 'HEAD' ? undefined : body);
+      // The home page holds the reading-only slot, which may show a pass-through lane (approved 17 December 2026): the same one-file image exception
+      // as Reading now, for exactly the reviewed channel images and nothing else.
+      let homeCsp = null;
+      if (type.startsWith('text/html')) { const html = body.toString('utf8'); SLOT_RE.lastIndex = 0; if (SLOT_RE.test(html)) homeCsp = laneImageCsp(st.cfg); SLOT_RE.lastIndex = 0; body = Buffer.from(injectMeta(fillReading(html, st), st)); }
+      res.writeHead(200, { ...SECURITY, ...(homeCsp ? { 'Content-Security-Policy': homeCsp } : {}), 'Content-Type': type, 'Content-Length': body.length }); res.end(req.method === 'HEAD' ? undefined : body);
     } catch (e) { logSafe(`request error: ${(e && e.code) || 'error'}`); if (!res.headersSent) deny(res, 500, 'internal'); else res.end(); }
   });
   await new Promise((ok, bad) => { server.once('error', bad); server.listen(port, '127.0.0.1', ok); });

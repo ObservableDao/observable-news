@@ -71,15 +71,76 @@ function nothingYet({ now, next, heading }) {
 // The body of one slot. `canKeep`: whether any subscribed source may keep stories (it decides the note under the lead, so it never claims that
 // none can when one can). Returns { html, count, sig }.
 // `lanes`: the pass-through reading lanes, shown on the page variant only (never on the home page) and never counted as stories.
+// ---- The home page with nothing kept (approved design "refined A", 17 December 2026): an editorial front page from memory only. ----
+// The newest story leads. Below it, publishers take turns by publication time (at most FRONT_PER_PUBLISHER each after the lead, FRONT_GRID in
+// all), so one publisher posting many items at once cannot fill the column; the rest, up to LEAD_MAX stories in all, are listed per publisher.
+// Only permitted metadata decides: the publisher (its reviewed attribution), the configured section and the publication time; never the words.
+// Each story carries its full reviewed attribution once. A pass-through lane (BBC News) has its own column, credited, with its feed's own image
+// when reviewed, its items whole and in feed order; the rest of it is on Reading now. Technical wording is in Details.
+export const FRONT_GRID = 6, FRONT_PER_PUBLISHER = 2, FRONT_LANE_MAX = 8;
+const creditParts = (credit, fallback = '', homepage = null) => { const m = /^(.+?) \((https:\/\/[^\s)]+)\)$/.exec(credit || ''); return m ? { name: m[1], href: m[2] } : { name: credit || fallback, href: homepage }; };
+const creditHtml = (credit, fallback) => { const c = creditParts(credit, fallback); return c.href ? `<a class="rf-credit" href="${esc(c.href)}" rel="noreferrer" data-attribution>${esc(c.name)}</a>` : `<span data-attribution>${esc(c.name)}</span>`; };
+const publisherOf = x => x.attribution || x.sourceName;
+export function frontSelection(items) {
+  const at = x => (Number.isFinite(x.publishedAt) ? x.publishedAt : -Infinity);
+  const sorted = items.map((x, i) => [x, i]).sort((a, b) => (at(b[0]) - at(a[0])) || (a[1] - b[1])).map(p => p[0]);
+  if (!sorted.length) return { lead: null, grid: [], more: [] };
+  const [lead, ...rest] = sorted, queues = new Map();
+  for (const x of rest) { const k = publisherOf(x); if (!queues.has(k)) queues.set(k, []); queues.get(k).push(x); }
+  const grid = [], used = new Set();
+  for (let round = 0; round < FRONT_PER_PUBLISHER && grid.length < FRONT_GRID; round++)
+    for (const q of queues.values()) { if (grid.length >= FRONT_GRID) break; if (q[round]) { grid.push(q[round]); used.add(q[round]); } }
+  const more = rest.filter(x => !used.has(x)).slice(0, Math.max(0, LEAD_MAX - 1 - grid.length));
+  return { lead, grid, more };
+}
+const saveBtn = x => `<button type="button" class="ro-save rf-save" data-save-link="${esc(x.id)}" aria-pressed="${x.saved ? 'true' : 'false'}">${BOOKMARK}<span class="sr"><span data-save-label>${x.saved ? 'Saved' : 'Save link'}</span>: ${esc(x.title)}</span></button>`;
+const when = (x, now) => (Number.isFinite(x.publishedAt) ? ` · <time datetime="${esc(new Date(x.publishedAt).toISOString())}">${esc(shortWhen(x.publishedAt, now))}</time>` : '');
+function frontCard(x, now, size) {
+  const h = size === 'lead' ? `<h2 class="rf-h rf-h-lead">` : `<h3 class="rf-h">`, he = size === 'lead' ? '</h2>' : '</h3>';
+  return `<article class="ro-item rf-item rf-${size}${size === 'lead' ? ' ro-big' : ''}" data-ro-item="${itemKey(x)}"><div class="rf-body">${x.sectionHtml ? `<p class="rf-kick">${x.sectionHtml}</p>` : ''}`
+    + `${h}<a class="hl" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${he}`
+    + (x.excerpt ? `<p class="ro-ex">${esc(x.excerpt)}</p>` : '')
+    + `<p class="rf-meta">${creditHtml(x.attribution, x.sourceName)}${when(x, now)}</p></div>${saveBtn(x)}</article>`;
+}
+function moreGroups(more, now) {
+  const by = new Map(); for (const x of more) { const k = publisherOf(x); if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+  return [...by.values()].map(xs => { const c = creditParts(xs[0].attribution, xs[0].sourceName), name = c.name.replace(/^Source: /, '');
+    return `<section class="rf-more" aria-label="More from ${esc(name)}"><h3 class="rf-more-h">More from ${esc(name)}</h3><ol class="rf-more-list">${xs.map(x => `<li class="ro-item rf-row" data-ro-item="${itemKey(x)}"><span class="rf-row-t">${Number.isFinite(x.publishedAt) ? `<time datetime="${esc(new Date(x.publishedAt).toISOString())}">${esc(shortWhen(x.publishedAt, now))}</time>` : ''}</span><div class="rf-body"><a class="hl rf-row-h" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a><p class="rf-meta">${creditHtml(x.attribution, x.sourceName)}</p></div>${saveBtn(x)}</li>`).join('')}</ol></section>`; }).join('');
+}
+const details = (cls, summary, body) => `<details class="rf-about ${cls}"><summary><span>${summary}</span></summary><div class="rf-about-in">${body}</div></details>`;
+function laneColumn(l, i) {
+  const c = creditParts(l.credit, l.name, l.homepage), name = c.name, b = l.branding || { state: 'none' }, n = l.items.length;
+  const heading = `<h2 id="rf-lane-${i}" class="rf-lane-h">${c.href ? `<a class="hl" href="${esc(c.href)}" rel="noreferrer">${esc(name)}</a>` : esc(name)}</h2>`;
+  if (b.state === 'withheld') return `<section class="rf-lane" id="rf-lane" aria-labelledby="rf-lane-${i}" data-ro-lane="${esc(l.id)}"><div class="rf-lane-head"><div>${heading}</div></div><p class="body-s rf-lane-sub">${esc(name)}'s stories are not shown: the branding in its feed is not the reviewed branding, and they are not shown without it.${c.href ? ` <a class="hl" href="${esc(c.href)}" rel="noreferrer">Read them at ${esc(name)}</a>.` : ''}</p></section>`;
+  const brand = b.state === 'shown' ? `<img class="rf-lane-img" src="${esc(b.url)}" alt="${esc(name)}, the feed's own image" referrerpolicy="no-referrer" loading="eager" decoding="async">` : '';
+  const shown = l.items.slice(0, FRONT_LANE_MAX);
+  const item = x => `<li class="rf-lane-item" data-ro-item="${laneKey(l, x)}"><h3 class="rf-lane-t">${x.url ? `<a class="hl" href="${esc(x.url)}" rel="noreferrer">${esc(x.title)}</a>` : esc(x.title)}</h3>`
+    + (x.description ? `<p class="rf-lane-d">${esc(x.description)}</p>` : '')
+    + (x.partial ? `<p class="meta-s ro-lane-p">Part of this description cannot be shown here${x.url ? `; <a class="hl" href="${esc(x.url)}" rel="noreferrer">read it at ${esc(name)}</a>` : ''}.</p>` : '') + '</li>';
+  const note = b.state === 'shown' ? `In the feed's order, shown as text. The image beside the heading is the feed's own ${esc(name)} branding, loaded from ${esc(name)}; article images are not loaded.` : `In the feed's order, shown as text: formatting is not shown and article images are not loaded.`;
+  return `<section class="rf-lane" id="rf-lane" aria-labelledby="rf-lane-${i}" data-ro-lane="${esc(l.id)}"><div class="rf-lane-head">${brand}<div>${heading}<p class="rf-lane-sub">From its feed, in its order · ${plural(n, 'story', 'stories')}</p></div></div>`
+    + `<ol class="rf-lane-list">${shown.map(item).join('')}</ol>`
+    + `<p class="rf-all"><a class="lnk" href="/live/#ro-lane-0"><span class="hl">${n > shown.length ? `Continue with all ${n} ${esc(name)} stories` : `Open ${esc(name)} in Reading now`}</span></a></p>`
+    + details('rf-about-lane', `About ${esc(name)} here`, `<p>${note}</p>`) + '</section>';
+}
+function frontPage({ items, lanes, now, keptNote }) {
+  const n = items.length, { lead, grid, more } = frontSelection(items), shownCount = (lead ? 1 : 0) + grid.length + more.length;
+  const laneCols = lanes.map(laneColumn).join(''), lanesCount = lanes.reduce((t, l) => t + l.items.length, 0), laneName = lanes[0] ? creditParts(lanes[0].credit, lanes[0].name).name : '';
+  const jump = n && lanes.length ? `<nav class="rf-jump" aria-label="On this page"><a href="#ro-h"><span>Top stories</span></a><a href="#rf-lane"><span>${esc(laneName)}${lanesCount ? ` · ${lanesCount}` : ''}</span></a></nav>` : '';
+  const main = n ? `<div class="rf-main"><div class="hr2"></div>${frontCard(lead, now, 'lead')}${grid.length ? `<div class="rf-grid">${grid.map(x => frontCard(x, now, 'grid')).join('')}</div>` : ''}${more.length ? moreGroups(more, now) : ''}`
+    + `<p class="ro-all rf-all"><a class="lnk" href="/live/"><span class="hl">${n > shownCount ? `See all ${n} in Reading now` : 'Open Reading now'}</span></a></p>`
+    + details('rf-about-main', 'About these headlines', `<p>${LABEL_SHORT}. Shown from this session's refresh: they go when Observable Personal closes. Each headline opens on its publisher's own site. Publishers take turns by publication time, so that no one publisher fills the page.</p>${keptNote}`) + '</div>' : '';
+  return `<section class="ro ro-lead rf${n ? '' : ' rf-lane-only'}${lanes.length ? '' : ' rf-no-lane'}" aria-labelledby="ro-h"><h1 id="ro-h" class="ro-title">Read now</h1>${jump}<div class="rf-cols">${main}${laneCols ? `<aside class="rf-side" aria-label="${esc(laneName)}">${laneCols}</aside>` : ''}</div></section>`;
+}
+
 export function renderReadingNow({ variant, items, lanes = [], now, canKeep = false, next = null }) {
   if (!VARIANTS.includes(variant)) throw new Error(`unknown reading-now variant: ${variant}`);
   const n = items.length, sig = readingSignature(items, lanes);
   const keptNote = `<p class="body-s ro-note">Nothing is kept on this computer yet. ${canKeep ? 'Kept stories, sections and search appear here after a refresh of a source that allows keeping.' : 'Your current sources allow reading, not keeping. Kept stories, sections and search will appear when a source allows keeping.'}</p>`;
   if (variant === 'lead') {
-    if (!n) return { html: `<section class="ro ro-lead ro-empty" aria-labelledby="ro-h">${nothingYet({ now, next, heading: '<h1 id="ro-h" class="ro-title">Nothing to read yet</h1>' })}${keptNote}</section>`, count: 0, sig };
-    const shown = items.slice(0, LEAD_MAX);
-    const more = n > shown.length ? `See all ${n} in Reading now` : 'Open Reading now';
-    return { html: `<section class="ro ro-lead" aria-labelledby="ro-h"><header class="ro-head"><h1 id="ro-h" class="ro-title">Read now</h1><p class="ro-label">${LABEL_SHORT}</p></header>${list(shown, { now, bigFirst: true })}<p class="ro-all"><a class="lnk" href="/live/"><span class="hl">${more}</span></a></p>${keptNote}</section>`, count: n, sig };
+    const live = lanes.filter(l => l.items.length || (l.branding && l.branding.state === 'withheld'));
+    if (!n && !live.length) return { html: `<section class="ro ro-lead ro-empty" aria-labelledby="ro-h">${nothingYet({ now, next, heading: '<h1 id="ro-h" class="ro-title">Nothing to read yet</h1>' })}${keptNote}</section>`, count: 0, sig };
+    return { html: frontPage({ items, lanes: live, now, keptNote }), count: n, sig };
   }
   if (variant === 'band') {
     if (!n) return { html: '', count: 0, sig };   // beside kept stories, an empty reading-only band is simply not shown
