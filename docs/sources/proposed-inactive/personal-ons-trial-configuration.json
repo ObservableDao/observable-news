@@ -2,7 +2,7 @@
   "product": "personal",
   "kind": "proposed-inactive-real-configuration",
   "version": 1,
-  "note": "Proposed, inactive (17 December 2026). The applied configuration (RUSI, EASA and BBC entries copied unchanged from personal-easa-bbc-trial-configuration.json) plus ONS release calendar, reading only (headline and link, nothing kept), identified as ObservablePersonal/<version> (+contact page), approved by Dream on 17 December 2026. The single-use trial plan covers ONS only: robots.txt and one feed, 2 requests. Before use: Dream archives the ONS bots guidance and fair use policy and their hashes are recorded; the identifier is recorded with the contact page and a monitored route.",
+  "note": "Proposed, inactive (17 December 2026). The applied configuration (RUSI, EASA and BBC entries copied unchanged from personal-easa-bbc-trial-configuration.json) plus ONS release calendar, reading only (headline and link, nothing kept), identified as ObservablePersonal/<version> (+contact page), approved by Dream on 17 December 2026. The single-use trial plan covers ONS only: robots.txt and one feed, 2 requests. ONS evidence: fair use policy (sha256 d447ebe4..., 8 December) and bot guidance (sha256 ec2d2233..., 17 December), recorded in PERSONAL-EVIDENCE-ARCHIVE-2026-12-08.md. Before the trial, the identifier is recorded with the contact page and a monitored route.",
   "configuration": {
     "kind": "personal-permissions",
     "version": 1,
@@ -521,7 +521,7 @@
           "fetch": {
             "status": "confirmed",
             "basis": "public-licence-terms",
-            "clause": "OGL v3.0 (Public evidence record for ONS (config/sources.json: terms archive sha256 0e0c82db..., retrieved 28 November 2026)). Fair use policy: automated access must follow ONS technical guidance, a user agent that identifies the bot and gives a contact; bots guidance: honour 429 and Retry-After. Both pages archived by Dream (to be recorded).",
+            "clause": "OGL v3.0 (Public ONS record, archive sha256 0e0c82db...). Fair use policy (archived 8 Dec 2026, sha256 d447ebe4...): bots must follow the technical guidance and send a user agent that identifies them and gives a contact. Bot guidance (archived 17 Dec 2026, sha256 ec2d2233...): honour 429 and Retry-After.",
             "reviewedAt": "2026-12-17"
           },
           "transient": {
@@ -583,7 +583,7 @@
           },
           "identification": {
             "requirement": "contact-url",
-            "basis": "ONS fair use policy: a user agent that identifies the bot and provides a contact; bots guidance: name and version, best a URL to a page saying who owns it (PERSONAL-ONS-BOTS-READING-2026-12-06.md). Contact page and monitored Issues approved by Dream on 17 December 2026.",
+            "basis": "ONS fair use policy (archived, sha256 d447ebe4...): a user agent that identifies the bot and provides a contact; bot guidance (archived, sha256 ec2d2233...): name and version, best a URL to a page giving owner, purpose and contact. Contact page and monitored Issues approved by Dream, 17 December 2026.",
             "reviewedAt": "2026-12-17"
           }
         },

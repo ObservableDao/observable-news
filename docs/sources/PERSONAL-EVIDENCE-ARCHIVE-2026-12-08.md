@@ -97,3 +97,19 @@ No request was made to produce this table. **Nothing below is confirmed until th
 **Owner confirmation, recorded 9 December 2026 (20:58).** Dream confirmed that all nine captures were made from the original addresses supplied for them (the fourth column). All nine supplied addresses are therefore **owner-confirmed** as the page addresses of record. The final browser destination after any redirect was not recorded and **remains unknown** for every row; the hints in the fifth column stay hints and are never recorded as fact. No duplicate capture is required. Each source's `termsArchive` can be recorded with its hash, the confirmed supplied address and the date (in a real configuration, which is a separate approval). Operator monitoring is a separate matter: the Issues page is available but not routinely monitored (`PERSONAL-CONTACT-REQUIREMENTS-BY-PUBLISHER.md`).
 
 **A related, separate fact (resolved 9 December).** The BBC capture contains a link to the BBC's "Can I use BBC content?" page with an anchor for metadata and RSS feeds. That page and the BBC RSS guidance page were archived by the owner on 9 December 2026 and are recorded in `PERSONAL-BBC-EVIDENCE-2026-12-09.md`.
+
+## Addendum, 17 December 2026: ONS bot guidance archived
+
+Supplied by the owner on 17 December 2026 with the fair use policy, both verified here (`sha256sum`, `pypdf`):
+
+| File | Page | Pages | Captured | Bytes | SHA-256 |
+|---|---|---|---|---|---|
+| `ONS-Bot-Guidance.pdf` | ONS developer Hub, "Guide to rate limiting and bot development" (`https://developer.ons.gov.uk/bots/`; the capture carries a link to this exact address) | 4 | 17 Dec 21:59:22 UTC (PDF creation date; Chrome) | 89029 | `ec2d2233358965fdc1339f17322f40ff737edf8e42a78fd5f45b38636cde5d7f` |
+| `ONS-Fair-Use-Policy.pdf` | the 8 December capture above, resupplied | 3 | 8 Dec 22:43:47 | 52449 | `d447ebe4b1d8aa354a42b23e06ba112dec62a464f9a4a7a8a6fdd6339d3d7c06` (identical) |
+
+**What the archived bot guidance says** (paraphrased): rate limits of 120 requests per 10 seconds and 200 per minute across the site and API, and 15 per 10 seconds for high-demand assets; on excess, HTTP 429 with `Retry-After`, which tooling should honour or face a block of up to an hour; limits may change without notice. A user agent should name the bot with a version and, as best practice, include a URL to a page giving the owner, the purpose and a means of contact (or a company email address); no personal names, usernames or personal email; no HTML; letters, numbers and basic symbols only. The archived fair use policy makes adherence to this guidance a **must** for bots, crawlers and scrapers, including a user agent that identifies the user and provides a contact.
+
+**Against the 6 December tool-assisted reading** (`PERSONAL-ONS-BOTS-READING-2026-12-06.md`): it matches on every point that reading recorded. The capture cuts off the right-hand end of three example user-agent lines; the guidance text itself is complete. Still not addressed in either page: RSS feeds, feed readers, `robots.txt` or a polling interval, so the 60-minute interval remains project policy.
+
+**Fit of the Personal identifier:** `ObservablePersonal/0.5.0 (+https://github.com/ObservableDao/observable-news/blob/main/FETCHER.md)` names the program with a version and links to the page stating the owner (the Observable News project), purpose and a monitored contact route; it uses only permitted characters and no personal information. The guidance's examples also put an organisation name before the URL; ours leaves the name to the linked page.
+
