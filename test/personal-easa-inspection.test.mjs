@@ -40,11 +40,17 @@ test('E1 the plan is the reviewed plan: pinned hash, three exact addresses on th
   assert.equal(PLAN.valueSelection, null); assert.equal(PLAN.redirects, 'none'); assert.ok(Object.isFrozen(PLAN) && Object.isFrozen(PLAN.requests) && PLAN.requests.every(Object.isFrozen));
 });
 
-test('E2 the repository approves nothing: the approval file is null, and the command plans without any request', async () => {
-  const raw = JSON.parse(readFileSync(new URL('../config/personal-easa-inspection-approval.json', import.meta.url), 'utf8')); assert.equal(raw.approval, null);
+test('E2 the repository approves only the reviewed plan for Dream\'s home, and the command plans without any request', async () => {
+  // Null, or (from 16 December 2026) exactly one approval: the reviewed plan, its three addresses, Dream's Personal home, a three-day window.
+  const raw = JSON.parse(readFileSync(new URL('../config/personal-easa-inspection-approval.json', import.meta.url), 'utf8'));
+  if (raw.approval !== null) {
+    const { approval, errors } = loadApproval(raw); assert.deepEqual(errors, []);
+    assert.deepEqual([approval.id, approval.planHash, approval.homeId, approval.validFrom, approval.validUntil], ['easa-structure-2026-12-17', PLAN_HASH, 'd8cb356402295e3ae6ec8c48', '2026-12-17', '2026-12-19']);
+    assert.deepEqual(approval.urls, URLS);
+  }
   const r = responder(OK()); let printed = ''; const res = await main([], { fetchImpl: r.fetchImpl, out: s => { printed += s; }, now: () => NOW });
   assert.equal(res.mode, 'plan-only'); assert.equal(res.requestsMade, 0); assert.equal(res.wouldRunNow, false); assert.equal(r.calls.length, 0);
-  assert.ok(res.whyNot.includes('no approval is recorded')); assert.ok(res.whyNot.some(w => /operator identifier is not active/.test(w)));
+  assert.ok(res.whyNot.includes(raw.approval === null ? 'no approval is recorded' : 'no Personal home was given (--home)')); assert.ok(res.whyNot.some(w => /operator identifier is not active/.test(w)));
   await assert.rejects(main(['--run', '--out-dir', mkdtempSync(join(tmpdir(), 'easa-'))], { fetchImpl: r.fetchImpl, out: () => {}, now: () => NOW }), InspectionRefused); assert.equal(r.calls.length, 0, '--run without an approval makes no request');
 });
 
