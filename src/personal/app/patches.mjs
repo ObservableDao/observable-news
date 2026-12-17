@@ -93,6 +93,7 @@ html.obs-applying main{opacity:.6;transition:opacity .2s}
 .ro-lane-item{padding:14px 0;border-bottom:1px solid var(--rule)}
 .ro-lane-t{margin:0;font-size:1.05rem;line-height:1.35}
 .ro-lane-d{margin:6px 0 0;color:var(--ink2)}
+.ro-lane-n,.ro-lane-p{margin:4px 0 0}
 .ro-item{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;padding:16px 0;border-bottom:1px solid var(--rule)}
 .ro-item>*{grid-column:1;min-width:0}
 .ro-item>.ro-save{grid-column:2;grid-row:1 / span 4;align-self:start}
@@ -254,6 +255,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
         if (!out.length) return;
         var ae = document.activeElement, lost = out.some(function (li) { return li.contains(ae); });
         out.forEach(function (li) { li.parentNode.removeChild(li); });
+        [].slice.call(sl.querySelectorAll('[data-ro-lane]')).forEach(function (l) { if (!l.querySelector('[data-ro-item]')) l.parentNode.removeChild(l); });   // a lane left empty goes too
         roEpoch++; sl.setAttribute('data-ro-sig', 'pruned');   // answers asked before this are not shown; the next ordinary update redraws the section
         if (lost) focusHeading(sl);
         var a = sl.querySelector('[data-ro-announce]'); if (a) a.textContent = out.length === 1 ? 'A story is no longer available here and was removed.' : out.length + ' stories are no longer available here and were removed.';

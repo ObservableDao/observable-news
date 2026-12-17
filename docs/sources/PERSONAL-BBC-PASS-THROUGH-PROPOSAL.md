@@ -13,7 +13,7 @@ So BBC is a **reading lane**, not a source in Observable's analytical pipeline.
 
 | Concern | Design |
 |---|---|
-| Where it appears | Inside **Reading now**, as its own clearly headed block ("BBC News, as supplied in its feed"), never mixed with other stories, never on the homepage, Latest, sections, briefing, search or Saved wording |
+| Where it appears | Inside **Reading now**, as its own clearly headed block ("BBC News, from its feed"; see the 17 December note in section 6), never mixed with other stories, never on the homepage, Latest, sections, briefing, search or Saved wording |
 | Feed | **UK edition first.** One feed, `http://feeds.bbci.co.uk/news/rss.xml?edition=uk` as archived (see section 4 on HTTP) |
 | Order | The feed's own order. No sorting by date, no reordering by preference, no merging with other feeds, no deduplication |
 | Items | Each item's title, description and link **as supplied**, unmodified: no trimming, rewriting, translation or summarising. Plain text is shown as text; markup is never executed (section 3) |
@@ -70,7 +70,16 @@ If one of these names the HTTPS address, the configuration records it with that 
 
 ## 6. Minimum implementation requirements (BBC not activated)
 
-> **16 December 2026:** items 3, 4 and 7 are implemented, for any source configured with `lane: "pass-through"` (tests BL-1 and BL-2), and approved as part of the onboarding plan. The rest stands. The HTTPS address is checked by the approved trial run itself. Standing approval is withheld while the branding question (section 3.1) is open. Two simplifications: a lane story cannot be saved, and an empty description is simply not shown.
+> **16 December 2026:** items 3, 4 and 7 are implemented, for any source configured with `lane: "pass-through"` (tests BL-1 to BL-4), and approved as part of the onboarding plan. The rest stands. The HTTPS address is checked by the approved trial run itself. Two simplifications: a lane story cannot be saved, and an empty description is simply not shown.
+>
+> **17 December 2026 (review of #71).** *Withdrawal:* each lane story carries the same content key as other reading-only stories, so the U2 mechanism removes it from an open page, Details open or not, when the source is withdrawn, suspended or narrowed (BL-3). *What the lane does to the feed* (`src/personal/app/lane.mjs`), assessed against the guidance that the feed is not changed (evidence record, page 4):
+>
+> | Kept as supplied | Changed for display | Not shown |
+> |---|---|---|
+> | Every item, in the feed's order (none dropped for date, age or length; no length limit) | Markup is not rendered: inline tags are removed with no gap, block tags become a space, so no word is split, joined, reworded or trimmed | Script and style content (never visible text) |
+> | Each link, exactly (no parameter or fragment removed), shown as a link only if it is https on the reviewed hosts | Entities decoded; runs of white space become one space, as a browser shows them | Images, media and embedded links: a description that carries them is flagged "Part of this description cannot be shown here" with a link to the story |
+>
+> The first two columns are what a browser does with the same markup, but the lane does not claim to show the feed exactly: its heading reads "*BBC News*, from its feed" and says that formatting is not shown and images are not loaded. Whether that, and the images not shown, are acceptable is Dream's decision before standing approval. *Embedded branding:* the trial run record now keeps content-free structure counts for a lane (channel image, item images, descriptions with markup or with content text cannot show), and a standing approval is refused (`lane-structure-unresolved`) while any is present or none was recorded (BL-4). The trial therefore shows whether branding is embedded before any standing approval, and that approval waits for Dream's decision on what it shows.
 
 1. An HTTPS feed address recorded with official evidence (section 4).
 2. A decision on embedded branding once the feed's structure is known (section 3.1).

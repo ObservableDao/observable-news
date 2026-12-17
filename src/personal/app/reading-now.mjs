@@ -25,19 +25,24 @@ export const itemKey = x => `k${createHash('sha256').update(JSON.stringify([x.id
 export function readingSignature(items, lanes = []) {
   const h = createHash('sha256');
   for (const x of items) h.update(itemKey(x)).update('\0');
-  for (const l of lanes) h.update(JSON.stringify([l.id, l.name, l.credit, l.items.map(x => [x.id, x.title, x.description, x.url])])).update('\0');
+  for (const l of lanes) for (const x of l.items) h.update(laneKey(l, x)).update('\0');
   return `r${items.length}-${h.digest('hex').slice(0, 16)}`;
 }
 
 // A pass-through reading lane (BBC News; docs/sources/PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md), on Reading now only: its own clearly headed block, never
-// mixed with other stories; the feed's order; each item's title, description and link exactly as supplied, shown as text (nothing in them can run or
-// load); the publisher credited with a link in the heading; no date, section, Save link, image or logo; the link goes straight to the publisher.
-// The credit is the source's reviewed attribution, "Name (https://address)", or its name linked to its homepage.
+// mixed with other stories; every item the feed gives, in its order, read by lane.mjs (which states exactly how the text is displayed: as text, not
+// exactly as supplied); links exactly as supplied, straight to the publisher; the publisher credited with a link in the heading; no date, section,
+// Save link, image or logo. Each item carries the same content key as other reading-only stories (laneKey), so the page removes it at once when it
+// is withdrawn, suspended or narrowed, Details open or not (U2's mechanism). The credit is "Name (https://address)", or the name with its homepage.
+export const laneKey = (l, x) => itemKey({ id: x.id, title: x.title, excerpt: `${x.description || ''}${x.partial ? '\u0000partial' : ''}`, url: x.url || '', sourceName: l.name, attribution: l.credit || '' });
 function laneBlock(l, i) {
   const m = /^(.+?) \((https:\/\/[^\s)]+)\)$/.exec(l.credit || ''), name = m ? m[1] : (l.credit || l.name), href = m ? m[2] : l.homepage;
   const credit = href ? `<a class="hl" href="${esc(href)}" rel="noreferrer">${esc(name)}</a>` : esc(name);
-  return `<section class="ro-lane" aria-labelledby="ro-lane-${i}" data-ro-lane="${esc(l.id)}"><h2 id="ro-lane-${i}" class="ro-lane-h">${credit}, as supplied in its feed</h2>`
-    + `<ol class="ro-lane-list">${l.items.map(x => `<li class="ro-lane-item"><h3 class="ro-lane-t"><a class="hl" href="${esc(x.url)}" rel="noreferrer">${esc(x.title)}</a></h3>${x.description ? `<p class="ro-lane-d">${esc(x.description)}</p>` : ''}</li>`).join('')}</ol></section>`;
+  const item = x => `<li class="ro-lane-item" data-ro-item="${laneKey(l, x)}"><h3 class="ro-lane-t">${x.url ? `<a class="hl" href="${esc(x.url)}" rel="noreferrer">${esc(x.title)}</a>` : esc(x.title)}</h3>`
+    + (x.description ? `<p class="ro-lane-d">${esc(x.description)}</p>` : '')
+    + (x.partial ? `<p class="meta-s ro-lane-p">Part of this description cannot be shown here${x.url ? `; <a class="hl" href="${esc(x.url)}" rel="noreferrer">read it at ${esc(name)}</a>` : ''}.</p>` : '') + '</li>';
+  return `<section class="ro-lane" aria-labelledby="ro-lane-${i}" data-ro-lane="${esc(l.id)}"><h2 id="ro-lane-${i}" class="ro-lane-h">${credit}, from its feed</h2>`
+    + `<p class="meta-s ro-lane-n">In the feed's order, shown as text: formatting is not shown and images are not loaded.</p><ol class="ro-lane-list">${l.items.map(item).join('')}</ol></section>`;
 }
 const lanesHtml = lanes => lanes.filter(l => l.items.length).map(laneBlock).join('');
 

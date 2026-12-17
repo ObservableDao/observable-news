@@ -138,6 +138,13 @@ export function verifyEligibility(ctx, sourceId, feedUrl) {
   return e;
 }
 
+// The pass-through lane's structure counts recorded by a verified trial (lane.mjs), or null. Read only.
+export function trialLaneFacts(ctx, entry, sourceId) {
+  const run = readStrict(ctx, `${RUNS_DIR}/${entry.runRecord}`);
+  const src = !run.absent && !run.unreadable && isObj(run.value) && isObj(run.value.sources) ? run.value.sources[sourceId] : null;
+  return isObj(src) && isObj(src.lane) ? src.lane : null;
+}
+
 // Keep a trial plan under its own hash. Never overwrites a different file at the same name; an identical copy is left alone.
 export function keepPlanCopy(ctx, plan) {
   validatePlan(plan);

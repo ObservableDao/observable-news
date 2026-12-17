@@ -6,6 +6,7 @@
 //
 // Nothing in this repository calls runApprovedRefresh with a real plan: the command-line tool does not import this file, no approval exists, and
 // no identifier is active. A test-only transport cannot be selected here by any option, environment variable or file (tests/p5a pin this).
+import { laneFactsOk } from './lane.mjs';
 import { checkProjectPolicy } from './project-policy.mjs';
 import { holdTransient } from './transient-handoff.mjs';
 import { readFileSync } from 'node:fs';
@@ -103,7 +104,7 @@ const excludedOf = result => { const q = result.quarantine || {}; const o = Obje
 // does not distinguish them.
 function writeRunRecord(ctx, { at, plan, nonce, userAgent, result, stats }) {
   const record = { kind: 'trial', at, planHash: planHash(plan), approval: nonce, applicationVersion: programVersion(), userAgent, requests: stats.requests, ...(stats.wire ? { wire: stats.wire } : {}),
-    sources: Object.fromEntries(Object.entries(result.sources || {}).map(([id, r]) => [id, { status: r.status, ...(r.reason ? { reason: r.reason } : {}), ...(r.fetched !== undefined ? { fetched: r.fetched, stored: r.stored, transient: r.transient } : {}) }])),
+    sources: Object.fromEntries(Object.entries(result.sources || {}).map(([id, r]) => [id, { status: r.status, ...(r.reason ? { reason: r.reason } : {}), ...(r.fetched !== undefined ? { fetched: r.fetched, stored: r.stored, transient: r.transient } : {}), ...(laneFactsOk(r.lane) ? { lane: r.lane } : {}) }])),
     superseded: !!result.superseded, ...(excludedOf(result) ? { excluded: excludedOf(result) } : {}) };
   atomicWrite(ctx, `${RUNS_DIR}/${at.replace(/[:.]/g, '-')}.json`, record);
   return record;
@@ -210,7 +211,7 @@ export function standingContentPermit(ctx, approvals, clock = () => Date.now()) 
 function writeStandingRunRecord(ctx, { at, plan, authority, userAgent, result, stats, failure = null }) {
   const record = { kind: 'standing', at, refreshId: authority.refreshId, batchId: authority.batchId, origin: authority.origin, planHash: planHash(plan), approvals: authority.approvals,
     applicationVersion: programVersion(), userAgent, requests: stats.requests, ...(stats.wire ? { wire: stats.wire } : {}), ...(stats.persistenceFailure ? { persistenceFailure: stats.persistenceFailure } : {}),
-    sources: Object.fromEntries(Object.entries(result.sources || {}).map(([id, r]) => [id, { status: r.status, ...(r.reason ? { reason: r.reason } : {}), ...(r.fetched !== undefined ? { fetched: r.fetched, stored: r.stored, transient: r.transient } : {}) }])),
+    sources: Object.fromEntries(Object.entries(result.sources || {}).map(([id, r]) => [id, { status: r.status, ...(r.reason ? { reason: r.reason } : {}), ...(r.fetched !== undefined ? { fetched: r.fetched, stored: r.stored, transient: r.transient } : {}), ...(laneFactsOk(r.lane) ? { lane: r.lane } : {}) }])),
     superseded: !!result.superseded, committed: !!result.committed, ...(failure ? { failure } : {}), ...(result.bookkeepingError ? { bookkeepingError: result.bookkeepingError } : {}), ...(excludedOf(result) ? { excluded: excludedOf(result) } : {}) };
   atomicWrite(ctx, `${RUNS_DIR}/${at.replace(/[:.]/g, '-')}-standing-${authority.batchId}.json`, record);   // never the trial file name
   return record;
