@@ -2,7 +2,7 @@
   "product": "personal",
   "kind": "proposed-inactive-real-configuration",
   "version": 1,
-  "note": "Proposed, inactive (17 December 2026). The RUSI configuration unchanged (copied verbatim from personal-rusi-real-configuration.json; confirm it matches the home before configure --replace), plus EASA News, EASA Press releases (headline-and-link reading, nothing kept: the fallback Dream accepted on 16 December 2026) and BBC News UK (pass-through lane). The single-use trial plan covers only the three new sources: 3 feeds and 2 robots.txt, 5 requests. EASA's feed addresses are the current /en/ addresses Dream confirmed in a browser on 17 December 2026: the structure inspection that day found robots.txt allows the feeds but the archived addresses answer 301, and observed no item structure (not needed for headline-and-link reading). The trial checks the new addresses, and robots.txt, itself. Standing approval is not part of this file: BBC's is refused by the code while its trial shows embedded branding, item images or content the lane cannot show.",
+  "note": "Proposed, inactive (17 December 2026). The RUSI configuration unchanged (copied verbatim from personal-rusi-real-configuration.json; confirm it matches the home before configure --replace), plus EASA News, EASA Press releases (headline-and-link reading, nothing kept: the fallback Dream accepted on 16 December 2026) and BBC News UK (pass-through lane). The single-use trial plan covers only the three new sources: 3 feeds and 2 robots.txt, 5 requests. EASA's feed addresses are the current /en/ addresses Dream confirmed in a browser on 17 December 2026: the structure inspection that day found robots.txt allows the feeds but the archived addresses answer 301, and observed no item structure (not needed for headline-and-link reading). The trial checks the new addresses, and robots.txt, itself. Standing approval is not part of this file. BBC carries its branding decision (scope.laneBranding, 17 December 2026): the feed's channel image shown from one pinned address, article images not loaded; the code still refuses BBC while its trial shows content the lane cannot show, and withholds its stories if the feed names another image.",
   "configuration": {
     "kind": "personal-permissions",
     "version": 1,
@@ -477,6 +477,18 @@
             "requirement": "product-only",
             "basis": "BBC terms, RSS guidance and content-use guidance (archived 8 and 9 December 2026) state no identification or contact requirement for individual reading (PERSONAL-CONTACT-REQUIREMENTS-BY-PUBLISHER.md); product-only decided 9 December 2026 (draft #58); the business-enquiries address is not used",
             "reviewedAt": "2026-12-17"
+          },
+          "laneBranding": {
+            "channelImage": {
+              "url": "https://news.bbcimg.co.uk/nol/shared/img/bbc_news_120x60.gif",
+              "basis": "The UK feed's own channel image (title BBC News), address confirmed by Dream from the live feed source on 17 December 2026. Content-use guidance (28 July 2025), page 4: embedded BBC branding is not removed, so it is shown exactly as supplied, from this address only.",
+              "reviewedAt": "2026-12-17"
+            },
+            "itemImages": {
+              "mode": "not-loaded",
+              "basis": "Dream's decision of 17 December 2026: article images are not named as branding in the archived guidance; the feed's wording, order and links are kept and each story links to the BBC (2011 RSS guidance reader use). Not a cleared permission; see PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md section 6.",
+              "reviewedAt": "2026-12-17"
+            }
           }
         },
         "evidence": {
