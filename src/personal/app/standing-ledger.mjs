@@ -28,7 +28,8 @@ import { PROJECT_POLICY } from './project-policy.mjs';
 import { holdsFor } from './fetch-state.mjs';
 import { opts } from './register.mjs';
 import { scopeSnapshot, scopeDigest, scopeCode, compareScopes, evidenceAge, describeScope } from './standing-scope.mjs';
-import { verifyEligibility, EligibilityRefused } from './trial-eligibility.mjs';
+import { verifyEligibility, EligibilityRefused, trialLaneFacts } from './trial-eligibility.mjs';
+import { laneUnresolved } from './lane.mjs';
 
 export const STANDING_FILE = 'state/standing-approvals.json';
 export const STANDING_MARKER = 'state/standing-approvals.marker.json';
@@ -262,6 +263,9 @@ export function prepareGrant(ctx, sourceId, { now = Date.now(), mode = 'grant' }
     if (r.ceiling.scope.identification.requirement !== req || !sameLimitProfile(r.ceiling.scope.limits, L)) no('same-origin-mismatch', `${r.sourceId} on ${origin} has a different identification requirement or limit profile; align them or withdraw one`);
   }
   let elig; try { elig = verifyEligibility(ctx, sourceId, feed); } catch (e) { if (e instanceof EligibilityRefused) no('no-verified-trial', e.message); throw e; }
+  // A pass-through lane (BBC News) gets no standing approval while its trial shows what the lane cannot show as supplied (embedded branding, item
+  // images, descriptions text cannot carry), or recorded no structure at all: those wait for Dream's decision.
+  if (s.lane === 'pass-through') { const why = laneUnresolved(trialLaneFacts(ctx, elig, sourceId)); if (why.length) no('lane-structure-unresolved', `${why.join('; ')}. A standing approval waits for Dream's decision.`); }
   const prev = currentRecord(ledger, sourceId), prevStatus = approvalStatus(prev, scope, today);
   if (mode === 'grant' && prevStatus.usable) no('already-active', 'this source already has an active standing approval; use renew to re-confirm it');
   if (mode === 'renew' && (!prev || prev.state === 'withdrawn')) no('nothing-to-renew', 'there is no standing approval to renew; use grant');

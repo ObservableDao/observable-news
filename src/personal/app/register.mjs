@@ -16,7 +16,9 @@ export function derivedSource(s, o) {
     feeds: ((s.scope && s.scope.feedUrls) || []).map(url => ({ url, verified: true })),
     rights: {
       fetch: R(f('auto-refresh')), headline: R(f('read-headlines')),
-      excerpt: R(f('show-excerpts'), lim ? { maxChars: lim } : { maxChars: 1 }),
+      // A pass-through lane's description travels through the collection's scratch state (never persisted) unclipped, to be shown as supplied in
+      // memory only (refresh.mjs). The Personal excerpt purpose stays unavailable for it: nothing is clipped, kept or shown elsewhere.
+      excerpt: s.lane === 'pass-through' ? R(f('read-headlines'), { maxChars: 20_000 }) : R(f('show-excerpts'), lim ? { maxChars: lim } : { maxChars: 1 }),
       analyse: R(f('categorise') || f('analyse') || f('group')), group: R(f('group')),
       images: R(false), embed: R(false),
     },

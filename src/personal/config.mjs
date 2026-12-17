@@ -18,6 +18,8 @@ const SHA = /^[0-9a-f]{64}$/;
 const HTTPS = /^https:\/\/[^\s]+$/;
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 
+// What a pass-through reading lane can never do (validatePersonalConfig).
+export const LANE_EXCLUDED = ['store', 'excerpt', 'categorise', 'group', 'analyse', 'images'];
 export function validatePersonalConfig(cfg, { today = todayUtc() } = {}) {
   if (!realDate(today)) throw new PermissionRefused('as-of-date-required');
   if (!isObj(cfg)) throw new PermissionRefused('not-an-object');
@@ -30,7 +32,14 @@ export function validatePersonalConfig(cfg, { today = todayUtc() } = {}) {
   const seen = new Set();
   for (const s of cfg.sources) {
     if (!isObj(s)) throw new PermissionRefused('bad-source');
-    only(s, ['id', 'name', 'sections', 'ownerGroup', 'sourceType', 'homepage', 'fictional', 'sharedWithPublic', 'reusePublicEvidence', 'permissions', 'scope', 'evidence', 'operational', 'note', 'items', 'case'], `source`);
+    only(s, ['id', 'name', 'sections', 'ownerGroup', 'sourceType', 'homepage', 'fictional', 'sharedWithPublic', 'reusePublicEvidence', 'permissions', 'scope', 'evidence', 'operational', 'note', 'items', 'case', 'lane'], `source`);
+    // A pass-through reading lane (BBC News, docs/sources/PERSONAL-BBC-PASS-THROUGH-PROPOSAL.md): the feed shown as supplied, in memory only. It can
+    // never keep, excerpt, categorise, group, analyse or show images, whatever else the configuration says.
+    if (s.lane !== undefined) {
+      if (s.lane !== 'pass-through') throw new PermissionRefused('bad-lane', s.id);
+      if (isObj(s.scope) && isObj(s.scope.itemRestrictions) && s.scope.itemRestrictions.mode === 'policy-required') throw new PermissionRefused('pass-through-lane-takes-no-item-policy', s.id);
+      for (const p of LANE_EXCLUDED) if ((isObj(s.permissions) && isObj(s.permissions[p]) && s.permissions[p].status === 'confirmed') || (Array.isArray(s.reusePublicEvidence) && s.reusePublicEvidence.some(a => a && a.purpose === p))) throw new PermissionRefused('pass-through-lane-is-reading-only', `${s.id}.${p}`);
+    }
     if (!ID.test(s.id || '')) throw new PermissionRefused('bad-id', s.id);
     if (seen.has(s.id)) throw new PermissionRefused('duplicate-id', s.id); seen.add(s.id);
     if (typeof s.name !== 'string' || !s.name) throw new PermissionRefused('name-required', s.id);

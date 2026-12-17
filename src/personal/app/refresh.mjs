@@ -2,6 +2,8 @@
 // permissions. Retainable items go to the persisted store through the P2 guards; transient-only items are returned to the caller and are never
 // written anywhere. A source that fails leaves the store as it was; nothing is restored from an earlier run. Permission changes are applied
 // first (sweep), so a withdrawn or expired item cannot survive a refresh, and a failed refresh cannot bring one back.
+import { readLane } from './lane.mjs';
+import { createHash } from 'node:crypto';
 import { collect, emptyState } from '../../ingest/collect.mjs';
 import { NO_ITEM_POLICY, decideItem } from '../../ingest/item-policy.mjs';
 import { loadSignals } from '../../ingest/revisions.mjs';
@@ -144,7 +146,9 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
     // Requests go out in the order of `only` when it is given (a standing batch lists its feeds least recently attempted first), not the configuration's.
     if (only) { const order = [...only]; register.sources = [...register.sources].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); }
     const scratch = emptyState(ctx.stamp());   // never persisted: the store is the only retained record
-    const fetchSource = src => transport.get(src.feeds[0].url);
+    // A pass-through lane keeps the response it was given, in memory, to read it itself at commit (lane.mjs): the same single request.
+    const laneBodies = new Map(), laneIds = new Set(subscribed.filter(s => s.lane === 'pass-through').map(s => s.id));
+    const fetchSource = async src => { const res = await transport.get(src.feeds[0].url); if (laneIds.has(src.id) && res && res.status === 200 && res.body != null) laneBodies.set(src.id, res.body); return res; };
     const refusedBeforeParsing = new Map();
     // Gate 2 (standing collection only): immediately before a response is parsed, the approval and holds (contentGate), AND the source's effective
     // processing permissions as they stand NOW. The collector parses with the register, item policy and permissions read when the batch started; if
@@ -193,6 +197,7 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
           const dec = needsItemPolicy(s) ? decideItem({ source: derivedSource(s, O), org: it.org ?? null, orgFrom: it.orgFrom ?? null, policy: cfg2.itemPolicy || NO_ITEM_POLICY, now: commitAt }) : null;
           const a = admit(store, item, s, O, dec); if (a.stored) c.stored++;
         }
+        else if (v.headline && s.lane === 'pass-through') continue;   // a lane is shown from its own reading of the response (below), never from the shared normalisation
         else if (v.headline) {
           // A reading-only story is decided item by item too, and carries its provenance IN MEMORY ONLY (never written), so the interface can decide it again.
           const t = { id: it.id, source: s.id, title: v.headline, excerpt: v.excerpt, url: v.url, publishedAt: it.publishedAt };
@@ -213,6 +218,15 @@ export async function refresh(ctx, { transport, now = Date.now(), only = null, c
         const ok = meta.health === 'ok';
         health.sources[id] = { ...attempt, lastOk: ok ? result.at : prev.lastOk || null, error: ok ? null : (meta.lastError || 'no response'), failStreak: meta.failStreak || 0 };
         result.sources[id] = ok ? { status: 'ok', ...(perSource[id] || { fetched: 0, stored: 0, transient: 0 }) } : { status: 'error', reason: meta.lastError || 'no response' };
+        // The lane: its stories from its own reading of the response, in the feed's order, in memory only; its structure counts go into the record.
+        const ls = S[id];
+        if (ok && ls && ls.lane === 'pass-through' && laneBodies.has(id) && featureStatus(ls, 'read-headlines', O).available) {
+          let lr = null; try { lr = readLane(laneBodies.get(id), ls); } catch { lr = null; }
+          if (lr) {
+            lr.items.forEach((x, i) => result.transient.push({ id: `${id}:${i + 1}:${createHash('sha256').update(`${x.url || ''}\0${x.title}`).digest('hex').slice(0, 16)}`, source: id, lane: 'pass-through', position: i + 1, title: x.title, description: x.description, url: x.url, partial: x.partial }));
+            result.sources[id] = { ...result.sources[id], transient: lr.items.length, lane: lr.facts };
+          }
+        }
       }
       persistStore(ctx, store, cfg2, O);
       // Committed. What follows is bookkeeping: if it fails, the commit stands and the failure is reported with the result, never in place of it
