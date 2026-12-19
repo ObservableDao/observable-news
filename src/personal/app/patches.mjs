@@ -158,6 +158,7 @@ html.obs-applying main{opacity:.6;transition:opacity .2s}
 @media (min-width:1200px){.secbar-empty{display:none !important}}
 .mast-det p{margin:0 0 6px}
 /* Saved: the person's own label for a link (19 December 2026) */
+.personal-page .saved-row .saved-label{flex:1 1 100%;margin-top:-8px}
 .saved-label summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-size:13.5px;font-weight:600;color:var(--ink2)}
 .saved-label summary::-webkit-details-marker{display:none}
 .saved-label summary span{text-decoration:underline;text-underline-offset:3px}
@@ -325,8 +326,11 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     function prune(keys) {
       if (!Array.isArray(keys)) return; allowed = {}; keys.forEach(function (k) { allowed[k] = 1; }); applyAllowed();
     }
+    // Saved: a title taken from this session's story goes back to the neutral title once that story may no longer be shown.
+    function neutralTitles(all) { [].slice.call(document.querySelectorAll('[data-ro-title]')).forEach(function (n) { var k = n.getAttribute('data-ro-title'); if (all || !allowed || !allowed[k]) { n.textContent = n.getAttribute('data-neutral') || 'Saved article link'; n.removeAttribute('data-ro-title'); var note = document.querySelector('[data-ro-title-note="' + k + '"]'); if (note) note.parentNode.removeChild(note); } }); }
     function applyAllowed() {
       if (!allowed) return;
+      neutralTitles(false);
       slots().forEach(function (sl) {
         var out = [].slice.call(sl.querySelectorAll('[data-ro-item]')).filter(function (li) { return !allowed[li.getAttribute('data-ro-item')]; });
         if (!out.length) return;
@@ -375,7 +379,7 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
     // The stories cannot be shown any more: the program stopped, was restarted, or cannot say what may be shown. The page says which, rather than
     // go on showing them (also for a page restored by Back or Forward), and later answers asked before this are not shown.
     function ended(text) {
-      roEpoch++;
+      roEpoch++; neutralTitles(true);
       slots().forEach(function (sl) { var b = sl.querySelector('[data-ro-body]'); if (!b) return; var had = b.contains(document.activeElement); b.textContent = ''; var p = document.createElement('p'); p.className = 'ro-gone'; p.setAttribute('role', 'status'); p.textContent = text; b.appendChild(p); sl.setAttribute('data-ro-sig', 'gone'); if (text !== GONE) sl.setAttribute('data-ro-ended', '1'); if (had) focusHeading(sl); });
       [].slice.call(document.querySelectorAll('[data-ro-count]')).forEach(function (n) { n.textContent = 'Nothing to read'; });
     }

@@ -173,11 +173,11 @@ test('RN-U2-7 Save link keeps only the link and says "Saved" with aria-pressed; 
     const live = (await req(s, { path: '/live/' })).text; assert.match(live, new RegExp(`data-save-link="${x.id}" aria-pressed="true">[\\s\\S]*?<span data-save-label>Saved</span>`));
     // While the story is in this session: its headline titles the entry, said to be from this session only; the store holds only the link.
     let saved = (await req(s, { path: '/saved/' })).text;
-    assert.match(saved, /data-link-only/); assert.ok(saved.includes(`>${x.title.replace(/&/g, '&amp;')}</a>`), 'the session headline titles the entry');
-    assert.match(saved, /data-title-from="session">Headline shown from this session only: it is not saved\./);
+    assert.match(saved, /data-link-only/); assert.ok(saved.includes(`<span data-ro-title="${(JSON.parse((await req(s, { path: '/api/state' })).text).readingKeys).find(k => saved.includes(`data-ro-title="${k}"`))}" data-neutral="Saved article link">${x.title.replace(/&/g, '&amp;')}</span></a>`), 'the session headline titles the entry, keyed so it is withdrawn with the story');
+    assert.match(saved, /data-title-from="session" data-ro-title-note="[^"]+">Headline shown from this session only: it is not saved\./);
     assert.match(saved, /Only the link is saved\. Publisher wording is not retained\./);
     assert.match(saved, /<input id="saved-label-0" name="label" type="text" maxlength="120" autocomplete="off" value="">/, 'the label field is never filled from the headline');
-    assert.match((await getJson(s, '/api/bookmarks')).saved[x.id].title, new RegExp(x.title.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.match((await getJson(s, '/api/bookmarks')).saved[x.id].title, /^Saved article link \(/, 'the saved list on other pages never shows a session headline');
     assert.ok(!JSON.stringify(loadStore(ctx)).includes(x.title), 'nor in the store');
     // The person's own label: kept with the link, shown first; control characters and spacing tidied; 120 characters at most; empty removes it.
     assert.equal((await post(s, '/api/bookmark-label', { key: x.id, label: '  My  fictional\nlabel  ' })).status, 200);
