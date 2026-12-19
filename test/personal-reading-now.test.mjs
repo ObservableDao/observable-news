@@ -165,17 +165,34 @@ test('RN-U2-6 a withdrawal empties the section on the next request; shutting dow
   function check2(c, ts) { for (const [f, text] of everyFile(c)) for (const t of ts) assert.ok(!text.includes(t), `after shutdown: not in ${f}`); }
 });
 
-test('RN-U2-7 Save link keeps only the link, says "Saved" with aria-pressed, and Saved shows decision D4\'s wording; nothing of the headline is stored', async () => {
+test('RN-U2-7 Save link keeps only the link and says "Saved" with aria-pressed; Saved shows this session\'s headline in memory only, the person\'s own label, and decision D4\'s wording otherwise; no headline is stored', async () => {
   const { ctx, s } = await boot();
   try {
     await onlyReadingOnly(s); await s.refresh(); await settle(s);
     const x = s.session.transient[0]; assert.equal((await post(s, '/api/bookmark', { key: x.id })).status, 200);
     const live = (await req(s, { path: '/live/' })).text; assert.match(live, new RegExp(`data-save-link="${x.id}" aria-pressed="true">[\\s\\S]*?<span data-save-label>Saved</span>`));
-    const saved = (await req(s, { path: '/saved/' })).text;
-    assert.match(saved, /data-link-only/); assert.match(saved, />Saved article link<\/a>/); assert.match(saved, /Sample Reading Only · <span class="code">[^<]+<\/span>/);
-    assert.match(saved, /Only the link is saved\. Publisher wording is not retained\./); assert.ok(!saved.includes(x.title), 'the headline is not on Saved');
+    // While the story is in this session: its headline titles the entry, said to be from this session only; the store holds only the link.
+    let saved = (await req(s, { path: '/saved/' })).text;
+    assert.match(saved, /data-link-only/); assert.ok(saved.includes(`>${x.title.replace(/&/g, '&amp;')}</a>`), 'the session headline titles the entry');
+    assert.match(saved, /data-title-from="session">Headline shown from this session only: it is not saved\./);
+    assert.match(saved, /Only the link is saved\. Publisher wording is not retained\./);
+    assert.match(saved, /<input id="saved-label-0" name="label" type="text" maxlength="120" autocomplete="off" value="">/, 'the label field is never filled from the headline');
+    assert.match((await getJson(s, '/api/bookmarks')).saved[x.id].title, new RegExp(x.title.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.ok(!JSON.stringify(loadStore(ctx)).includes(x.title), 'nor in the store');
+    // The person's own label: kept with the link, shown first; control characters and spacing tidied; 120 characters at most; empty removes it.
+    assert.equal((await post(s, '/api/bookmark-label', { key: x.id, label: '  My  fictional\nlabel  ' })).status, 200);
+    assert.equal(loadStore(ctx).bookmarks[0].label, 'My fictional label');
+    saved = (await req(s, { path: '/saved/' })).text; assert.match(saved, />My fictional label<\/a>/); assert.match(saved, /data-title-from="label">Your label\./); assert.match(saved, /value="My fictional label"/);
+    assert.equal((await post(s, '/api/bookmark', { key: x.id })).status, 200, 'saving again'); assert.equal(loadStore(ctx).bookmarks[0].label, 'My fictional label', 'keeps the label');
+    assert.equal((await post(s, '/api/bookmark-label', { key: x.id, label: 'y'.repeat(300) })).status, 200); assert.equal(loadStore(ctx).bookmarks[0].label.length, 120);
+    assert.equal((await post(s, '/api/bookmark-label', { key: 'no-such-key', label: 'x' })).status, 404);
+    assert.equal((await post(s, '/api/bookmark-label', { key: x.id, label: 7 })).status, 400);
+    assert.equal((await post(s, '/api/bookmark-label', { key: x.id, label: '' })).status, 200); assert.equal('label' in loadStore(ctx).bookmarks[0], false, 'empty removes it');
     assert.equal((await post(s, '/api/bookmark', { key: x.id, remove: true })).status, 200); assert.match((await req(s, { path: '/live/' })).text, new RegExp(`data-save-link="${x.id}" aria-pressed="false"`));
+    // Saved again, then the session's story goes (unsubscribed): the entry falls back to the neutral title.
+    assert.equal((await post(s, '/api/bookmark', { key: x.id })).status, 200);
+    assert.equal((await post(s, '/api/subscribe', { sourceId: x.source, on: false })).status, 200); await settle(s);
+    saved = (await req(s, { path: '/saved/' })).text; assert.match(saved, />Saved article link<\/a>/); assert.ok(!saved.includes(x.title), 'no headline once the story is gone');
   } finally { await s.close(); }
 });
 

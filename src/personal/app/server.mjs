@@ -435,14 +435,24 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     return r;
   }
 
+  // A saved link's title (19 December 2026), in this order: the person's own label; the publisher's headline while it may be kept; the headline
+  // of the same story among this session's reading-only stories (memory only, never written, and only while that story may be shown); else neutral.
+  function savedTitle(b, sessionT) {
+    if (b.label) return { title: b.label, from: 'label' };
+    if (b.headline) return { title: b.headline, from: 'kept' };
+    const t = (b.itemId && sessionT.get(b.itemId)) || sessionT.get(b.url);
+    return t ? { title: t, from: 'session' } : { title: null, from: 'none' };
+  }
+  function sessionTitles(st) { const m = new Map(); try { for (const x of readingItems(st)) { if (x.id) m.set(x.id, x.title); if (x.url) m.set(x.url, x.title); } } catch { /* none */ } return m; }
   function savedMeta(st) {
-    const store = loadStore(ctx), maps = st.generation ? readMaps(ctx, st.generation.id) : null, out = {}, catOf = labels(st);
+    const sessionT = sessionTitles(st), store = loadStore(ctx), maps = st.generation ? readMaps(ctx, st.generation.id) : null, out = {}, catOf = labels(st);
     for (const b of store.bookmarks) {
       const key = (maps && b.itemId && maps.groupOf && maps.groupOf[b.itemId]) || b.itemId || b.groupId; if (!key) continue;
       let host = ''; try { host = new URL(b.url).hostname; } catch { /* keep blank */ }
       const c = catOf(b.source, b.itemId, b.groupId);
       // decision D4: a link-only entry is titled neutrally, with the destination host; never a headline rebuilt from the address
-      out[key] = { title: b.headline || `Saved article link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: c ? c.name : '', tok: c ? c.token : '', cb: c ? c.basis : '', src: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
+      const t = savedTitle(b, sessionT);
+      out[key] = { title: t.title || `Saved article link (${host})`, href: `/go/${encodeURIComponent(key)}`, cat: c ? c.name : '', tok: c ? c.token : '', cb: c ? c.basis : '', src: (st.S[b.source] || {}).name || '', meta: b.note || '', savedAt: 0 };
     }
     return out;
   }
@@ -615,14 +625,16 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
     if (path === '/saved/') {
       // The one Saved list: the server-side bookmark store, nothing from the browser. A bookmark keeps the link and the person's own note; the
       // publisher's wording appears only while it may be kept, and the entry stays usable (link, note, removal) when it has expired.
-      const catOf = labels(st);
-      const rows = store.bookmarks.slice().reverse().map(b => {
+      const catOf = labels(st), sessionT = sessionTitles(st);
+      const rows = store.bookmarks.slice().reverse().map((b, n) => {
         const key = b.itemId || b.groupId; if (!key) return '';
         let host = ''; try { host = new URL(b.url).hostname; } catch { /* blank */ }
         // Decision D4: a link-only entry (reading-only, or its wording no longer kept) has a neutral title, the publisher and the destination host,
         // and says exactly what is kept. No headline is rebuilt from the address.
-        const src = (S[b.source] || {}).name || b.source, title = b.headline || 'Saved article link';
-        return `<li class="saved-row" data-saved-entry="${esc(key)}"${b.headline ? '' : ' data-link-only'}><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(b.source, b.itemId, b.groupId), esc(src))}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : `<span class="meta-s">${esc(src)}${host ? ` · <span class="code">${esc(host)}</span>` : ''}</span><span class="meta-s" data-retention>Only the link is saved. Publisher wording is not retained.</span>`}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}${b.headline ? '' : ` (${esc(host || src)})`}">Remove</button></li>`;
+        const src = (S[b.source] || {}).name || b.source, t = savedTitle(b, sessionT), title = t.title || 'Saved article link';
+        const from = t.from === 'session' ? '<span class="meta-s" data-title-from="session">Headline shown from this session only: it is not saved.</span>' : t.from === 'label' ? '<span class="meta-s" data-title-from="label">Your label.</span>' : '';
+        const labelForm = `<details class="saved-label"><summary><span>${b.label ? 'Change your label' : 'Add your own label'}</span></summary><form data-bookmark-label data-key="${esc(key)}"><label for="saved-label-${n}">Your label for this link, kept on this computer until you remove it. Leave it empty to remove it.</label><input id="saved-label-${n}" name="label" type="text" maxlength="120" autocomplete="off" value="${esc(b.label || '')}"><button type="submit">Save label</button></form></details>`;
+        return `<li class="saved-row" data-saved-entry="${esc(key)}"${b.headline ? '' : ' data-link-only'}><div class="stack gap2"><span class="kk-s c-ink3">${kickerHtml(catOf(b.source, b.itemId, b.groupId), esc(src))}</span><a class="hl hD" href="/go/${encodeURIComponent(key)}">${esc(title)}</a>${b.headline ? '' : `<span class="meta-s">${esc(src)}${host ? ` · <span class="code">${esc(host)}</span>` : ''}</span><span class="meta-s" data-retention>Only the link is saved. Publisher wording is not retained.</span>`}${from}${b.note ? `<span class="body-s">${esc(b.note)}</span>` : ''}${labelForm}</div><button type="button" class="toggle tap" data-api="/api/bookmark" data-body="${esc(JSON.stringify({ key, remove: true }))}" aria-label="Remove from saved: ${esc(title)}${b.headline ? '' : ` (${esc(host || src)})`}">Remove</button></li>`;
       }).filter(Boolean);
       const SAVED_EXPLAIN = '<p class="body-s" data-explain="saved">A saved story is a link you chose to keep, with any note you wrote. It stays until you remove it. The publisher\'s wording on it stays only while its source\'s rules allow, and the entry keeps working without it. This is separate from the stories Observable Personal keeps by itself for the news pages, which are removed when their keeping time ends.</p>';
       return shell(st, 'Saved stories', rows.length
@@ -706,6 +718,15 @@ async function serve(ctx, { port = 0, transport, runOnce, runStanding, readiness
         const it = keyToItem(body.key, st); if (!it) return deny(res, 404, 'unknown-item');
         const note = typeof body.note === 'string' ? body.note.slice(0, 500) : '', tags = Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string').slice(0, 10).map(t => t.slice(0, 40)) : [];
         try { bookmark(store, it, S, { note, tags, groupId: body.key !== it.id ? body.key : null }, O); } catch (e) { return deny(res, 400, e.code || 'refused'); }
+        persistStore(ctx, store, cfg, O); invalidate(); return json(res, 200, { ok: true });
+      });
+      // The person's own label for a saved link: their words, kept with the bookmark until they change or remove it. Never filled from the
+      // publisher's wording; plain text, one line, at most 120 characters.
+      case '/api/bookmark-label': return withLock(ctx, 'state', async () => {
+        if (typeof body.key !== 'string' || typeof body.label !== 'string') return deny(res, 400, 'bad-request');
+        const store = loadStore(ctx), b = store.bookmarks.find(x => x.itemId === body.key || x.groupId === body.key); if (!b) return deny(res, 404, 'unknown-item');
+        const label = body.label.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+        if (label) b.label = label; else delete b.label;
         persistStore(ctx, store, cfg, O); invalidate(); return json(res, 200, { ok: true });
       });
       case '/api/opened': return withLock(ctx, 'state', async () => {   // a click on an article link in a generated page: record the read

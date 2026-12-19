@@ -149,17 +149,28 @@ html.obs-applying main{opacity:.6;transition:opacity .2s}
 .rf-jump{display:flex;margin:0 0 6px;border-bottom:1px solid var(--rule)}
 .rf-jump a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;font-size:14px;font-weight:600;color:var(--ink2);text-decoration:none}
 .rf-jump a:first-child{color:var(--ink);box-shadow:inset 0 -2px var(--ver)}
-.rf-h-lead{font-size:36px;line-height:1.03}
+.rf-h-lead{font-size:34px;line-height:1.04}.rf-h-lead.rf-long{font-size:28px}.rf-h-lead.rf-xlong{font-size:24px;line-height:1.12}
 .rf-grid{grid-template-columns:minmax(0,1fr)}
 .rf-h{font-size:22px}
 .rf-lane-h{font-size:28px}.rf-lane-t{font-size:20px}.rf-lane-img{max-height:48px}
 }
 .mast-det{display:inline-block;text-align:right}.mast-det summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:600;color:var(--ink2)}.mast-det summary::-webkit-details-marker{display:none}.mast-det summary span{text-decoration:underline;text-underline-offset:3px}.mast-det p{margin:0;max-width:30ch;font-weight:400;color:var(--ink3)}
-.secnone{flex:1 1 auto;min-width:0;padding:0;font-size:14px;color:var(--ink3)}
-.secnone summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:600;color:var(--ink2)}
-.secnone summary::-webkit-details-marker{display:none}
-.secnone summary span{text-decoration:underline;text-underline-offset:3px}
-.secnone p{margin:0 0 8px}
+@media (min-width:1200px){.secbar-empty{display:none !important}}
+.mast-det p{margin:0 0 6px}
+/* Saved: the person's own label for a link (19 December 2026) */
+.saved-label summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.saved-label summary::-webkit-details-marker{display:none}
+.saved-label summary span{text-decoration:underline;text-underline-offset:3px}
+.saved-label form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;padding:4px 0 8px}
+.saved-label label{flex:1 1 100%;font-size:13.5px;color:var(--ink2)}
+.saved-label input{flex:1 1 260px;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--ink3);background:var(--bg);color:var(--ink);font:inherit}
+.saved-label input:focus-visible,.saved-label button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.saved-label button{min-height:44px;padding:0 14px;border:1.5px solid var(--ink);background:none;color:var(--ink);font-weight:600;font-size:14px;cursor:pointer}
+/* Lead headline: a size step chosen by length; the wording is never changed or cut */
+.rf-h-lead{font-size:clamp(40px,3.2vw + 12px,56px);text-wrap:balance}
+.rf-h-lead.rf-long{font-size:clamp(34px,2.2vw + 12px,44px);line-height:1.05}
+.rf-h-lead.rf-xlong{font-size:clamp(28px,1.6vw + 12px,36px);line-height:1.1}
+.rf-h{text-wrap:pretty}
 .ro-item{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;padding:16px 0;border-bottom:1px solid var(--rule)}
 .ro-item>*{grid-column:1;min-width:0}
 .ro-item>.ro-save{grid-column:2;grid-row:1 / span 4;align-self:start}
@@ -474,6 +485,12 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
       var c2 = e.target.closest && e.target.closest('[data-confirm-cancel]'); if (c2) { e.preventDefault(); closeConfirm(c2.closest('[data-confirm]'), true); return; }
       var ok = e.target.closest && e.target.closest('[data-confirm] [data-api]'); if (ok) { var g2 = ok.closest('[data-confirm]'); setTimeout(function () { closeConfirm(g2, false); }, 0); }
     }, true);
+    // Saved: the person's own label for a link. Sent as typed; an empty label removes it.
+    document.addEventListener('submit', function (e) {
+      var f = e.target.closest && e.target.closest('form[data-bookmark-label]'); if (!f) return;
+      e.preventDefault(); var i = f.querySelector('input'), b = f.querySelector('button');
+      apply('/api/bookmark-label', { key: f.getAttribute('data-key'), label: i ? i.value : '' }, b);
+    });
     document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; var g = e.target.closest && e.target.closest('[data-confirm]'); if (g && !g.hidden) { e.preventDefault(); closeConfirm(g, true); } });
     document.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-api]'); if (!b) return;
@@ -638,10 +655,12 @@ export const PATCHES = [
   ['src/layouts/Base.astro', '<span class="kk c-vert">This morning</span>', '<span class="kk c-vert">Your briefing</span>'],
   ['src/layouts/Base.astro', '<span class="hl ser mast-brief">The Daily Briefing is ready</span>', '<span class="hl ser mast-brief">The Daily Briefing</span>'],
   // The masthead says how old the KEPT stories are (a fact of this set of pages), not "page updated" as if it were live.
-  ['src/layouts/Base.astro', '<span class="row mast-upd"><span class="dot dot8" aria-hidden="true"></span>Page updated <time datetime={updated}>{hm(updated)} {zone(updated)}</time></span>', "<span class=\"row mast-upd\">{keptItems.size ? <>Kept stories as of <time datetime={updated}>{dateShort(updated)}, {hm(updated)} {zone(updated)}</time></> : <details class=\"mast-det\"><summary><span>About this page</span></summary><p>No stories are kept on this computer yet: your sources allow reading, not keeping.</p></details>}</span>"],
+  ['src/layouts/Base.astro', '<span class="row mast-upd"><span class="dot dot8" aria-hidden="true"></span>Page updated <time datetime={updated}>{hm(updated)} {zone(updated)}</time></span>', "<span class=\"row mast-upd\">{keptItems.size ? <>Kept stories as of <time datetime={updated}>{dateShort(updated)}, {hm(updated)} {zone(updated)}</time></> : <details class=\"mast-det\"><summary><span>About this page</span></summary><p>No stories are kept on this computer yet: your sources allow reading, not keeping.</p><p>No news section has kept stories yet. Every section, History &amp; Impact included, is in the menu.</p></details>}</span>"],
   ['src/layouts/Base.astro', '<Wordmark /><span class="tagline">The world, in perspective.</span>', '<Wordmark /><span class="tagline"><span class="plabel">Personal</span> Your private news reader.</span>'],
   ['src/layouts/Base.astro', '<Wordmark class="wm-c" /><span class="tagline">The world, in perspective.</span>', '<Wordmark class="wm-c" /><span class="tagline"><span class="plabel">Personal</span> Your private news reader.</span>'],
-  ['src/layouts/Base.astro', '<ul class="secl">', "{bar.every(s => s.id === 'history-impact') && <details class=\"secnone\"><summary><span>About sections</span></summary><p>No news section has kept stories yet. Every section is in the menu.</p></details>}<ul class=\"secl\">"],
+  // Section bar with no news section kept (everyday use, 19 December 2026): hidden where the rail carries Menu and Search (1200 px and wider);
+  // narrower, it stays as the route to Menu, All sections and Search, without the empty-state words, which are in the masthead's Details.
+  ['src/layouts/Base.astro', '<nav class="secbar no-phone" aria-label="News sections">', "<nav class={bar.every(s => s.id === 'history-impact') ? 'secbar no-phone secbar-empty' : 'secbar no-phone'} aria-label=\"News sections\">"],
   ['src/layouts/Base.astro', "<a href={d.href} aria-current={dest === d.name ? 'page' : undefined}><Icon name={d.icon} size={22} />{d.name}</a>", "(d.name === 'Briefing' || d.name === 'Explore') ? null : <><a href={d.href} aria-current={dest === d.name ? 'page' : undefined}><Icon name={d.icon} size={22} />{d.name}</a>{d.name === 'Saved' && <><a href=\"/search/\" aria-current={Astro.url.pathname.startsWith('/search') ? 'page' : undefined}><Icon name=\"search\" size={22} />Search</a><a href=\"#menu\" role=\"button\" data-menu-open=\"panel\" aria-haspopup=\"dialog\" aria-expanded=\"false\" aria-controls=\"menu\"><Icon name=\"menu\" size={22} />Menu</a></>}</>"],
   // Wording that is untrue or irrelevant for Personal (decision D6): the Public tagline, planned roundups and "this morning".
   // U2 (finding 2): the Menu is for finding your way and managing the reader; Search has its own page and tab, so the Menu holds no search box.

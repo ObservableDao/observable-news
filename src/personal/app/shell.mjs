@@ -48,7 +48,7 @@ export function retainedNeedles(ctx) {
   const out = new Set(), add = v => { if (typeof v === 'string' && v.trim().length >= MIN_NEEDLE) out.add(v.trim()); };
   const store = readJson(ctx, rel.store, {}), cfg = readJson(ctx, rel.config, {});
   for (const i of store.items || []) { add(i.headline); add(i.excerpt); add(i.summary); add(i.url); add(i.link); }
-  for (const b of store.bookmarks || []) { add(b.headline); add(b.url); add(b.note); }
+  for (const b of store.bookmarks || []) { add(b.headline); add(b.url); add(b.note); add(b.label); }
   for (const g of store.groups || []) { add(g.headline); add(g.title); add(g.summary); }
   for (const x of cfg.sources || []) { add(x.name); add(x.homepage); for (const u of (x.scope && x.scope.feedUrls) || []) add(u); for (const f of x.feeds || []) add(f && f.url); }
   return [...out];
