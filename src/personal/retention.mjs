@@ -144,6 +144,7 @@ export function bookmark(store, item, sourcesById, { note = '', tags = [], claim
   const policed = needsItemPolicy(source), keep = ok(source, 'local-retention', opts) && ok(source, 'read-headlines', opts) && (!policed || hasProvenance(item));
   const b = { itemId: item.id || null, groupId, url: item.url, source: source.id, note, tags, headline: keep ? item.title : null, wordingExpiresAt: keep ? addDays(asOf, retentionDays(source)) : null };
   if (policed && keep) { b.org = [...item.org]; b.orgFrom = item.orgFrom; }
+  const prev = store.bookmarks.find(x => x.url === b.url); if (prev && typeof prev.label === 'string' && prev.label) b.label = prev.label;   // the person's own label survives saving again
   store.bookmarks = store.bookmarks.filter(x => x.url !== b.url).concat(b); return b;
 }
 

@@ -63,3 +63,10 @@ test('HF-3 partial and empty states: stories only, lane only, a withheld lane, a
   const none = renderReadingNow({ variant: 'lead', items: [], lanes: [], now: NOW, next: NOW + 1800_000 }).html;
   assert.match(none, /Nothing to read yet[\s\S]*data-personal-refresh/); assert.doesNotMatch(none, /rf-cols/);
 });
+
+test('HF-4 the lead headline takes a size step by length; the wording is never changed or cut', () => {
+  for (const [n, cls] of [[40, 'rf-h rf-h-lead"'], [89, 'rf-h rf-h-lead rf-long"'], [140, 'rf-h rf-h-lead rf-xlong"']]) {
+    const title = 'W'.repeat(n), html = renderReadingNow({ variant: 'lead', items: [story('a0', 'alpha', 1, { title })], now: NOW }).html;
+    assert.ok(html.includes(`<h2 class="${cls}><a class="hl" href="/go/a0">${title}</a></h2>`), String(n));
+  }
+});

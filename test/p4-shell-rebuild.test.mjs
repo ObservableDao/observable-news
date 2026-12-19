@@ -11,7 +11,7 @@ import { initPreviewHome, loadUser, loadStore, atomicWrite, rel, PREVIEW_PACK, P
 import { previewTransport } from '../src/personal/app/feeds.mjs';
 import { currentGeneration } from '../src/personal/app/build.mjs';
 import { startServer } from '../src/personal/app/server.mjs';
-import { shellFileList, MAIN_MARK } from '../src/personal/app/shell.mjs';
+import { shellFileList, MAIN_MARK, verifyStoredShell } from '../src/personal/app/shell.mjs';
 import { decisionDigest } from '../src/personal/app/decision.mjs';
 import { installNetworkGuard } from '../src/personal/app/guard.mjs';
 
@@ -160,5 +160,19 @@ test('S7 the Permissions-Policy names only directives Chrome knows, keeps the ot
     assert.match(r.headers['cache-control'], /no-store/); assert.match(r.headers['content-security-policy'], /default-src 'self'/);
     writeFileSync(join(ctx.home, rel.config), '{ not json'); const bad = await req(s, { path: '/api/state' }); assert.equal(bad.status, 503); assert.equal(JSON.parse(bad.text).ok, false);
     assert.equal((await req(s, { path: '/saved/' })).status, 503);
+  } finally { await s.close(); }
+});
+
+test('S8 a saved link\'s own label is the person\'s words, not held publisher content: a label that matches layout text leaves the shell in place', async () => {
+  const { ctx, s } = await boot();
+  try {
+    await s.refresh(); await s.idle(); const shellFile = join(ctx.home, rel.shell, 'shell.html'); assert.ok(existsSync(shellFile));
+    const key = loadStore(ctx).items[0].id;
+    assert.equal((await req(s, { method: 'POST', path: '/api/bookmark', body: { key } })).status, 200);
+    assert.equal((await req(s, { method: 'POST', path: '/api/bookmark-label', body: { key, label: 'Observable Personal' } })).status, 200);
+    assert.equal(loadStore(ctx).bookmarks[0].label, 'Observable Personal');
+    assert.ok(readFileSync(shellFile, 'utf8').includes('Observable Personal'), 'the label really is layout text');
+    const home = await req(s, { path: '/' }); assert.match(home.text, STYLED, 'the page keeps its layout');
+    assert.equal(verifyStoredShell(ctx, { remove: true }).ok, true, 'the stored shell still verifies'); assert.ok(existsSync(shellFile), 'the stored shell is not removed');
   } finally { await s.close(); }
 });

@@ -96,7 +96,7 @@ export function frontSelection(items) {
 const saveBtn = x => `<button type="button" class="ro-save rf-save" data-save-link="${esc(x.id)}" aria-pressed="${x.saved ? 'true' : 'false'}">${BOOKMARK}<span class="sr"><span data-save-label>${x.saved ? 'Saved' : 'Save link'}</span>: ${esc(x.title)}</span></button>`;
 const when = (x, now) => (Number.isFinite(x.publishedAt) ? ` · <time datetime="${esc(new Date(x.publishedAt).toISOString())}">${esc(shortWhen(x.publishedAt, now))}</time>` : '');
 function frontCard(x, now, size) {
-  const h = size === 'lead' ? `<h2 class="rf-h rf-h-lead">` : `<h3 class="rf-h">`, he = size === 'lead' ? '</h2>' : '</h3>';
+  const len = String(x.title || '').length, h = size === 'lead' ? `<h2 class="rf-h rf-h-lead${len > 110 ? ' rf-xlong' : len > 64 ? ' rf-long' : ''}">` : `<h3 class="rf-h">`, he = size === 'lead' ? '</h2>' : '</h3>';
   return `<article class="ro-item rf-item rf-${size}${size === 'lead' ? ' ro-big' : ''}" data-ro-item="${itemKey(x)}"><div class="rf-body">${x.sectionHtml ? `<p class="rf-kick">${x.sectionHtml}</p>` : ''}`
     + `${h}<a class="hl" href="/go/${encodeURIComponent(x.id)}">${esc(x.title)}</a>${he}`
     + (x.excerpt ? `<p class="ro-ex">${esc(x.excerpt)}</p>` : '')
