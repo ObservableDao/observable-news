@@ -75,6 +75,21 @@ export async function frontScenario({ browser, s, ctx, base, roId, log = () => {
       const one = async name => { const bc = await browser.newContext({ viewport: { width: 1280, height: 900 } }); await bc.route(u => !String(u).startsWith(s.url), rt => rt.abort()); const page = await bc.newPage(); await page.goto(s.url + '/saved/', { waitUntil: 'load' }); await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: join(shotsDir, `${name}.jpg`), type: 'jpeg', quality: 60 }); if (process.env.LOG_SHOTS) logShot(join(shotsDir, `${name}.jpg`), name); const t = await page.evaluate(() => document.querySelector('.saved-row a.hl').textContent); await bc.close(); return t; };
       assert.equal(await one('saved-session-title-1280'), items[1].title, 'the session headline titles the saved link');
+      // The session headline also names the Remove button for screen readers; withdrawal and the end of the session take it out of both.
+      const T = items[1].title, anywhere = page => page.evaluate(t => document.body.innerText.includes(t) || [].slice.call(document.querySelectorAll('*')).some(e => [].slice.call(e.attributes).some(a => a.value.includes(t))), T);
+      const poke = page => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+      const aria = page => page.evaluate(() => document.querySelector('[data-saved-entry] button').getAttribute('aria-label'));
+      for (const how of ['withdrawn', 'session ended']) {
+        const bc = await browser.newContext({ viewport: { width: 1280, height: 900 } }); await bc.route(u => !String(u).startsWith(s.url), rt => rt.abort());
+        const page = await bc.newPage(); await page.goto(s.url + '/saved/', { waitUntil: 'load' });
+        assert.equal(await aria(page), `Remove from saved: ${T} (${new URL(items[1].url).host})`, `${how}: the Remove button is named by the session headline while it may be shown`);
+        if (how === 'withdrawn') await setState(items.filter(x => x !== items[1]), laneItems);
+        else await page.route(s.url + '/api/state', async rt => { const r = await rt.fetch(), j = await r.json(); j.instance = 'another-session'; await rt.fulfill({ response: r, json: j }); });
+        await poke(page); await page.waitForFunction(() => !document.querySelector('[data-ro-title-aria]'), null, { timeout: 8000 });
+        assert.match(await aria(page), /^Remove from saved: Saved article link \(/, `${how}: the Remove button's spoken name is neutral`);
+        assert.equal(await anywhere(page), false, `${how}: the headline is gone from the text and from every attribute`);
+        await bc.close(); await setState(items, laneItems);
+      }
       assert.equal((await req('/api/bookmark-label', { method: 'POST', body: { key, label: 'My fictional label for this link' } })).status, 200);
       assert.equal(await one('saved-own-label-1280'), 'My fictional label for this link');
       assert.ok(!JSON.stringify(readJson(ctx, rel.store, {})).includes(items[1].title), 'no headline in the store');

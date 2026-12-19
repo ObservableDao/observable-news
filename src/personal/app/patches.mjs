@@ -327,7 +327,8 @@ export const PERSONAL_JS = String.raw`/* Observable Personal controls. Saved sto
       if (!Array.isArray(keys)) return; allowed = {}; keys.forEach(function (k) { allowed[k] = 1; }); applyAllowed();
     }
     // Saved: a title taken from this session's story goes back to the neutral title once that story may no longer be shown.
-    function neutralTitles(all) { [].slice.call(document.querySelectorAll('[data-ro-title]')).forEach(function (n) { var k = n.getAttribute('data-ro-title'); if (all || !allowed || !allowed[k]) { n.textContent = n.getAttribute('data-neutral') || 'Saved article link'; n.removeAttribute('data-ro-title'); var note = document.querySelector('[data-ro-title-note="' + k + '"]'); if (note) note.parentNode.removeChild(note); } }); }
+    function neutralTitles(all) {
+      [].slice.call(document.querySelectorAll('[data-ro-title-aria]')).forEach(function (n) { var k = n.getAttribute('data-ro-title-aria'); if (all || !allowed || !allowed[k]) { n.setAttribute('aria-label', n.getAttribute('data-neutral-aria') || 'Remove from saved: Saved article link'); n.removeAttribute('data-ro-title-aria'); } }); [].slice.call(document.querySelectorAll('[data-ro-title]')).forEach(function (n) { var k = n.getAttribute('data-ro-title'); if (all || !allowed || !allowed[k]) { n.textContent = n.getAttribute('data-neutral') || 'Saved article link'; n.removeAttribute('data-ro-title'); var note = document.querySelector('[data-ro-title-note="' + k + '"]'); if (note) note.parentNode.removeChild(note); } }); }
     function applyAllowed() {
       if (!allowed) return;
       neutralTitles(false);
