@@ -72,7 +72,14 @@ test('BL-2 the lane on Reading now: its own credited block, every item in the fe
     for (const w of WORDS) assert.ok(!home.includes(w), `home page: ${w}`);
     const s0 = JSON.parse((await req(st.s, '/api/state')).text); assert.equal(s0.readingCount, 1, 'a lane story is not counted');
     assert.equal(s0.readingKeys.length, 4, 'but its keys are listed, so the page removes it when it may no longer be shown'); for (const k of s0.readingKeys) assert.ok(live.includes(`data-ro-item="${k}"`));
-    for (const v of ['lead', 'band']) { const a = JSON.parse((await req(st.s, `/api/reading-now?variant=${v}`)).text); assert.match(a.html, /Fictional story from one\.example/, `${v}: the other story is there`); for (const w of WORDS) assert.ok(!a.html.includes(w), `${v}: ${w}`); }
+    // The home page (approved 17 December 2026): the lane has its own credited column beside the other stories, its items whole and in order;
+    // beside kept stories (the band) it is not shown.
+    { const a = JSON.parse((await req(st.s, '/api/reading-now?variant=lead')).text); assert.match(a.html, /Fictional story from one\.example/, 'lead: the other story is there');
+      const side = a.html.slice(a.html.indexOf('<aside class="rf-side"')); assert.ok(side.startsWith('<aside'), 'lead: the lane has its own column');
+      assert.ok(side.indexOf('Lane first in the feed') < side.indexOf('Lane second in the feed') && side.indexOf('Lane second in the feed') < side.indexOf('Lane third in the feed'), 'lead: in feed order');
+      assert.ok(side.includes('Plain words &amp; a figure of 12%.'), 'lead: descriptions whole'); assert.doesNotMatch(side, /\/go\/|data-save-link|<time|<img/, 'lead: direct links, no Save link, date or image');
+      assert.doesNotMatch(a.html.slice(0, a.html.indexOf('<aside class="rf-side"')), /Lane first in the feed/, 'lead: never mixed into the other stories'); }
+    { const a = JSON.parse((await req(st.s, '/api/reading-now?variant=band')).text); for (const w of WORDS) assert.ok(!a.html.includes(w), `band: ${w}`); }
     const pg = JSON.parse((await req(st.s, '/api/reading-now?variant=page')).text); assert.match(pg.html, /data-ro-lane="lanefic"/); assert.equal(pg.sig, s0.readingSig, 'the change signal covers the lane'); assert.deepEqual(pg.keys, s0.readingKeys);
     // Not addressable: no redirect through Observable, no Save link, no reading history.
     const id = urlHash(`https://${LINKS}/news/1`);
